@@ -1,0 +1,193 @@
+package msr3.railmod.sim;
+
+import me.lucko.fabric.api.permissions.v0.Permissions;
+import msr3.railmod.RailMod;
+import msr3.railmod.net.ScheduleStatePayload;
+import msr3.railmod.permission.RailPermissions;
+import msr3.railmod.schedule.Departure;
+import msr3.railmod.schedule.Line;
+import msr3.railmod.schedule.ScheduleNbt;
+import msr3.railmod.schedule.Service;
+import msr3.railmod.schedule.Timetable;
+import msr3.railmod.track.NetworkData;
+import msr3.railmod.vehicle.Formation;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerPlayer;
+
+import java.time.LocalTime;
+import java.util.List;
+import java.util.UUID;
+
+/**
+ * Server side of the line, service and timetable editor. Edits carry the version they
+ * were based on; a stale one is refused instead of overwriting (SPEC §15).
+ */
+public final class ScheduleEditor {
+	private static final int MAX_ITEMS = 100;
+
+	private ScheduleEditor() {
+	}
+
+	public static void open(ServerPlayer player) {
+		if (allowed(player)) {
+			send(player, true, "");
+		}
+	}
+
+	public static void handle(ServerPlayer player, CompoundTag edit) {
+		if (!allowed(player)) {
+			return;
+		}
+		NetworkData data = NetworkData.get(player.serverLevel());
+		String error;
+		try {
+			error = apply(data, edit);
+		} catch (RuntimeException e) {
+			error = "invalid";
+		}
+		if (error == null) {
+			data.setDirty();
+		}
+		send(player, false, error == null ? "msr3railmod.schedule.done" : "msr3railmod.schedule.error." + error);
+	}
+
+	private static String apply(NetworkData data, CompoundTag edit) {
+		switch (edit.getString("op")) {
+			case "putLine" -> {
+				Line line = ScheduleNbt.readLine(edit.getCompound("line"));
+				Line old = data.lines().get(line.id());
+				if (old != null && old.version() != line.version()) {
+					return "conflict";
+				}
+				if (line.name().isBlank() || line.name().length() > 32 || line.symbol().length() > 4
+						|| line.stations().size() > MAX_ITEMS || old == null && data.lines().size() >= MAX_ITEMS) {
+					return "invalid";
+				}
+				data.lines().put(line.id(), new Line(line.id(), line.version() + 1, line.name(), line.symbol(),
+						line.color(), line.stations()));
+			}
+			case "putService" -> {
+				Service service = ScheduleNbt.readService(edit.getCompound("service"));
+				Service old = data.services().get(service.id());
+				if (old != null && old.version() != service.version()) {
+					return "conflict";
+				}
+				if (service.name().isBlank() || service.name().length() > 32 || service.type().length() > 16
+						|| service.stops().size() > Service.MAX_STOPS
+						|| old == null && data.services().size() >= MAX_ITEMS) {
+					return "invalid";
+				}
+				// departures are only changed by the timetable operations
+				data.services().put(service.id(), new Service(service.id(), service.version() + 1, service.name(),
+						service.type(), service.typeColor(), service.stops(),
+						old == null ? List.of() : old.departures()));
+			}
+			case "deleteLine" -> data.lines().remove(edit.getUUID("id"));
+			case "deleteService" -> data.services().remove(edit.getUUID("id"));
+			case "addDepartures", "copyDepartures", "deleteDeparture" -> {
+				return timetable(data, edit);
+			}
+			default -> {
+				return "invalid";
+			}
+		}
+		return null;
+	}
+
+	private static String timetable(NetworkData data, CompoundTag edit) {
+		Service service = data.services().get(edit.getUUID("id"));
+		if (service == null) {
+			return "no_service";
+		}
+		if (edit.getString("op").equals("deleteDeparture")) {
+			UUID departure = edit.getUUID("departure");
+			data.services().put(service.id(), service.withDepartures(
+					service.departures().stream().filter(d -> !d.id().equals(departure)).toList()));
+			return null;
+		}
+		UUID formation = edit.getUUID("formation");
+		if (!data.formations().containsKey(formation)) {
+			return "no_formation";
+		}
+		List<Departure> added;
+		if (edit.getString("op").equals("copyDepartures")) {
+			Service source = data.services().get(edit.getUUID("source"));
+			if (source == null) {
+				return "no_service";
+			}
+			added = Timetable.shifted(source.departures(), edit.getInt("offset"), formation);
+		} else {
+			int from = edit.getInt("from");
+			int to = edit.getInt("to");
+			int interval = edit.getInt("interval");
+			if (from < 0 || to >= 48 * 3600 || to < from || from != to && interval < 60) {
+				return "time";
+			}
+			added = Timetable.repeat(from, to, Math.max(60, interval), formation);
+		}
+		added.forEach(d -> ScheduleRunner.forget(d.id()));
+		data.services().put(service.id(), service.withDepartures(Timetable.merge(service.departures(), added)));
+		return null;
+	}
+
+	private static boolean allowed(ServerPlayer player) {
+		boolean ok = Permissions.check(player, RailPermissions.SCHEDULE_EDIT, 2);
+		if (!ok) {
+			player.displayClientMessage(Component.translatable("msr3railmod.schedule.error.no_permission"), true);
+		}
+		return ok;
+	}
+
+	private static void send(ServerPlayer player, boolean open, String message) {
+		NetworkData data = NetworkData.get(player.serverLevel());
+		CompoundTag state = new CompoundTag();
+		state.putString("message", message);
+		state.putInt("dayStart", LocalTime.parse(RailMod.config().serviceDayStart).toSecondOfDay());
+		ListTag lines = new ListTag();
+		data.lines().values().forEach(line -> lines.add(ScheduleNbt.write(line)));
+		state.put("lines", lines);
+
+		ListTag services = new ListTag();
+		for (Service service : data.services().values()) {
+			CompoundTag tag = ScheduleNbt.write(service);
+			// times are for the formation that runs it, or the shortest registered one
+			double length = service.departures().stream()
+					.map(d -> data.formations().get(d.formation()))
+					.filter(f -> f != null)
+					.mapToDouble(Formation::length)
+					.findFirst()
+					.orElse(data.formations().values().stream().mapToDouble(Formation::length).min().orElse(20));
+			var entries = TimetableCalculator.calculate(data.network(), service.stops(), length,
+					ScheduleRunner.calculation());
+			if (entries != null) {
+				ListTag times = new ListTag();
+				for (var entry : entries) {
+					CompoundTag t = new CompoundTag();
+					t.putUUID("platform", entry.platform());
+					t.putInt("arrive", entry.arrive());
+					t.putInt("depart", entry.depart());
+					t.putDouble("run", entry.runSeconds());
+					t.putDouble("max", entry.maxSpeed() * 3.6);
+					times.add(t);
+				}
+				tag.put("times", times);
+			}
+			services.add(tag);
+		}
+		state.put("services", services);
+
+		ListTag formations = new ListTag();
+		for (Formation formation : data.formations().values()) {
+			CompoundTag t = new CompoundTag();
+			t.putUUID("id", formation.id());
+			t.putString("name", formation.name());
+			t.putInt("cars", formation.cars());
+			formations.add(t);
+		}
+		state.put("formations", formations);
+		ServerPlayNetworking.send(player, new ScheduleStatePayload(open, state));
+	}
+}

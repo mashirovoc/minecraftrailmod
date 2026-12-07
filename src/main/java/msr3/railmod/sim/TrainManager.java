@@ -1,6 +1,7 @@
 package msr3.railmod.sim;
 
 import msr3.railmod.RailMod;
+import msr3.railmod.schedule.ServiceTime;
 import msr3.railmod.track.NetworkData;
 import msr3.railmod.track.TrackNetwork;
 import msr3.railmod.track.Vec;
@@ -14,9 +15,12 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
 import net.minecraft.world.level.Level;
 
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
@@ -49,13 +53,25 @@ public final class TrainManager {
 	}
 
 	private static final Map<ResourceKey<Level>, Map<UUID, Running>> TRAINS = new HashMap<>();
+	private static final double BELL_SECONDS = 10;
+	private static long lastTick;
+	private static double elapsed;
 
 	private TrainManager() {
 	}
 
 	public static void register() {
-		ServerTickEvents.END_SERVER_TICK.register(server -> server.getAllLevels().forEach(TrainManager::tick));
-		ServerLifecycleEvents.SERVER_STOPPED.register(server -> TRAINS.clear());
+		ServerTickEvents.END_SERVER_TICK.register(server -> {
+			long time = System.nanoTime();
+			// stalls are caught up; the cap keeps a long pause from fast-forwarding the trains
+			elapsed = lastTick == 0 ? Motion.STEP : Math.min(5, (time - lastTick) / 1e9);
+			lastTick = time;
+			server.getAllLevels().forEach(TrainManager::tick);
+		});
+		ServerLifecycleEvents.SERVER_STOPPED.register(server -> {
+			TRAINS.clear();
+			lastTick = 0;
+		});
 	}
 
 	private static Map<UUID, Running> of(ServerLevel level) {
@@ -88,6 +104,8 @@ public final class TrainManager {
 			return;
 		}
 		TrackNetwork network = NetworkData.get(level).network();
+		// move by real elapsed time so that a slow server still keeps the timetable
+		double now = now();
 		List<UUID> finished = new ArrayList<>();
 		for (Running running : all) {
 			Train train = running.train;
@@ -96,7 +114,13 @@ public final class TrainManager {
 				train.halt();
 			}
 			Train.Phase before = train.phase();
-			train.tick(network, 0.05);
+			double until = train.untilDeparture(now);
+			for (double left = elapsed; left > 1e-9; left -= Motion.STEP) {
+				train.tick(network, Math.min(Motion.STEP, left), now);
+			}
+			if (until > BELL_SECONDS && train.untilDeparture(now + elapsed) <= BELL_SECONDS) {
+				ringBell(level, running);
+			}
 			if (before != Train.Phase.HALTED && train.phase() == Train.Phase.HALTED) {
 				notifyHalt(level, train);
 			}
@@ -156,6 +180,31 @@ public final class TrainManager {
 				car.setDoors(left, right);
 			}
 			running.cars[i] = car;
+		}
+	}
+
+	public static ServiceTime clock() {
+		return new ServiceTime(RailMod.config().zone(), RailMod.config().serviceDayStart);
+	}
+
+	/** Current service-day time in seconds. */
+	public static double now() {
+		return clock().at(Instant.now()).seconds();
+	}
+
+	static Train.Settings settings() {
+		var config = RailMod.config();
+		return new Train.Settings(config.schedule.defaultDwellSec, config.schedule.minDwellSec,
+				config.sim.lateralAccel);
+	}
+
+	/** Departure bell, ten seconds before the timetabled time (SPEC §8.3). */
+	private static void ringBell(ServerLevel level, Running running) {
+		for (CarEntity car : running.cars) {
+			if (car != null) {
+				level.playSound(null, car.getX(), car.getY() + 2, car.getZ(), SoundEvents.BELL_BLOCK,
+						SoundSource.BLOCKS, 1.0f, 1.4f);
+			}
 		}
 	}
 }

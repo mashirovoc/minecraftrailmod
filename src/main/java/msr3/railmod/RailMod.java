@@ -4,6 +4,7 @@ import msr3.railmod.command.RailCommand;
 import msr3.railmod.config.RailConfig;
 import msr3.railmod.item.RailItems;
 import msr3.railmod.net.RailNetworking;
+import msr3.railmod.sim.ScheduleRunner;
 import msr3.railmod.sim.TrainManager;
 import msr3.railmod.track.NetworkData;
 import msr3.railmod.vehicle.RailEntities;
@@ -45,6 +46,7 @@ public final class RailMod implements ModInitializer {
 
 		RailEntities.register();
 		TrainManager.register();
+		ScheduleRunner.register();
 		RailItems.register();
 		RailNetworking.register();
 		CommandRegistrationCallback.EVENT.register((dispatcher, registries, environment) -> RailCommand.register(dispatcher));

@@ -1,5 +1,6 @@
 package msr3.railmod.sim;
 
+import msr3.railmod.schedule.Stop;
 import msr3.railmod.track.Anchor;
 import msr3.railmod.track.DepotMarker;
 import msr3.railmod.track.DoorSide;
@@ -24,7 +25,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class TrainTest {
-	private static final Train.Settings SETTINGS = new Train.Settings(20, 1.0);
+	private static final Train.Settings SETTINGS = new Train.Settings(20, 10, 1.0);
 	private static final Vec EAST = new Vec(1, 0, 0);
 
 	private final TrackNetwork network = new TrackNetwork();
@@ -52,18 +53,22 @@ class TrainTest {
 		return marker.id();
 	}
 
+	private static List<Train.Call> calls(UUID... ids) {
+		return java.util.Arrays.stream(ids).map(Train.Call::at).toList();
+	}
+
 	private Formation formation(int cars) {
 		return new Formation(UUID.randomUUID(), "A", cars, depot);
 	}
 
 	@Test
 	void shuttlesBetweenTwoStationsAndReturnsToTheDepot() {
-		Train train = Train.dispatch(network, formation(4), List.of(a, b, a, depot), SETTINGS);
+		Train train = Train.dispatch(network, formation(4), calls(a, b, a, depot), SETTINGS);
 		List<Double> stoppedAt = new ArrayList<>();
 		Train.Phase before = train.phase();
 		double fastest = 0;
 		for (int i = 0; i < 20 * 600 && train.phase() != Train.Phase.DONE; i++) {
-			train.tick(network, 0.05);
+			train.tick(network, 0.05, 0);
 			fastest = Math.max(fastest, train.speed());
 			if (before == Train.Phase.RUNNING && train.phase() != Train.Phase.RUNNING) {
 				stoppedAt.add(train.route().position(train.route().length()).x());
@@ -78,12 +83,12 @@ class TrainTest {
 	@Test
 	void obeysASpeedMarkerInItsDirectionOnly() {
 		put(new SpeedMarker(UUID.randomUUID(), line.id(), 500, MarkerDirection.FORWARD, 30, UUID.randomUUID(), 0, ""));
-		Train train = Train.dispatch(network, formation(2), List.of(a, b, a, depot), SETTINGS);
+		Train train = Train.dispatch(network, formation(2), calls(a, b, a, depot), SETTINGS);
 		double eastbound = 0;
 		double westbound = 0;
 		for (int i = 0; i < 20 * 600 && train.phase() != Train.Phase.DONE; i++) {
 			Vec[] before = train.carPose(0);
-			train.tick(network, 0.05);
+			train.tick(network, 0.05, 0);
 			Vec[] after = train.carPose(0);
 			double x = after[0].x();
 			if (train.phase() == Train.Phase.RUNNING && x > 560 && x < 800) {
@@ -100,11 +105,11 @@ class TrainTest {
 
 	@Test
 	void doorsOpenOnTheStationSideWhicheverWayTheTrainFaces() {
-		Train train = Train.dispatch(network, formation(2), List.of(a, b, a, depot), SETTINGS);
+		Train train = Train.dispatch(network, formation(2), calls(a, b, a, depot), SETTINGS);
 		int stops = 0;
 		for (int i = 0; i < 20 * 600 && stops < 3; i++) {
 			Train.Phase before = train.phase();
-			train.tick(network, 0.05);
+			train.tick(network, 0.05, 0);
 			if (before == Train.Phase.RUNNING && train.phase() == Train.Phase.DOORS_OPEN) {
 				stops++;
 				// the cars never turn round, so left of the car stays left of the segment
@@ -117,8 +122,48 @@ class TrainTest {
 
 	@Test
 	void refusesWhenTheTrackIsTooShortForTheTrain() {
-		assertTrue(Train.canRun(network, formation(4), List.of(a, b, a, depot), SETTINGS));
+		assertTrue(Train.canRun(network, formation(4), calls(a, b, a, depot), SETTINGS));
 		// 12 cars = 240 m: needs 120 m beyond station B at 900 m of 1000 m
-		assertFalse(Train.canRun(network, formation(12), List.of(a, b, a, depot), SETTINGS));
+		assertFalse(Train.canRun(network, formation(12), calls(a, b, a, depot), SETTINGS));
+	}
+
+	@Test
+	void departsOnTimeAndRunningTimesMatchTheCalculation() {
+		var stops = List.of(new Stop(a, false, -1, -1), new Stop(b, false, -1, -1));
+		var entries = TimetableCalculator.calculate(network, stops, 80,
+				new TimetableCalculator.Settings(20, 0.05, 1.0));
+		assertEquals(2, entries.size());
+		assertEquals((int) Math.ceil(entries.get(1).runSeconds() * 1.05), entries.get(1).arrive());
+
+		Train train = Train.dispatch(network, formation(4), List.of(
+				new Train.Call(a, List.of(), 1000),
+				new Train.Call(b, List.of(), 1000 + entries.get(1).arrive()),
+				Train.Call.at(depot)), SETTINGS);
+		double departed = Double.NaN;
+		double arrived = Double.NaN;
+		for (double now = 900; now < 1200 && Double.isNaN(arrived); now += 0.05) {
+			Train.Phase before = train.phase();
+			train.tick(network, 0.05, now);
+			if (before == Train.Phase.DOORS_CLOSING && train.phase() == Train.Phase.RUNNING && train.reached() == 1) {
+				departed = now;
+			}
+			if (train.reached() == 2 && Double.isNaN(arrived)) {
+				arrived = now;
+			}
+		}
+		assertEquals(1000, departed, 0.1);
+		assertEquals(entries.get(1).runSeconds(), arrived - departed, entries.get(1).runSeconds() * 0.01);
+	}
+
+	@Test
+	void aPassedPlatformIsNotAStop() {
+		UUID middle = put(station(600));
+		var entries = TimetableCalculator.calculate(network, List.of(new Stop(a, false, -1, -1),
+				new Stop(middle, true, -1, -1), new Stop(b, false, -1, 99)), 80,
+				new TimetableCalculator.Settings(20, 0.05, 1.0));
+		assertEquals(2, entries.size());
+		assertEquals(List.of(middle), entries.get(1).via());
+		assertEquals(99, entries.get(1).arrive());
+		assertTrue(entries.get(1).maxSpeed() > 20);
 	}
 }

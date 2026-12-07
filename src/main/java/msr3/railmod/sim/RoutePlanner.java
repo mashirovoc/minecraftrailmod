@@ -65,28 +65,40 @@ public final class RoutePlanner {
 	 * extra track at both ends (half the train length). Null if there is none.
 	 */
 	public static Route plan(TrackNetwork network, RoutePoint start, Marker target, double margin) {
-		if (network.segment(start.segment()) == null || network.segment(target.segment()) == null) {
-			return null;
-		}
-		Edge first = new Edge(start.segment(), start.forward());
-		List<Edge> edges = search(network, first, start.s(), target);
-		if (edges == null) {
-			return null;
-		}
+		return plan(network, start, List.of(target), margin);
+	}
 
+	/** As above, passing every target in order and ending at the last one. */
+	public static Route plan(TrackNetwork network, RoutePoint start, List<? extends Marker> targets, double margin) {
+		if (network.segment(start.segment()) == null || targets.isEmpty()) {
+			return null;
+		}
 		List<Route.Span> body = new ArrayList<>();
 		double length = 0;
-		for (int i = 0; i < edges.size(); i++) {
-			Edge edge = edges.get(i);
-			TrackCurve curve = network.curve(edge.segment());
-			double from = i == 0 ? start.s() : edge.forward() ? 0 : curve.length();
-			double to = i == edges.size() - 1 ? target.s() : edge.forward() ? curve.length() : 0;
-			body.add(new Route.Span(edge.segment(), curve, from, to));
-			length += Math.abs(to - from);
+		RoutePoint here = start;
+		Edge last = null;
+		for (Marker target : targets) {
+			if (network.segment(target.segment()) == null) {
+				return null;
+			}
+			List<Edge> edges = search(network, new Edge(here.segment(), here.forward()), here.s(), target);
+			if (edges == null) {
+				return null;
+			}
+			for (int i = 0; i < edges.size(); i++) {
+				Edge edge = edges.get(i);
+				TrackCurve curve = network.curve(edge.segment());
+				double from = i == 0 ? here.s() : edge.forward() ? 0 : curve.length();
+				double to = i == edges.size() - 1 ? target.s() : edge.forward() ? curve.length() : 0;
+				body.add(new Route.Span(edge.segment(), curve, from, to));
+				length += Math.abs(to - from);
+			}
+			last = edges.get(edges.size() - 1);
+			here = new RoutePoint(last.segment(), target.s(), last.forward());
 		}
 
-		List<Route.Span> after = extend(network, edges.get(edges.size() - 1), target.s(), margin);
-		List<Route.Span> before = extend(network, new Edge(first.segment(), !first.forward()), start.s(), margin);
+		List<Route.Span> after = extend(network, last, here.s(), margin);
+		List<Route.Span> before = extend(network, new Edge(start.segment(), !start.forward()), start.s(), margin);
 		if (after == null || before == null) {
 			return null;
 		}

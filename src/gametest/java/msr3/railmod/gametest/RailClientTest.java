@@ -3,6 +3,9 @@ package msr3.railmod.gametest;
 import msr3.railmod.client.ClientTrack;
 import msr3.railmod.client.gui.DepotScreen;
 import msr3.railmod.client.gui.MarkerScreen;
+import msr3.railmod.client.gui.ScheduleScreen;
+import msr3.railmod.schedule.ServiceTime;
+import msr3.railmod.sim.TimetableCalculator;
 import msr3.railmod.sim.Train;
 import msr3.railmod.sim.TrainManager;
 import msr3.railmod.track.NetworkData;
@@ -50,6 +53,7 @@ public final class RailClientTest implements FabricClientGameTest {
 			buildTrack();
 			placeMarkers();
 			runTrain();
+			runTimetable();
 		}
 		try (TestSingleplayerContext reopened = save.open()) {
 			world = reopened;
@@ -60,6 +64,12 @@ public final class RailClientTest implements FabricClientGameTest {
 				return new int[] {data.network().segments().size(), data.network().markers().size(),
 						data.formations().size()};
 			});
+			int[] schedule = reopened.getServer().computeOnServer(server -> {
+				NetworkData data = NetworkData.get(server.overworld());
+				return new int[] {data.lines().size(), data.services().size(),
+						data.services().values().iterator().next().departures().size()};
+			});
+			check(schedule[0] == 1 && schedule[1] == 1 && schedule[2] == 1, "timetable survives a reload");
 			check(counts[0] == 4 && counts[1] == 4 && counts[2] == 1,
 					"after reload: segments/markers/formations = " + counts[0] + "/" + counts[1] + "/" + counts[2]);
 		}
@@ -288,5 +298,80 @@ public final class RailClientTest implements FabricClientGameTest {
 			throw new AssertionError("FAILED: " + what);
 		}
 		LOG.info("PASS: {}", what);
+	}
+
+	private void runTimetable() {
+		view(60, 6, 16, 80, 1, 0);
+		give("schedule_tool");
+		context.getInput().pressMouse(1);
+		context.waitForScreen(ScheduleScreen.class);
+
+		press("msr3railmod.screen.new");
+		type("msr3railmod.screen.line_name", "本線");
+		press("msr3railmod.screen.add");
+		press("msr3railmod.screen.station_pick");
+		press("msr3railmod.screen.add");
+		press("msr3railmod.screen.save");
+		context.waitTicks(10);
+		context.takeScreenshot("12-line-editor");
+
+		press("msr3railmod.screen.tab.1");
+		press("msr3railmod.screen.new");
+		press("msr3railmod.screen.add_stop");
+		press("msr3railmod.screen.add_stop");
+		press("msr3railmod.screen.save");
+		context.waitTicks(10);
+		context.takeScreenshot("13-service-editor");
+
+		press("msr3railmod.screen.tab.2");
+		int departure = (int) TrainManager.now() + 40;
+		type("msr3railmod.screen.time", ServiceTime.format(departure));
+		press("msr3railmod.screen.add");
+		context.waitTicks(10);
+		context.takeScreenshot("14-timetable-editor");
+		press("msr3railmod.screen.done");
+		command("clear @s");
+
+		double run = world.getServer().computeOnServer(server -> {
+			NetworkData data = NetworkData.get(server.overworld());
+			var service = data.services().values().iterator().next();
+			var entries = TimetableCalculator.calculate(data.network(), service.stops(), 40,
+					new TimetableCalculator.Settings(20, 0.05, 1.0));
+			return entries.get(1).runSeconds();
+		});
+
+		waitUntil(() -> trainCount() == 1, 20 * 30, "timetabled train leaving the depot");
+		waitUntil(() -> reached() == 1 && phase() == Train.Phase.RUNNING, 20 * 90, "departure from A");
+		double departed = TrainManager.now();
+		check(Math.abs(departed - departure) <= 1, String.format(Locale.ROOT,
+				"departed on time: %+.2f s from %s", departed - departure, ServiceTime.format(departure)));
+		// a server stall must not cost the trains any time
+		context.waitTicks(40);
+		world.getServer().runOnServer(server -> java.util.concurrent.locks.LockSupport.parkNanos(1_500_000_000L));
+		waitUntil(() -> reached() == 2, 20 * 60, "arrival at B");
+		double actual = TrainManager.now() - departed;
+		check(Math.abs(actual - run) <= run * 0.03, String.format(Locale.ROOT,
+				"running time A-B: calculated %.2f s, actual %.2f s", run, actual));
+		waitUntil(() -> trainCount() == 0, 20 * 120, "timetabled train returning to the depot");
+		check(true, "timetabled train went back to the depot");
+	}
+
+	private int reached() {
+		return world.getServer().computeOnServer(server -> TrainManager.trains(server.overworld())
+				.stream().mapToInt(Train::reached).findFirst().orElse(-1));
+	}
+
+	private Train.Phase phase() {
+		return world.getServer().computeOnServer(server -> TrainManager.trains(server.overworld())
+				.stream().map(Train::phase).findFirst().orElse(null));
+	}
+
+	/** Sets the text field with the given label. */
+	private void type(String key, String text) {
+		context.runOnClient(client -> client.screen.children().stream()
+				.filter(EditBox.class::isInstance).map(EditBox.class::cast)
+				.filter(box -> box.getMessage().getContents() instanceof TranslatableContents t && t.getKey().equals(key))
+				.findFirst().orElseThrow().setValue(text));
+		context.waitTicks(2);
 	}
 }

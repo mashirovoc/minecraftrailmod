@@ -103,13 +103,14 @@ public final class DepotService {
 			stops.add(from.id());
 		}
 		stops.add(formation.depot());
+		List<Train.Call> calls = stops.stream().map(Train.Call::at).toList();
 
-		var schedule = RailMod.config().schedule;
-		Train.Settings settings = new Train.Settings(schedule.defaultDwellSec, RailMod.config().sim.lateralAccel);
-		if (!Train.canRun(data.network(), formation, stops, settings)) {
+
+		Train.Settings settings = TrainManager.settings();
+		if (!Train.canRun(data.network(), formation, calls, settings)) {
 			return "no_route";
 		}
-		TrainManager.add(level, Train.dispatch(data.network(), formation, stops, settings));
+		TrainManager.add(level, Train.dispatch(data.network(), formation, calls, settings));
 		return null;
 	}
 

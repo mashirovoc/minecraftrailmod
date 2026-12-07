@@ -1,9 +1,14 @@
 package msr3.railmod.track;
 
 import msr3.railmod.RailMod;
+import msr3.railmod.schedule.Line;
+import msr3.railmod.schedule.ScheduleNbt;
+import msr3.railmod.schedule.Service;
 import msr3.railmod.vehicle.Formation;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.Tag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.dimension.DimensionType;
 import net.minecraft.world.level.saveddata.SavedData;
@@ -21,8 +26,8 @@ import java.util.UUID;
 /** Per-dimension rail network (SPEC §3.2). Call setDirty() after editing it. */
 public final class NetworkData extends SavedData {
 	private static final String NAME = RailMod.MOD_ID + "_network";
-	/** 1: empty. 2: track and speed markers. 3: station and depot markers, formations. */
-	public static final int DATA_VERSION = 3;
+	/** 1: empty. 2: track and speed markers. 3: station and depot markers, formations. 4: lines and services. */
+	public static final int DATA_VERSION = 4;
 	private static final String VERSION_KEY = "railDataVersion";
 
 	private static final SavedData.Factory<NetworkData> FACTORY =
@@ -31,6 +36,17 @@ public final class NetworkData extends SavedData {
 	private final TrackNetwork network = new TrackNetwork();
 
 	private final Map<UUID, Formation> formations = new LinkedHashMap<>();
+
+	private final Map<UUID, Line> lines = new LinkedHashMap<>();
+	private final Map<UUID, Service> services = new LinkedHashMap<>();
+
+	public Map<UUID, Line> lines() {
+		return lines;
+	}
+
+	public Map<UUID, Service> services() {
+		return services;
+	}
 
 	public Map<UUID, Formation> formations() {
 		return formations;
@@ -53,6 +69,14 @@ public final class NetworkData extends SavedData {
 		}
 		NetworkData data = new NetworkData();
 		NetworkNbt.read(tag, data.network, data.formations);
+		for (Tag entry : tag.getList("lines", Tag.TAG_COMPOUND)) {
+			Line line = ScheduleNbt.readLine((CompoundTag) entry);
+			data.lines.put(line.id(), line);
+		}
+		for (Tag entry : tag.getList("services", Tag.TAG_COMPOUND)) {
+			Service service = ScheduleNbt.readService((CompoundTag) entry);
+			data.services.put(service.id(), service);
+		}
 		return data;
 	}
 
@@ -60,6 +84,12 @@ public final class NetworkData extends SavedData {
 	public CompoundTag save(CompoundTag tag, HolderLookup.Provider registries) {
 		tag.putInt(VERSION_KEY, DATA_VERSION);
 		NetworkNbt.write(tag, network, formations);
+		ListTag lineList = new ListTag();
+		lines.values().forEach(line -> lineList.add(ScheduleNbt.write(line)));
+		tag.put("lines", lineList);
+		ListTag serviceList = new ListTag();
+		services.values().forEach(service -> serviceList.add(ScheduleNbt.write(service)));
+		tag.put("services", serviceList);
 		return tag;
 	}
 

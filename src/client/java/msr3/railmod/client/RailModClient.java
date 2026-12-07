@@ -2,6 +2,8 @@ package msr3.railmod.client;
 
 import msr3.railmod.client.gui.DepotScreen;
 import msr3.railmod.client.gui.MarkerScreen;
+import msr3.railmod.client.gui.ScheduleScreen;
+import msr3.railmod.net.ScheduleStatePayload;
 import msr3.railmod.client.render.CarRenderer;
 import msr3.railmod.net.DepotStatePayload;
 import msr3.railmod.vehicle.RailEntities;
@@ -30,6 +32,13 @@ public final class RailModClient implements ClientModInitializer {
 
 		WorldRenderEvents.AFTER_ENTITIES.register(TrackRenderer::render);
 		EntityRendererRegistry.register(RailEntities.CAR, CarRenderer::new);
+		ClientPlayNetworking.registerGlobalReceiver(ScheduleStatePayload.TYPE, (payload, context) -> {
+			if (Minecraft.getInstance().screen instanceof ScheduleScreen screen) {
+				screen.update(payload.state());
+			} else if (payload.open()) {
+				Minecraft.getInstance().setScreen(new ScheduleScreen(payload.state()));
+			}
+		});
 		ClientPlayNetworking.registerGlobalReceiver(DepotStatePayload.TYPE, (payload, context) -> {
 			if (Minecraft.getInstance().screen instanceof DepotScreen screen) {
 				screen.update(payload.formations());
