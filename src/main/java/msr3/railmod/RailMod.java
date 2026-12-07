@@ -1,0 +1,53 @@
+package msr3.railmod;
+
+import msr3.railmod.command.RailCommand;
+import msr3.railmod.config.RailConfig;
+import msr3.railmod.net.RailNetworking;
+import msr3.railmod.track.NetworkData;
+import net.fabricmc.api.ModInitializer;
+import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
+import net.fabricmc.loader.api.FabricLoader;
+import net.minecraft.server.level.ServerLevel;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Path;
+
+public final class RailMod implements ModInitializer {
+	public static final String MOD_ID = "msr3railmod";
+	public static final Logger LOGGER = LoggerFactory.getLogger(MOD_ID);
+
+	private static volatile RailConfig config;
+
+	public static RailConfig config() {
+		return config;
+	}
+
+	/** Keeps the current config if the file cannot be read or is invalid. */
+	public static void reloadConfig() throws IOException {
+		Path file = FabricLoader.getInstance().getConfigDir().resolve(MOD_ID).resolve("config.json");
+		config = RailConfig.load(file);
+	}
+
+	@Override
+	public void onInitialize() {
+		try {
+			reloadConfig();
+		} catch (IOException e) {
+			throw new UncheckedIOException("Cannot load " + MOD_ID + " config", e);
+		}
+
+		RailNetworking.register();
+		CommandRegistrationCallback.EVENT.register((dispatcher, registries, environment) -> RailCommand.register(dispatcher));
+
+		ServerLifecycleEvents.SERVER_STARTED.register(server -> {
+			for (ServerLevel level : server.getAllLevels()) {
+				NetworkData.get(level);
+				NetworkData.backup(level);
+			}
+		});
+	}
+}

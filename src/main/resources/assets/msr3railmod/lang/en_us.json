@@ -1,0 +1,5 @@
+{
+  "msr3railmod.command.reload.success": "Configuration reloaded",
+  "msr3railmod.command.reload.failure": "Failed to reload configuration: %s",
+  "msr3railmod.command.info": "Data version %s / server time %s (%s)"
+}

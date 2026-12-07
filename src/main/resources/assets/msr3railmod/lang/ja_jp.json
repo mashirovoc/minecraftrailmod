@@ -1,0 +1,5 @@
+{
+  "msr3railmod.command.reload.success": "設定を再読み込みしました",
+  "msr3railmod.command.reload.failure": "設定の再読み込みに失敗しました: %s",
+  "msr3railmod.command.info": "データ版 %s / サーバー時刻 %s (%s)"
+}

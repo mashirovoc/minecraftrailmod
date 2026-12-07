@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "id": "msr3railmod",
+  "version": "${version}",
+  "name": "msr3railmod",
+  "description": "Real-time operated railway mod.",
+  "license": "All-Rights-Reserved",
+  "environment": "*",
+  "entrypoints": {
+    "main": ["msr3.railmod.RailMod"],
+    "client": ["msr3.railmod.client.RailModClient"]
+  },
+  "depends": {
+    "fabricloader": ">=0.16.0",
+    "minecraft": "~1.21.4",
+    "java": ">=21",
+    "fabric-api": "*"
+  }
+}
