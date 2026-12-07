@@ -1,21 +1,84 @@
 package msr3.railmod.net;
 
 import msr3.railmod.RailMod;
+import msr3.railmod.item.ToolSessions;
+import msr3.railmod.track.NetworkData;
+import msr3.railmod.track.TrackNetwork;
+import net.fabricmc.fabric.api.entity.event.v1.ServerEntityWorldChangeEvents;
+import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.List;
 
 public final class RailNetworking {
+	private static final int BATCH = 1000;
+
 	private RailNetworking() {
 	}
 
 	public static void register() {
 		PayloadTypeRegistry.playS2C().register(ServerTimePayload.TYPE, ServerTimePayload.CODEC);
+		PayloadTypeRegistry.playS2C().register(NetworkSyncPayload.TYPE, NetworkSyncPayload.CODEC);
+		PayloadTypeRegistry.playS2C().register(ToolStatePayload.TYPE, ToolStatePayload.CODEC);
+		PayloadTypeRegistry.playC2S().register(MarkerSettingsPayload.TYPE, MarkerSettingsPayload.CODEC);
+
+		ServerPlayNetworking.registerGlobalReceiver(MarkerSettingsPayload.TYPE,
+				(payload, context) -> ToolSessions.setMarker(context.player(), payload.kmh(), payload.oneWay()));
 
 		ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> {
 			if (ServerPlayNetworking.canSend(handler, ServerTimePayload.TYPE)) {
 				sender.sendPacket(new ServerTimePayload(System.currentTimeMillis(), RailMod.config().timezone));
+				sync(handler.getPlayer());
 			}
 		});
+		ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> ToolSessions.remove(handler.getPlayer()));
+		ServerEntityWorldChangeEvents.AFTER_PLAYER_CHANGE_WORLD.register((player, from, to) -> {
+			ToolSessions.clearStart(player);
+			sync(player);
+		});
+		ServerPlayerEvents.AFTER_RESPAWN.register((oldPlayer, newPlayer, alive) -> sync(newPlayer));
+	}
+
+	/** Sends the whole track of the player's dimension. Nearby-only sync comes with trains. */
+	public static void sync(ServerPlayer player) {
+		if (!ServerPlayNetworking.canSend(player, NetworkSyncPayload.TYPE)) {
+			return;
+		}
+		TrackNetwork network = NetworkData.get(player.serverLevel()).network();
+		var track = RailMod.config().track;
+		boolean first = true;
+		for (var nodes : batches(network.nodes())) {
+			ServerPlayNetworking.send(player, new NetworkSyncPayload(first, track.minRadius, track.maxGradePermille,
+					track.gaugeMm, nodes, List.of(), List.of()));
+			first = false;
+		}
+		for (var segments : batches(network.segments())) {
+			ServerPlayNetworking.send(player, new NetworkSyncPayload(false, track.minRadius, track.maxGradePermille,
+					track.gaugeMm, List.of(), segments, List.of()));
+		}
+		for (var markers : batches(network.markers())) {
+			ServerPlayNetworking.send(player, new NetworkSyncPayload(false, track.minRadius, track.maxGradePermille,
+					track.gaugeMm, List.of(), List.of(), markers));
+		}
+	}
+
+	public static void syncAll(ServerLevel level) {
+		level.players().forEach(RailNetworking::sync);
+	}
+
+	/** At least one batch, so an empty network still resets the client. */
+	private static <T> List<List<T>> batches(Collection<T> items) {
+		List<T> all = new ArrayList<>(items);
+		List<List<T>> result = new ArrayList<>();
+		for (int i = 0; i == 0 || i < all.size(); i += BATCH) {
+			result.add(all.subList(i, Math.min(all.size(), i + BATCH)));
+		}
+		return result;
 	}
 }

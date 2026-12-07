@@ -2,6 +2,7 @@ package msr3.railmod.command;
 
 import com.mojang.brigadier.CommandDispatcher;
 import msr3.railmod.RailMod;
+import msr3.railmod.net.RailNetworking;
 import msr3.railmod.permission.RailPermissions;
 import msr3.railmod.track.NetworkData;
 import net.minecraft.commands.CommandSourceStack;
@@ -37,6 +38,7 @@ public final class RailCommand {
 			source.sendFailure(Component.translatable("msr3railmod.command.reload.failure", e.getMessage()));
 			return 0;
 		}
+		source.getServer().getAllLevels().forEach(RailNetworking::syncAll);
 		source.sendSuccess(() -> Component.translatable("msr3railmod.command.reload.success"), true);
 		return 1;
 	}

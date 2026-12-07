@@ -1,0 +1,45 @@
+package msr3.railmod.item;
+
+import msr3.railmod.RailMod;
+import net.fabricmc.fabric.api.itemgroup.v1.FabricItemGroup;
+import net.minecraft.core.Registry;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+
+import java.util.function.Function;
+
+public final class RailItems {
+	public static final Item TRACK_TOOL = register("track_tool", TrackToolItem::new);
+	public static final Item EDIT_TOOL = register("edit_tool", EditToolItem::new);
+	public static final Item MARKER_TOOL = register("marker_tool", MarkerToolItem::new);
+
+	private RailItems() {
+	}
+
+	private static Item register(String name, Function<Item.Properties, Item> factory) {
+		ResourceKey<Item> key = ResourceKey.create(Registries.ITEM,
+				ResourceLocation.fromNamespaceAndPath(RailMod.MOD_ID, name));
+		return Registry.register(BuiltInRegistries.ITEM, key,
+				factory.apply(new Item.Properties().setId(key).stacksTo(1)));
+	}
+
+	/** The mod's own creative inventory tab. */
+	public static void register() {
+		Registry.register(BuiltInRegistries.CREATIVE_MODE_TAB,
+				ResourceLocation.fromNamespaceAndPath(RailMod.MOD_ID, "main"),
+				FabricItemGroup.builder()
+						.title(Component.translatable("itemGroup.msr3railmod"))
+						.icon(() -> new ItemStack(TRACK_TOOL))
+						.displayItems((parameters, output) -> {
+							output.accept(TRACK_TOOL);
+							output.accept(EDIT_TOOL);
+							output.accept(MARKER_TOOL);
+						})
+						.build());
+	}
+}

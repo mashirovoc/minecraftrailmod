@@ -1,0 +1,191 @@
+package msr3.railmod.client.render;
+
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.VertexConsumer;
+import msr3.railmod.client.ClientTrack;
+import msr3.railmod.item.RailItems;
+import msr3.railmod.item.RailToolItem;
+import msr3.railmod.track.Anchor;
+import msr3.railmod.track.MarkerDirection;
+import msr3.railmod.track.SpeedMarker;
+import msr3.railmod.track.TrackCurve;
+import msr3.railmod.track.TrackNode;
+import msr3.railmod.track.TrackPlanner;
+import msr3.railmod.track.TrackSegment;
+import msr3.railmod.track.Vec;
+import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.renderer.LevelRenderer;
+import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.ShapeRenderer;
+import net.minecraft.client.renderer.texture.OverlayTexture;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.phys.AABB;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+/** Draws the track; nodes, markers and the preview only while a rail tool is held. */
+public final class TrackRenderer {
+	private static final ResourceLocation[] TEXTURES = {
+			ResourceLocation.withDefaultNamespace("textures/block/gravel.png"),
+			ResourceLocation.withDefaultNamespace("textures/block/spruce_planks.png"),
+			ResourceLocation.withDefaultNamespace("textures/block/iron_block.png"),
+	};
+	private static final Map<UUID, TrackMesh> MESHES = new HashMap<>();
+
+	private TrackRenderer() {
+	}
+
+	public static void invalidate() {
+		MESHES.clear();
+	}
+
+	public static void render(WorldRenderContext context) {
+		Minecraft client = Minecraft.getInstance();
+		MultiBufferSource consumers = context.consumers();
+		if (consumers == null || client.player == null) {
+			return;
+		}
+		PoseStack matrices = context.matrixStack();
+		var camera = context.camera().getPosition();
+		double range = client.options.getEffectiveRenderDistance() * 16.0;
+
+		matrices.pushPose();
+		matrices.translate(-camera.x, -camera.y, -camera.z);
+
+		List<TrackMesh> visible = new ArrayList<>();
+		for (TrackSegment segment : ClientTrack.NETWORK.segments()) {
+			TrackMesh mesh = MESHES.computeIfAbsent(segment.id(),
+					id -> new TrackMesh(ClientTrack.NETWORK.curve(id), ClientTrack.gauge()));
+			if (mesh.bounds.distanceToSqr(camera) <= range * range && context.frustum().isVisible(mesh.bounds)) {
+				visible.add(mesh);
+			}
+		}
+		for (int layer = 0; layer < TEXTURES.length; layer++) {
+			VertexConsumer buffer = consumers.getBuffer(RenderType.entityCutoutNoCull(TEXTURES[layer]));
+			for (TrackMesh mesh : visible) {
+				for (TrackMesh.Quad quad : mesh.quads[layer]) {
+					int light = LevelRenderer.getLightColor(context.world(), quad.light());
+					vertex(buffer, matrices, quad.a(), quad.normal(), 0, 0, light);
+					vertex(buffer, matrices, quad.b(), quad.normal(), 0, quad.v(), light);
+					vertex(buffer, matrices, quad.c(), quad.normal(), quad.u(), quad.v(), light);
+					vertex(buffer, matrices, quad.d(), quad.normal(), quad.u(), 0, light);
+				}
+			}
+		}
+
+		Item held = client.player.getMainHandItem().getItem();
+		if (!(held instanceof RailToolItem)) {
+			held = client.player.getOffhandItem().getItem();
+		}
+		if (held instanceof RailToolItem) {
+			renderNodes(matrices, consumers);
+			renderMarkers(context, matrices, consumers);
+			if (held == RailItems.TRACK_TOOL) {
+				renderPreview(client, matrices, consumers);
+			}
+		}
+		matrices.popPose();
+	}
+
+	private static void vertex(VertexConsumer buffer, PoseStack matrices, Vec p, Vec normal, float u, float v, int light) {
+		var pose = matrices.last();
+		buffer.addVertex(pose, (float) p.x(), (float) p.y(), (float) p.z())
+				.setColor(255, 255, 255, 255)
+				.setUv(u, v)
+				.setOverlay(OverlayTexture.NO_OVERLAY)
+				.setLight(light)
+				.setNormal(pose, (float) normal.x(), (float) normal.y(), (float) normal.z());
+	}
+
+	private static void line(VertexConsumer buffer, PoseStack matrices, Vec from, Vec to, int argb) {
+		var pose = matrices.last();
+		Vec n = to.sub(from).normalize();
+		for (Vec p : new Vec[] {from, to}) {
+			buffer.addVertex(pose, (float) p.x(), (float) p.y(), (float) p.z())
+					.setColor(argb)
+					.setNormal(pose, (float) n.x(), (float) n.y(), (float) n.z());
+		}
+	}
+
+	private static void box(PoseStack matrices, VertexConsumer buffer, Vec p, float r, float g, float b) {
+		ShapeRenderer.renderLineBox(matrices, buffer, new AABB(p.x() - 0.3, p.y() + 0.3, p.z() - 0.3,
+				p.x() + 0.3, p.y() + 0.9, p.z() + 0.3), r, g, b, 1);
+	}
+
+	private static void renderNodes(PoseStack matrices, MultiBufferSource consumers) {
+		VertexConsumer lines = consumers.getBuffer(RenderType.lines());
+		for (TrackNode node : ClientTrack.NETWORK.nodes()) {
+			boolean junction = ClientTrack.NETWORK.segmentsAt(node.id()).size() >= 3;
+			box(matrices, lines, node.position(), junction ? 1 : 0.2f, junction ? 0.6f : 0.8f, junction ? 0 : 1);
+		}
+	}
+
+	private static void renderMarkers(WorldRenderContext context, PoseStack matrices, MultiBufferSource consumers) {
+		Font font = Minecraft.getInstance().font;
+		for (SpeedMarker marker : ClientTrack.NETWORK.markers()) {
+			TrackCurve curve = ClientTrack.NETWORK.curve(marker.segment());
+			Vec base = curve.position(marker.s());
+			Vec top = base.add(new Vec(0, 2, 0));
+			VertexConsumer lines = consumers.getBuffer(RenderType.lines());
+			line(lines, matrices, base, top, 0xFFFFD000);
+			if (marker.direction() != MarkerDirection.BOTH) {
+				Vec way = curve.tangent(marker.s()).scale(marker.direction() == MarkerDirection.FORWARD ? 1 : -1);
+				Vec tip = top.add(way);
+				line(lines, matrices, top, tip, 0xFFFFD000);
+				line(lines, matrices, tip, tip.sub(way.scale(0.3)).add(way.side().scale(0.2)), 0xFFFFD000);
+				line(lines, matrices, tip, tip.sub(way.scale(0.3)).sub(way.side().scale(0.2)), 0xFFFFD000);
+			}
+
+			matrices.pushPose();
+			matrices.translate(top.x(), top.y() + 0.35, top.z());
+			matrices.mulPose(context.camera().rotation());
+			matrices.scale(0.03f, -0.03f, 0.03f);
+			String text = Integer.toString(marker.kmh());
+			font.drawInBatch(text, -font.width(text) / 2f, 0, 0xFFFFD000, false, matrices.last().pose(), consumers,
+					Font.DisplayMode.NORMAL, 0xA0000000, 0xF000F0);
+			matrices.popPose();
+		}
+	}
+
+	private static void renderPreview(Minecraft client, PoseStack matrices, MultiBufferSource consumers) {
+		Vec aim = RailToolItem.aim(client.player);
+		if (aim == null) {
+			return;
+		}
+		Anchor end = TrackPlanner.anchor(ClientTrack.NETWORK, aim, client.player.getYRot());
+		VertexConsumer lines = consumers.getBuffer(RenderType.lines());
+		box(matrices, lines, end.position(), 1, 1, 1);
+
+		Anchor start = ClientTrack.start();
+		if (start == null) {
+			// show which way a new node would point
+			Vec at = end.position().add(new Vec(0, 0.6, 0));
+			line(lines, matrices, at.sub(end.direction()), at.add(end.direction()), 0xFFFFFFFF);
+			return;
+		}
+		box(matrices, lines, start.position(), 0.2f, 1, 0.2f);
+		TrackPlanner.Plan plan = TrackPlanner.plan(start, end, ClientTrack.limits());
+		int color = plan.error() == null ? 0xFF40FF40 : 0xFFFF4040;
+		TrackCurve curve = plan.curve();
+		int pieces = Math.max(1, (int) Math.ceil(curve.length()));
+		Vec lift = new Vec(0, 0.4, 0);
+		for (int i = 0; i < pieces; i++) {
+			double s0 = curve.length() * i / pieces;
+			double s1 = curve.length() * (i + 1) / pieces;
+			for (int sign : new int[] {-1, 1}) {
+				double offset = sign * ClientTrack.gauge() / 2;
+				line(lines, matrices,
+						curve.position(s0).add(curve.tangent(s0).side().scale(offset)).add(lift),
+						curve.position(s1).add(curve.tangent(s1).side().scale(offset)).add(lift), color);
+			}
+		}
+	}
+}
