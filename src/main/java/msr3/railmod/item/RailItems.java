@@ -17,6 +17,7 @@ public final class RailItems {
 	public static final Item TRACK_TOOL = register("track_tool", TrackToolItem::new);
 	public static final Item EDIT_TOOL = register("edit_tool", EditToolItem::new);
 	public static final Item MARKER_TOOL = register("marker_tool", MarkerToolItem::new);
+	public static final Item DEPOT_TOOL = register("depot_tool", DepotToolItem::new);
 
 	private RailItems() {
 	}
@@ -39,6 +40,7 @@ public final class RailItems {
 							output.accept(TRACK_TOOL);
 							output.accept(EDIT_TOOL);
 							output.accept(MARKER_TOOL);
+							output.accept(DEPOT_TOOL);
 						})
 						.build());
 	}

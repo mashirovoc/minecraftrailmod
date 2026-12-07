@@ -1,0 +1,161 @@
+package msr3.railmod.sim;
+
+import msr3.railmod.RailMod;
+import msr3.railmod.track.NetworkData;
+import msr3.railmod.track.TrackNetwork;
+import msr3.railmod.track.Vec;
+import msr3.railmod.vehicle.CarEntity;
+import msr3.railmod.vehicle.RailEntities;
+import msr3.railmod.vehicle.VehicleSpec;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
+import net.minecraft.core.BlockPos;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.util.Mth;
+import net.minecraft.world.level.Level;
+
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+/**
+ * Runs the trains on the server. Trains are pure data; car entities exist only while a
+ * player is near (SPEC §3.4). Trains out of the depot are not saved yet (Phase 4).
+ */
+public final class TrainManager {
+	private static final class Running {
+		final Train train;
+		final CarEntity[] cars;
+
+		Running(Train train) {
+			this.train = train;
+			this.cars = new CarEntity[train.formation().cars()];
+		}
+
+		void discardCars() {
+			for (CarEntity car : cars) {
+				if (car != null) {
+					car.discard();
+				}
+			}
+		}
+	}
+
+	private static final Map<ResourceKey<Level>, Map<UUID, Running>> TRAINS = new HashMap<>();
+
+	private TrainManager() {
+	}
+
+	public static void register() {
+		ServerTickEvents.END_SERVER_TICK.register(server -> server.getAllLevels().forEach(TrainManager::tick));
+		ServerLifecycleEvents.SERVER_STOPPED.register(server -> TRAINS.clear());
+	}
+
+	private static Map<UUID, Running> of(ServerLevel level) {
+		return TRAINS.computeIfAbsent(level.dimension(), key -> new LinkedHashMap<>());
+	}
+
+	static void add(ServerLevel level, Train train) {
+		of(level).put(train.formation().id(), new Running(train));
+	}
+
+	public static boolean isOut(ServerLevel level, UUID formation) {
+		return of(level).containsKey(formation);
+	}
+
+	/** Removes the train from the track and puts it back in its depot. */
+	public static void recall(ServerLevel level, UUID formation) {
+		Running running = of(level).remove(formation);
+		if (running != null) {
+			running.discardCars();
+		}
+	}
+
+	public static List<Train> trains(ServerLevel level) {
+		return of(level).values().stream().map(r -> r.train).toList();
+	}
+
+	private static void tick(ServerLevel level) {
+		Collection<Running> all = of(level).values();
+		if (all.isEmpty()) {
+			return;
+		}
+		TrackNetwork network = NetworkData.get(level).network();
+		List<UUID> finished = new ArrayList<>();
+		for (Running running : all) {
+			Train train = running.train;
+			if (train.phase() != Train.Phase.HALTED
+					&& train.route().segments().stream().anyMatch(id -> network.segment(id) == null)) {
+				train.halt();
+			}
+			Train.Phase before = train.phase();
+			train.tick(network, 0.05);
+			if (before != Train.Phase.HALTED && train.phase() == Train.Phase.HALTED) {
+				notifyHalt(level, train);
+			}
+			if (train.phase() == Train.Phase.DONE) {
+				finished.add(train.formation().id());
+			} else {
+				updateCars(level, network, running);
+			}
+		}
+		finished.forEach(id -> recall(level, id));
+	}
+
+	private static void notifyHalt(ServerLevel level, Train train) {
+		RailMod.LOGGER.warn("Train {} halted: its route is broken", train.formation().name());
+		for (ServerPlayer player : level.getServer().getPlayerList().getPlayers()) {
+			if (player.hasPermissions(2)) {
+				player.sendSystemMessage(Component.translatable("msr3railmod.train.halted", train.formation().name()));
+			}
+		}
+	}
+
+	private static void updateCars(ServerLevel level, TrackNetwork network, Running running) {
+		double range = (level.getServer().getPlayerList().getViewDistance()
+				+ RailMod.config().sim.materializeMarginChunks) * 16.0;
+		Train train = running.train;
+		boolean left = train.doorsOpen(network, true);
+		boolean right = train.doorsOpen(network, false);
+		for (int i = 0; i < running.cars.length; i++) {
+			Vec[] pose = train.carPose(i);
+			Vec p = pose[0];
+			Vec heading = pose[1];
+			float yaw = (float) (Mth.atan2(-heading.x(), heading.z()) * Mth.RAD_TO_DEG);
+			float pitch = (float) (-Math.asin(heading.y()) * Mth.RAD_TO_DEG);
+
+			CarEntity car = running.cars[i];
+			if (car != null && car.isRemoved()) {
+				car = null;
+			}
+			boolean near = level.players().stream().anyMatch(
+					player -> Math.hypot(player.getX() - p.x(), player.getZ() - p.z()) <= range);
+			boolean ticking = level.isPositionEntityTicking(BlockPos.containing(p.x(), p.y(), p.z()));
+			if (car == null) {
+				if (near && ticking) {
+					car = new CarEntity(RailEntities.CAR, level);
+					car.setCarLength((float) VehicleSpec.BUILT_IN.carLength());
+					car.moveTo(p.x(), p.y(), p.z(), yaw, pitch);
+					level.addFreshEntity(car);
+				}
+			} else if ((!near || !ticking) && car.getPassengers().isEmpty()) {
+				car.discard();
+				car = null;
+			}
+			if (car != null) {
+				car.setPos(p.x(), p.y(), p.z());
+				car.setYRot(yaw);
+				car.setXRot(pitch);
+				car.setDoors(left, right);
+			}
+			running.cars[i] = car;
+		}
+	}
+}

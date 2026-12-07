@@ -4,7 +4,9 @@ import msr3.railmod.command.RailCommand;
 import msr3.railmod.config.RailConfig;
 import msr3.railmod.item.RailItems;
 import msr3.railmod.net.RailNetworking;
+import msr3.railmod.sim.TrainManager;
 import msr3.railmod.track.NetworkData;
+import msr3.railmod.vehicle.RailEntities;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
@@ -41,6 +43,8 @@ public final class RailMod implements ModInitializer {
 			throw new UncheckedIOException("Cannot load " + MOD_ID + " config", e);
 		}
 
+		RailEntities.register();
+		TrainManager.register();
 		RailItems.register();
 		RailNetworking.register();
 		CommandRegistrationCallback.EVENT.register((dispatcher, registries, environment) -> RailCommand.register(dispatcher));

@@ -1,6 +1,11 @@
 package msr3.railmod.client;
 
+import msr3.railmod.client.gui.DepotScreen;
 import msr3.railmod.client.gui.MarkerScreen;
+import msr3.railmod.client.render.CarRenderer;
+import msr3.railmod.net.DepotStatePayload;
+import msr3.railmod.vehicle.RailEntities;
+import net.fabricmc.fabric.api.client.rendering.v1.EntityRendererRegistry;
 import msr3.railmod.client.render.TrackRenderer;
 import msr3.railmod.item.MarkerToolItem;
 import msr3.railmod.net.NetworkSyncPayload;
@@ -24,6 +29,14 @@ public final class RailModClient implements ClientModInitializer {
 		ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> ClientTrack.clear());
 
 		WorldRenderEvents.AFTER_ENTITIES.register(TrackRenderer::render);
+		EntityRendererRegistry.register(RailEntities.CAR, CarRenderer::new);
+		ClientPlayNetworking.registerGlobalReceiver(DepotStatePayload.TYPE, (payload, context) -> {
+			if (Minecraft.getInstance().screen instanceof DepotScreen screen) {
+				screen.update(payload.formations());
+			} else if (payload.open()) {
+				Minecraft.getInstance().setScreen(new DepotScreen(payload.formations()));
+			}
+		});
 		MarkerToolItem.openSettings = player -> Minecraft.getInstance().setScreen(new MarkerScreen());
 	}
 }

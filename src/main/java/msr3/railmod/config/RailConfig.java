@@ -35,6 +35,8 @@ public final class RailConfig {
 	public static final class Sim {
 		public int nearTickHz = 20;
 		public double farStepSeconds = 1.0;
+		/** Allowed sideways acceleration in curves, m/s². */
+		public double lateralAccel = 1.0;
 		public int materializeMarginChunks = 2;
 	}
 

@@ -1,0 +1,132 @@
+package msr3.railmod.sim;
+
+import me.lucko.fabric.api.permissions.v0.Permissions;
+import msr3.railmod.RailMod;
+import msr3.railmod.net.DepotActionPayload;
+import msr3.railmod.net.DepotStatePayload;
+import msr3.railmod.permission.RailPermissions;
+import msr3.railmod.track.DepotMarker;
+import msr3.railmod.track.NetworkData;
+import msr3.railmod.track.StationMarker;
+import msr3.railmod.vehicle.Formation;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+
+/** Registration and manual dispatch of formations (SPEC §9). */
+public final class DepotService {
+	private DepotService() {
+	}
+
+	public static void open(ServerPlayer player) {
+		if (allowed(player)) {
+			send(player, true);
+		}
+	}
+
+	public static void handle(ServerPlayer player, DepotActionPayload action) {
+		if (!allowed(player)) {
+			return;
+		}
+		ServerLevel level = player.serverLevel();
+		NetworkData data = NetworkData.get(level);
+		String error = switch (action.action()) {
+			case REGISTER -> register(data, action);
+			case DELETE -> {
+				if (TrainManager.isOut(level, action.formation())) {
+					yield "train_out";
+				}
+				if (data.formations().remove(action.formation()) != null) {
+					data.setDirty();
+				}
+				yield null;
+			}
+			case DISPATCH -> dispatch(level, data, action);
+			case RECALL -> {
+				TrainManager.recall(level, action.formation());
+				yield null;
+			}
+		};
+		player.displayClientMessage(Component.translatable(
+				error == null ? "msr3railmod.depot.done" : "msr3railmod.depot.error." + error), false);
+		send(player, false);
+	}
+
+	private static String register(NetworkData data, DepotActionPayload action) {
+		if (!(data.network().marker(action.depot()) instanceof DepotMarker depot)) {
+			return "no_depot";
+		}
+		String name = action.name().strip();
+		if (name.isEmpty() || data.formations().values().stream().anyMatch(f -> f.name().equals(name))) {
+			return "name";
+		}
+		if (action.cars() < 1 || action.cars() > Formation.MAX_CARS) {
+			return "cars";
+		}
+		if (data.formations().values().stream().filter(f -> f.depot().equals(depot.id())).count() >= depot.capacity()) {
+			return "full";
+		}
+		Formation formation = new Formation(UUID.randomUUID(), name, action.cars(), depot.id());
+		data.formations().put(formation.id(), formation);
+		data.setDirty();
+		return null;
+	}
+
+	private static String dispatch(ServerLevel level, NetworkData data, DepotActionPayload action) {
+		Formation formation = data.formations().get(action.formation());
+		if (formation == null) {
+			return "no_formation";
+		}
+		if (TrainManager.isOut(level, formation.id())) {
+			return "train_out";
+		}
+		if (!(data.network().marker(action.from()) instanceof StationMarker from)
+				|| !(data.network().marker(action.to()) instanceof StationMarker to)
+				|| from.id().equals(to.id())) {
+			return "stations";
+		}
+		if (from.length() < formation.length() || to.length() < formation.length()) {
+			return "platform_short";
+		}
+		if (action.trips() < 1 || action.trips() > 50) {
+			return "stations";
+		}
+		List<UUID> stops = new ArrayList<>();
+		stops.add(from.id());
+		for (int i = 0; i < action.trips(); i++) {
+			stops.add(to.id());
+			stops.add(from.id());
+		}
+		stops.add(formation.depot());
+
+		var schedule = RailMod.config().schedule;
+		Train.Settings settings = new Train.Settings(schedule.defaultDwellSec, RailMod.config().sim.lateralAccel);
+		if (!Train.canRun(data.network(), formation, stops, settings)) {
+			return "no_route";
+		}
+		TrainManager.add(level, Train.dispatch(data.network(), formation, stops, settings));
+		return null;
+	}
+
+	private static boolean allowed(ServerPlayer player) {
+		boolean ok = Permissions.check(player, RailPermissions.DEPOT_MANAGE, 2);
+		if (!ok) {
+			player.displayClientMessage(Component.translatable("msr3railmod.depot.error.no_permission"), false);
+		}
+		return ok;
+	}
+
+	private static void send(ServerPlayer player, boolean open) {
+		ServerLevel level = player.serverLevel();
+		List<DepotStatePayload.Entry> entries = NetworkData.get(level).formations().values().stream()
+				.map(f -> new DepotStatePayload.Entry(f.id(), f.name(), f.cars(), f.depot(),
+						TrainManager.isOut(level, f.id())))
+				.toList();
+		ServerPlayNetworking.send(player, new DepotStatePayload(open, entries));
+	}
+}

@@ -6,8 +6,11 @@ import msr3.railmod.client.ClientTrack;
 import msr3.railmod.item.RailItems;
 import msr3.railmod.item.RailToolItem;
 import msr3.railmod.track.Anchor;
+import msr3.railmod.track.DepotMarker;
+import msr3.railmod.track.Marker;
 import msr3.railmod.track.MarkerDirection;
 import msr3.railmod.track.SpeedMarker;
+import msr3.railmod.track.StationMarker;
 import msr3.railmod.track.TrackCurve;
 import msr3.railmod.track.TrackNode;
 import msr3.railmod.track.TrackPlanner;
@@ -85,9 +88,10 @@ public final class TrackRenderer {
 		if (!(held instanceof RailToolItem)) {
 			held = client.player.getOffhandItem().getItem();
 		}
-		if (held instanceof RailToolItem) {
+		boolean tool = held instanceof RailToolItem;
+		renderMarkers(context, matrices, consumers, tool);
+		if (tool) {
 			renderNodes(matrices, consumers);
-			renderMarkers(context, matrices, consumers);
 			if (held == RailItems.TRACK_TOOL) {
 				renderPreview(client, matrices, consumers);
 			}
@@ -128,28 +132,49 @@ public final class TrackRenderer {
 		}
 	}
 
-	private static void renderMarkers(WorldRenderContext context, PoseStack matrices, MultiBufferSource consumers) {
-		Font font = Minecraft.getInstance().font;
-		for (SpeedMarker marker : ClientTrack.NETWORK.markers()) {
+	/** Station signs are always shown; everything else only with a tool in hand. */
+	private static void renderMarkers(WorldRenderContext context, PoseStack matrices, MultiBufferSource consumers,
+			boolean tool) {
+		for (Marker marker : ClientTrack.NETWORK.markers()) {
+			if (!tool && !(marker instanceof StationMarker)) {
+				continue;
+			}
 			TrackCurve curve = ClientTrack.NETWORK.curve(marker.segment());
 			Vec base = curve.position(marker.s());
-			Vec top = base.add(new Vec(0, 2, 0));
-			VertexConsumer lines = consumers.getBuffer(RenderType.lines());
-			line(lines, matrices, base, top, 0xFFFFD000);
-			if (marker.direction() != MarkerDirection.BOTH) {
-				Vec way = curve.tangent(marker.s()).scale(marker.direction() == MarkerDirection.FORWARD ? 1 : -1);
-				Vec tip = top.add(way);
-				line(lines, matrices, top, tip, 0xFFFFD000);
-				line(lines, matrices, tip, tip.sub(way.scale(0.3)).add(way.side().scale(0.2)), 0xFFFFD000);
-				line(lines, matrices, tip, tip.sub(way.scale(0.3)).sub(way.side().scale(0.2)), 0xFFFFD000);
+			int color = switch (marker) {
+				case SpeedMarker m -> 0xFFFFD000;
+				case StationMarker m -> 0xFF60E0FF;
+				case DepotMarker m -> 0xFFFF80FF;
+			};
+			String text = switch (marker) {
+				case SpeedMarker m -> Integer.toString(m.kmh());
+				case StationMarker m -> m.station() + " " + m.platform();
+				case DepotMarker m -> "[" + m.name() + "]";
+			};
+			// signs stand beside the track so that trains do not hide them
+			if (marker instanceof StationMarker) {
+				base = base.add(curve.tangent(marker.s()).side().scale(2.4));
+			}
+			Vec top = base.add(new Vec(0, marker instanceof StationMarker ? 3.6 : 2, 0));
+			if (tool) {
+				VertexConsumer lines = consumers.getBuffer(RenderType.lines());
+				line(lines, matrices, base, top, color);
+				if (marker.direction() != MarkerDirection.BOTH) {
+					Vec way = curve.tangent(marker.s()).scale(marker.direction() == MarkerDirection.FORWARD ? 1 : -1);
+					Vec tip = top.add(way);
+					line(lines, matrices, top, tip, color);
+					line(lines, matrices, tip, tip.sub(way.scale(0.3)).add(way.side().scale(0.2)), color);
+					line(lines, matrices, tip, tip.sub(way.scale(0.3)).sub(way.side().scale(0.2)), color);
+				}
 			}
 
+			Font font = Minecraft.getInstance().font;
 			matrices.pushPose();
 			matrices.translate(top.x(), top.y() + 0.35, top.z());
 			matrices.mulPose(context.camera().rotation());
-			matrices.scale(0.03f, -0.03f, 0.03f);
-			String text = Integer.toString(marker.kmh());
-			font.drawInBatch(text, -font.width(text) / 2f, 0, 0xFFFFD000, false, matrices.last().pose(), consumers,
+			float size = marker instanceof StationMarker ? 0.07f : 0.05f;
+			matrices.scale(size, -size, size);
+			font.drawInBatch(text, -font.width(text) / 2f, 0, color, false, matrices.last().pose(), consumers,
 					Font.DisplayMode.NORMAL, 0xA0000000, 0xF000F0);
 			matrices.popPose();
 		}

@@ -1,0 +1,203 @@
+package msr3.railmod.sim;
+
+import msr3.railmod.track.Marker;
+import msr3.railmod.track.TrackCurve;
+import msr3.railmod.track.TrackNetwork;
+import msr3.railmod.track.TrackSegment;
+import msr3.railmod.track.Vec;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.PriorityQueue;
+import java.util.UUID;
+
+/** Shortest route over the track. At a node a train can only continue on the opposite side. */
+public final class RoutePlanner {
+	/** A segment travelled in one direction. */
+	private record Edge(UUID segment, boolean forward) {
+	}
+
+	private record Entry(Edge edge, double distance) {
+	}
+
+	private RoutePlanner() {
+	}
+
+	private static UUID exitNode(TrackSegment segment, boolean forward) {
+		return forward ? segment.b() : segment.a();
+	}
+
+	/** Segments reachable after leaving the edge, straightest first. */
+	private static List<Edge> next(TrackNetwork network, Edge edge) {
+		TrackSegment segment = network.segment(edge.segment());
+		UUID node = exitNode(segment, edge.forward());
+		int side = edge.forward() ? segment.sideB() : segment.sideA();
+		TrackCurve curve = network.curve(segment.id());
+		Vec heading = curve.tangent(edge.forward() ? curve.length() : 0).scale(edge.forward() ? 1 : -1);
+
+		List<Edge> result = new ArrayList<>();
+		Map<Edge, Double> turn = new HashMap<>();
+		for (TrackSegment other : network.segmentsAt(node)) {
+			if (other.id().equals(segment.id())) {
+				continue;
+			}
+			boolean forward = other.a().equals(node);
+			if ((forward ? other.sideA() : other.sideB()) != -side) {
+				continue;
+			}
+			TrackCurve onward = network.curve(other.id());
+			// compare where the branches have got to, since they all start out parallel
+			double probe = Math.min(10, onward.length());
+			Vec there = onward.position(forward ? probe : onward.length() - probe);
+			Edge candidate = new Edge(other.id(), forward);
+			turn.put(candidate, -there.sub(network.node(node).position()).normalize().dot(heading));
+			result.add(candidate);
+		}
+		result.sort((a, b) -> Double.compare(turn.get(a), turn.get(b)));
+		return result;
+	}
+
+	/**
+	 * Route of a train centre from 'start' to the target marker, with 'margin' metres of
+	 * extra track at both ends (half the train length). Null if there is none.
+	 */
+	public static Route plan(TrackNetwork network, RoutePoint start, Marker target, double margin) {
+		if (network.segment(start.segment()) == null || network.segment(target.segment()) == null) {
+			return null;
+		}
+		Edge first = new Edge(start.segment(), start.forward());
+		List<Edge> edges = search(network, first, start.s(), target);
+		if (edges == null) {
+			return null;
+		}
+
+		List<Route.Span> body = new ArrayList<>();
+		double length = 0;
+		for (int i = 0; i < edges.size(); i++) {
+			Edge edge = edges.get(i);
+			TrackCurve curve = network.curve(edge.segment());
+			double from = i == 0 ? start.s() : edge.forward() ? 0 : curve.length();
+			double to = i == edges.size() - 1 ? target.s() : edge.forward() ? curve.length() : 0;
+			body.add(new Route.Span(edge.segment(), curve, from, to));
+			length += Math.abs(to - from);
+		}
+
+		List<Route.Span> after = extend(network, edges.get(edges.size() - 1), target.s(), margin);
+		List<Route.Span> before = extend(network, new Edge(first.segment(), !first.forward()), start.s(), margin);
+		if (after == null || before == null) {
+			return null;
+		}
+		List<Route.Span> spans = new ArrayList<>();
+		double offset = 0;
+		for (int i = before.size() - 1; i >= 0; i--) {
+			Route.Span span = before.get(i);
+			spans.add(new Route.Span(span.segment(), span.curve(), span.to(), span.from()));
+			offset += span.length();
+		}
+		spans.addAll(body);
+		spans.addAll(after);
+		return new Route(spans, offset, length);
+	}
+
+	/** Follows the straightest track for 'distance' metres; null if the track ends first. */
+	private static List<Route.Span> extend(TrackNetwork network, Edge edge, double from, double distance) {
+		List<Route.Span> spans = new ArrayList<>();
+		double remaining = distance;
+		while (true) {
+			TrackCurve curve = network.curve(edge.segment());
+			double available = edge.forward() ? curve.length() - from : from;
+			double used = Math.min(remaining, available);
+			spans.add(new Route.Span(edge.segment(), curve, from, edge.forward() ? from + used : from - used));
+			remaining -= used;
+			if (remaining <= 1e-6) {
+				return spans;
+			}
+			List<Edge> onward = next(network, edge);
+			if (onward.isEmpty()) {
+				return null;
+			}
+			edge = onward.get(0);
+			from = edge.forward() ? 0 : network.curve(edge.segment()).length();
+		}
+	}
+
+	private static List<Edge> search(TrackNetwork network, Edge first, double s, Marker target) {
+		if (first.segment().equals(target.segment()) && RoutePoint.allows(target, first.forward())
+				&& (first.forward() ? target.s() > s + 0.5 : target.s() < s - 0.5)) {
+			return List.of(first);
+		}
+		Map<Edge, Double> best = new HashMap<>();
+		Map<Edge, Edge> previous = new HashMap<>();
+		PriorityQueue<Entry> queue = new PriorityQueue<>((a, b) -> Double.compare(a.distance(), b.distance()));
+		double startLength = network.curve(first.segment()).length();
+		double toExit = first.forward() ? startLength - s : s;
+		for (Edge edge : next(network, first)) {
+			best.put(edge, toExit);
+			queue.add(new Entry(edge, toExit));
+		}
+		while (!queue.isEmpty()) {
+			Entry entry = queue.poll();
+			Edge edge = entry.edge();
+			if (entry.distance() > best.get(edge)) {
+				continue;
+			}
+			if (edge.segment().equals(target.segment()) && RoutePoint.allows(target, edge.forward())) {
+				List<Edge> path = new ArrayList<>();
+				for (Edge e = edge; e != null; e = previous.get(e)) {
+					path.add(e);
+				}
+				path.add(first);
+				Collections.reverse(path);
+				return path;
+			}
+			double through = entry.distance() + network.curve(edge.segment()).length();
+			for (Edge onward : next(network, edge)) {
+				if (through < best.getOrDefault(onward, Double.MAX_VALUE)) {
+					best.put(onward, through);
+					previous.put(onward, edge);
+					queue.add(new Entry(onward, through));
+				}
+			}
+		}
+		return null;
+	}
+
+	/** Speed limit (km/h) in force where the point is, found by looking back along the track. */
+	static int limitBehind(TrackNetwork network, RoutePoint point) {
+		Edge back = new Edge(point.segment(), !point.forward());
+		double from = point.s();
+		double travelled = 0;
+		while (travelled < 3000) {
+			TrackCurve curve = network.curve(back.segment());
+			if (curve == null) {
+				break;
+			}
+			Integer found = null;
+			double nearest = Double.MAX_VALUE;
+			for (var marker : network.markers()) {
+				if (marker instanceof msr3.railmod.track.SpeedMarker speed && speed.segment().equals(back.segment())
+						&& RoutePoint.allows(speed, !back.forward())) {
+					double d = back.forward() ? speed.s() - from : from - speed.s();
+					if (d >= 0 && d < nearest) {
+						nearest = d;
+						found = speed.kmh();
+					}
+				}
+			}
+			if (found != null) {
+				return found;
+			}
+			travelled += back.forward() ? curve.length() - from : from;
+			List<Edge> onward = next(network, back);
+			if (onward.isEmpty()) {
+				break;
+			}
+			back = onward.get(0);
+			from = back.forward() ? 0 : network.curve(back.segment()).length();
+		}
+		return Integer.MAX_VALUE;
+	}
+}

@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "id": "msr3railmod-test",
+  "version": "1.0.0",
+  "name": "msr3railmod tests",
+  "environment": "client",
+  "entrypoints": {
+    "fabric-client-gametest": ["msr3.railmod.gametest.RailClientTest"]
+  }
+}

@@ -1,8 +1,13 @@
 package msr3.railmod.item;
 
+import msr3.railmod.net.MarkerSettingsPayload;
+import msr3.railmod.track.DepotMarker;
+import msr3.railmod.track.DoorSide;
+import msr3.railmod.track.Marker;
 import msr3.railmod.track.MarkerDirection;
 import msr3.railmod.track.NetworkData;
 import msr3.railmod.track.SpeedMarker;
+import msr3.railmod.track.StationMarker;
 import msr3.railmod.track.TrackException;
 import msr3.railmod.track.TrackNetwork;
 import msr3.railmod.track.Vec;
@@ -12,7 +17,7 @@ import net.minecraft.world.entity.player.Player;
 import java.util.UUID;
 import java.util.function.Consumer;
 
-/** Click places a speed limit marker; sneak-click opens the settings screen. */
+/** Click places a marker; sneak-click opens the settings screen. */
 public final class MarkerToolItem extends RailToolItem {
 	/** Set by the client; the server never opens screens. */
 	public static Consumer<Player> openSettings = player -> {
@@ -40,15 +45,44 @@ public final class MarkerToolItem extends RailToolItem {
 			message(player, "msr3railmod.error.not_found");
 			return false;
 		}
-		var session = ToolSessions.get(player);
-		MarkerDirection direction = MarkerDirection.BOTH;
-		if (session.oneWay) {
-			double along = network.curve(hit.segment()).tangent(hit.s()).dot(Vec.fromYaw(player.getYRot()));
-			direction = along >= 0 ? MarkerDirection.FORWARD : MarkerDirection.BACKWARD;
+		MarkerSettingsPayload settings = ToolSessions.get(player).marker;
+		boolean facingForward = network.curve(hit.segment()).tangent(hit.s())
+				.dot(Vec.fromYaw(player.getYRot())) >= 0;
+		MarkerDirection direction = !settings.oneWay() ? MarkerDirection.BOTH
+				: facingForward ? MarkerDirection.FORWARD : MarkerDirection.BACKWARD;
+		Marker marker = create(settings, hit, direction, facingForward, player.getUUID());
+		if (marker == null) {
+			message(player, "msr3railmod.tool.marker_invalid");
+			return false;
 		}
-		network.putMarker(new SpeedMarker(UUID.randomUUID(), hit.segment(), hit.s(), direction, session.kmh,
-				player.getUUID(), System.currentTimeMillis(), ""));
-		message(player, "msr3railmod.tool.marker_placed", session.kmh);
+		network.putMarker(marker);
+		message(player, "msr3railmod.tool.marker_placed");
 		return true;
+	}
+
+	private static Marker create(MarkerSettingsPayload settings, TrackNetwork.Hit hit, MarkerDirection direction,
+			boolean facingForward, UUID creator) {
+		UUID id = UUID.randomUUID();
+		long now = System.currentTimeMillis();
+		String name = settings.name().strip();
+		return switch (settings.kind()) {
+			case SPEED -> SpeedMarker.isValidSpeed(settings.kmh())
+					? new SpeedMarker(id, hit.segment(), hit.s(), direction, settings.kmh(), creator, now, "")
+					: null;
+			case STATION -> {
+				if (name.isEmpty() || settings.length() < 20 || settings.length() > 400) {
+					yield null;
+				}
+				DoorSide doors = switch (settings.doors()) {
+					case 0 -> facingForward ? DoorSide.LEFT : DoorSide.RIGHT;
+					case 1 -> facingForward ? DoorSide.RIGHT : DoorSide.LEFT;
+					default -> DoorSide.BOTH;
+				};
+				yield new StationMarker(id, hit.segment(), hit.s(), direction, name, settings.platform().strip(),
+						settings.length(), doors, creator, now);
+			}
+			case DEPOT -> name.isEmpty() ? null
+					: new DepotMarker(id, hit.segment(), hit.s(), direction, name, 8, creator, now);
+		};
 	}
 }

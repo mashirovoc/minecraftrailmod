@@ -1,0 +1,174 @@
+package msr3.railmod.vehicle;
+
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.syncher.EntityDataAccessor;
+import net.minecraft.network.syncher.EntityDataSerializers;
+import net.minecraft.network.syncher.SynchedEntityData;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.util.Mth;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityDimensions;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.Vec3;
+
+/** The visible, rideable form of one car. The server's train simulation moves it. */
+public final class CarEntity extends Entity {
+	private static final EntityDataAccessor<Float> LENGTH =
+			SynchedEntityData.defineId(CarEntity.class, EntityDataSerializers.FLOAT);
+	private static final EntityDataAccessor<Boolean> DOOR_LEFT =
+			SynchedEntityData.defineId(CarEntity.class, EntityDataSerializers.BOOLEAN);
+	private static final EntityDataAccessor<Boolean> DOOR_RIGHT =
+			SynchedEntityData.defineId(CarEntity.class, EntityDataSerializers.BOOLEAN);
+
+	// client-side smoothing of server positions
+	private int lerpSteps;
+	private double lerpX;
+	private double lerpY;
+	private double lerpZ;
+	private float lerpYaw;
+	private float lerpPitch;
+
+	public CarEntity(EntityType<? extends CarEntity> type, Level level) {
+		super(type, level);
+		this.noPhysics = true;
+		setNoGravity(true);
+	}
+
+	@Override
+	protected void defineSynchedData(SynchedEntityData.Builder builder) {
+		builder.define(LENGTH, 20f);
+		builder.define(DOOR_LEFT, false);
+		builder.define(DOOR_RIGHT, false);
+	}
+
+	public float carLength() {
+		return entityData.get(LENGTH);
+	}
+
+	public void setCarLength(float length) {
+		entityData.set(LENGTH, length);
+	}
+
+	public boolean doorOpen(boolean left) {
+		return entityData.get(left ? DOOR_LEFT : DOOR_RIGHT);
+	}
+
+	public void setDoors(boolean left, boolean right) {
+		entityData.set(DOOR_LEFT, left);
+		entityData.set(DOOR_RIGHT, right);
+	}
+
+	@Override
+	public void tick() {
+		super.tick();
+		if (level().isClientSide && lerpSteps > 0) {
+			double t = 1.0 / lerpSteps;
+			setPos(getX() + (lerpX - getX()) * t, getY() + (lerpY - getY()) * t, getZ() + (lerpZ - getZ()) * t);
+			setYRot(getYRot() + Mth.wrapDegrees(lerpYaw - getYRot()) * (float) t);
+			setXRot(getXRot() + (lerpPitch - getXRot()) * (float) t);
+			lerpSteps--;
+		}
+	}
+
+	@Override
+	public void lerpTo(double x, double y, double z, float yaw, float pitch, int steps) {
+		lerpX = x;
+		lerpY = y;
+		lerpZ = z;
+		lerpYaw = yaw;
+		lerpPitch = pitch;
+		lerpSteps = 3;
+	}
+
+	@Override
+	public double lerpTargetX() {
+		return lerpSteps > 0 ? lerpX : getX();
+	}
+
+	@Override
+	public double lerpTargetY() {
+		return lerpSteps > 0 ? lerpY : getY();
+	}
+
+	@Override
+	public double lerpTargetZ() {
+		return lerpSteps > 0 ? lerpZ : getZ();
+	}
+
+	@Override
+	public float lerpTargetYRot() {
+		return lerpSteps > 0 ? lerpYaw : getYRot();
+	}
+
+	@Override
+	public float lerpTargetXRot() {
+		return lerpSteps > 0 ? lerpPitch : getXRot();
+	}
+
+	@Override
+	public InteractionResult interact(Player player, InteractionHand hand) {
+		if (player.isSecondaryUseActive() || !canAddPassenger(player)) {
+			return InteractionResult.PASS;
+		}
+		if (!level().isClientSide) {
+			player.startRiding(this);
+		}
+		return InteractionResult.SUCCESS;
+	}
+
+	@Override
+	public boolean isPickable() {
+		return !isRemoved();
+	}
+
+	@Override
+	protected boolean canAddPassenger(Entity passenger) {
+		return getPassengers().size() < VehicleSpec.BUILT_IN.seats();
+	}
+
+	/** Two rows of seats along the car. */
+	@Override
+	protected Vec3 getPassengerAttachmentPoint(Entity passenger, EntityDimensions dimensions, float scale) {
+		int seat = Math.max(0, getPassengers().indexOf(passenger));
+		double x = seat % 2 == 0 ? 0.85 : -0.85;
+		double z = (seat / 2) * 1.8 - 6.3;
+		return new Vec3(x, 1.25, z).yRot(-getYRot() * Mth.DEG_TO_RAD);
+	}
+
+	/** Beside the car, on an open door side if there is one. */
+	@Override
+	public Vec3 getDismountLocationForPassenger(LivingEntity passenger) {
+		double side = !doorOpen(true) && doorOpen(false) ? -2.4 : 2.4;
+		return position().add(new Vec3(side, 1.2, 0).yRot(-getYRot() * Mth.DEG_TO_RAD));
+	}
+
+	@Override
+	public boolean hurtServer(ServerLevel level, DamageSource source, float amount) {
+		return false;
+	}
+
+	@Override
+	protected void readAdditionalSaveData(CompoundTag tag) {
+	}
+
+	@Override
+	protected void addAdditionalSaveData(CompoundTag tag) {
+	}
+
+	// Never saved: the train data recreates cars. (EntityType.noSave() would also forbid riding.)
+	@Override
+	public boolean shouldBeSaved() {
+		return false;
+	}
+
+	@Override
+	public boolean saveAsPassenger(CompoundTag tag) {
+		return false;
+	}
+}

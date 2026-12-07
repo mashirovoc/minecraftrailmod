@@ -1,0 +1,61 @@
+package msr3.railmod.net;
+
+import msr3.railmod.track.DepotMarker;
+import msr3.railmod.track.DoorSide;
+import msr3.railmod.track.Marker;
+import msr3.railmod.track.MarkerDirection;
+import msr3.railmod.track.SpeedMarker;
+import msr3.railmod.track.StationMarker;
+import net.minecraft.network.FriendlyByteBuf;
+
+final class MarkerCodec {
+	private MarkerCodec() {
+	}
+
+	static void write(FriendlyByteBuf buf, Marker marker) {
+		buf.writeByte(switch (marker) {
+			case SpeedMarker m -> 0;
+			case StationMarker m -> 1;
+			case DepotMarker m -> 2;
+		});
+		buf.writeUUID(marker.id());
+		buf.writeUUID(marker.segment());
+		buf.writeDouble(marker.s());
+		buf.writeEnum(marker.direction());
+		buf.writeUUID(marker.creator());
+		buf.writeLong(marker.createdAt());
+		switch (marker) {
+			case SpeedMarker m -> {
+				buf.writeVarInt(m.kmh());
+				buf.writeUtf(m.label());
+			}
+			case StationMarker m -> {
+				buf.writeUtf(m.station());
+				buf.writeUtf(m.platform());
+				buf.writeVarInt(m.length());
+				buf.writeEnum(m.doors());
+			}
+			case DepotMarker m -> {
+				buf.writeUtf(m.name());
+				buf.writeVarInt(m.capacity());
+			}
+		}
+	}
+
+	static Marker read(FriendlyByteBuf buf) {
+		int type = buf.readByte();
+		var id = buf.readUUID();
+		var segment = buf.readUUID();
+		double s = buf.readDouble();
+		var direction = buf.readEnum(MarkerDirection.class);
+		var creator = buf.readUUID();
+		long createdAt = buf.readLong();
+		return switch (type) {
+			case 0 -> new SpeedMarker(id, segment, s, direction, buf.readVarInt(), creator, createdAt, buf.readUtf());
+			case 1 -> new StationMarker(id, segment, s, direction, buf.readUtf(), buf.readUtf(), buf.readVarInt(),
+					buf.readEnum(DoorSide.class), creator, createdAt);
+			case 2 -> new DepotMarker(id, segment, s, direction, buf.readUtf(), buf.readVarInt(), creator, createdAt);
+			default -> throw new IllegalArgumentException("Unknown marker type " + type);
+		};
+	}
+}

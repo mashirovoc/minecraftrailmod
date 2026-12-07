@@ -56,3 +56,18 @@ test {
 tasks.named('runServer') {
 	standardInput = System.in
 }
+
+// in-game tests that drive a real client (gradlew runClientGameTest)
+fabricApi {
+	configureTests {
+		createSourceSet = true
+		modId = 'msr3railmod-test'
+		enableGameTests = false
+		enableClientGameTests = true
+		eula = true
+	}
+}
+
+dependencies {
+	gametestImplementation sourceSets.client.output
+}

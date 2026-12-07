@@ -1,8 +1,8 @@
 package msr3.railmod.item;
 
+import msr3.railmod.net.MarkerSettingsPayload;
 import msr3.railmod.net.ToolStatePayload;
 import msr3.railmod.track.Anchor;
-import msr3.railmod.track.SpeedMarker;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.server.level.ServerPlayer;
 
@@ -19,8 +19,7 @@ public final class ToolSessions {
 
 	static final class Session {
 		Anchor start;
-		int kmh = 60;
-		boolean oneWay;
+		MarkerSettingsPayload marker = MarkerSettingsPayload.DEFAULT;
 		EditMode editMode = EditMode.DELETE;
 		UUID movingNode;
 	}
@@ -44,12 +43,10 @@ public final class ToolSessions {
 		setStart(player, null);
 	}
 
-	public static void setMarker(ServerPlayer player, int kmh, boolean oneWay) {
-		if (SpeedMarker.isValidSpeed(kmh)) {
-			get(player).kmh = kmh;
-			get(player).oneWay = oneWay;
-		}
+	public static void setMarker(ServerPlayer player, MarkerSettingsPayload settings) {
+		get(player).marker = settings;
 	}
+
 
 	public static void remove(ServerPlayer player) {
 		SESSIONS.remove(player.getUUID());

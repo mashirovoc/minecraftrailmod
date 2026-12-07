@@ -1,0 +1,292 @@
+package msr3.railmod.gametest;
+
+import msr3.railmod.client.ClientTrack;
+import msr3.railmod.client.gui.DepotScreen;
+import msr3.railmod.client.gui.MarkerScreen;
+import msr3.railmod.sim.Train;
+import msr3.railmod.sim.TrainManager;
+import msr3.railmod.track.NetworkData;
+import msr3.railmod.vehicle.CarEntity;
+import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
+import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
+import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
+import net.fabricmc.fabric.api.client.gametest.v1.world.TestWorldSave;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.network.chat.contents.TranslatableContents;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import java.util.Locale;
+import java.util.function.BooleanSupplier;
+
+/** Plays through Phase 2 with the real tools and screens, taking screenshots. */
+public final class RailClientTest implements FabricClientGameTest {
+	private static final Logger LOG = LoggerFactory.getLogger("railtest");
+
+	private ClientGameTestContext context;
+	private TestSingleplayerContext world;
+	private int ground;
+
+	@Override
+	public void runTest(ClientGameTestContext context) {
+		this.context = context;
+		TestWorldSave save;
+		try (TestSingleplayerContext singleplayer = context.worldBuilder().create()) {
+			world = singleplayer;
+			save = singleplayer.getWorldSave();
+			singleplayer.getClientWorld().waitForChunksRender();
+			ground = context.computeOnClient(client -> client.player.getBlockY());
+			// the tools need operator level, as in a world with cheats allowed
+			singleplayer.getServer().runOnServer(server -> {
+				server.getPlayerList().setAllowCommandsForAllPlayers(true);
+				server.getPlayerList().getPlayers().forEach(server.getPlayerList()::sendPlayerPermissionLevel);
+			});
+			context.waitTicks(10);
+			command("gamemode creative @s");
+			command("time set noon");
+			command("gamerule sendCommandFeedback false");
+			command("gamerule doDaylightCycle false");
+			buildTrack();
+			placeMarkers();
+			runTrain();
+		}
+		try (TestSingleplayerContext reopened = save.open()) {
+			world = reopened;
+			reopened.getClientWorld().waitForChunksRender();
+			context.waitTicks(20);
+			int[] counts = reopened.getServer().computeOnServer(server -> {
+				NetworkData data = NetworkData.get(server.overworld());
+				return new int[] {data.network().segments().size(), data.network().markers().size(),
+						data.formations().size()};
+			});
+			check(counts[0] == 4 && counts[1] == 4 && counts[2] == 1,
+					"after reload: segments/markers/formations = " + counts[0] + "/" + counts[1] + "/" + counts[2]);
+		}
+		LOG.info("ALL CHECKS PASSED");
+	}
+
+	private void buildTrack() {
+		give("track_tool");
+		for (int x = 0; x < 200; x += 50) {
+			clickGround(x);
+			clickGround(x + 50);
+		}
+		context.waitTicks(10);
+		int segments = context.computeOnClient(client -> ClientTrack.NETWORK.segments().size());
+		int nodes = context.computeOnClient(client -> ClientTrack.NETWORK.nodes().size());
+		check(segments == 4 && nodes == 5, "straight line: segments " + segments + ", nodes " + nodes);
+		view(20, 8, 12, 60, 0, 0);
+		context.takeScreenshot("01-track");
+	}
+
+	private void placeMarkers() {
+		give("marker_tool");
+		openMarkerScreen();
+		press("msr3railmod.screen.kind.speed");
+		press("msr3railmod.screen.kind.station");
+		type("車庫");
+		press("msr3railmod.screen.done");
+		clickGround(30);
+
+		openMarkerScreen();
+		press("msr3railmod.screen.kind.depot");
+		press("msr3railmod.screen.kind.speed");
+		type("A");
+		context.takeScreenshot("02-marker-screen");
+		press("msr3railmod.screen.done");
+		clickGround(80);
+
+		openMarkerScreen();
+		type("B");
+		press("msr3railmod.screen.done");
+		clickGround(170);
+
+		openMarkerScreen();
+		press("msr3railmod.screen.kind.station");
+		press("msr3railmod.screen.kind.depot");
+		press("msr3railmod.screen.done");
+		clickGround(130);
+		context.waitTicks(10);
+		int markers = context.computeOnClient(client -> ClientTrack.NETWORK.markers().size());
+		check(markers == 4, "markers placed: " + markers);
+		view(60, 7, 12, 90, 0, 0);
+		context.takeScreenshot("03-markers");
+		view(80, 2, 10, 80, 3.5, 2);
+		context.waitTicks(80);
+		context.takeScreenshot("03b-station-sign");
+	}
+
+	private void runTrain() {
+		give("depot_tool");
+		context.getInput().pressMouse(1);
+		context.waitForScreen(DepotScreen.class);
+		type("T1");
+		// the car count button cycles 1..10, starting at 4
+		for (int i = 0; i < 8; i++) {
+			press("msr3railmod.screen.cars");
+		}
+		press("msr3railmod.screen.register");
+		context.waitTicks(10);
+		context.takeScreenshot("04-depot-screen");
+		press("msr3railmod.screen.dispatch");
+		context.waitTicks(10);
+		context.takeScreenshot("05-dispatched");
+		press("msr3railmod.screen.done");
+		check(trainCount() == 1, "train dispatched");
+
+		command("clear @s");
+		view(80, 6, 16, 80, 1, 0);
+		waitForPhase(Train.Phase.DOORS_OPEN, 20 * 60);
+		context.waitTicks(20);
+		context.takeScreenshot("06-train-at-A");
+
+		// board the car just east of the station centre by right-clicking it
+		view(90, 0, 3.4, 90, 1.8, 0);
+		context.waitTicks(20);
+		context.takeScreenshot("07-beside-car");
+		context.getInput().pressMouse(1);
+		context.waitTicks(20);
+		check(context.computeOnClient(client -> client.player.getVehicle() instanceof CarEntity), "boarded the car");
+		look(-90, 5);
+		context.takeScreenshot("08-inside");
+
+		double startX = playerX();
+		waitForPhase(Train.Phase.RUNNING, 20 * 40);
+		context.waitTicks(20 * 7);
+		context.takeScreenshot("09-riding");
+		waitForPhase(Train.Phase.DOORS_OPEN, 20 * 60);
+		context.waitTicks(20);
+		double arrived = playerX();
+		check(arrived - startX > 80 && arrived - startX < 100, "rode from A to B: " + startX + " -> " + arrived);
+		context.takeScreenshot("10-at-B");
+
+		context.getInput().holdShift();
+		context.waitTicks(10);
+		context.getInput().releaseShift();
+		context.waitTicks(10);
+		check(context.computeOnClient(client -> client.player.getVehicle() == null), "got off at B");
+		view(130, 10, 25, 130, 0, 0);
+		context.takeScreenshot("11-leaving-B");
+
+		waitUntil(() -> trainCount() == 0, 20 * 150, "train finished");
+		context.waitTicks(20);
+		boolean carsGone = context.computeOnClient(client -> {
+			for (var entity : client.level.entitiesForRendering()) {
+				if (entity instanceof CarEntity) {
+					return false;
+				}
+			}
+			return true;
+		});
+		check(carsGone, "train returned to the depot and its cars are gone");
+	}
+
+	private void command(String command) {
+		String name = context.computeOnClient(client -> client.player.getGameProfile().getName());
+		world.getServer().runCommand("execute as " + name + " at @s run " + command);
+		context.waitTicks(2);
+	}
+
+	private void give(String item) {
+		command("clear @s");
+		command("item replace entity @s weapon.mainhand with msr3railmod:" + item);
+		context.runOnClient(client -> client.player.getInventory().selected = 0);
+		context.waitTicks(3);
+	}
+
+	/** Puts the player (flying) at x, height above ground, z, looking at a point. */
+	private void view(double x, double height, double z, double atX, double atHeight, double atZ) {
+		double dx = atX - x;
+		double dy = atHeight - (height + 1.62);
+		double dz = atZ - z;
+		command(String.format(Locale.ROOT, "tp @s %f %f %f %f %f", x + 0.5, ground + height, z + 0.5,
+				Math.toDegrees(Math.atan2(-dx, dz)), -Math.toDegrees(Math.atan2(dy, Math.hypot(dx, dz)))));
+		context.runOnClient(client -> {
+			client.player.getAbilities().flying = height > 0;
+			client.player.onUpdateAbilities();
+		});
+		context.waitTicks(3);
+		world.getClientWorld().waitForChunksRender();
+	}
+
+	private void look(float yaw, float pitch) {
+		context.runOnClient(client -> {
+			client.player.setYRot(yaw);
+			client.player.setXRot(pitch);
+		});
+		context.waitTicks(3);
+	}
+
+	/** Right-clicks the ground at (x, 0), looking east. */
+	private void clickGround(int x) {
+		view(x - 8, 5, 0, x, 0, 0);
+		context.getInput().pressMouse(1);
+		context.waitTicks(6);
+	}
+
+	private void openMarkerScreen() {
+		look(-90, 0);
+		context.getInput().holdShift();
+		context.waitTicks(5);
+		context.getInput().pressMouse(1);
+		context.waitForScreen(MarkerScreen.class);
+		context.getInput().releaseShift();
+		context.waitTicks(3);
+	}
+
+	private void press(String key) {
+		context.runOnClient(client -> {
+			for (var child : client.screen.children()) {
+				if (child instanceof Button button && button.getMessage().getContents() instanceof TranslatableContents t
+						&& t.getKey().equals(key)) {
+					if (!button.active) {
+						throw new AssertionError("inactive button " + key);
+					}
+					button.onPress();
+					return;
+				}
+			}
+			throw new AssertionError("No button " + key);
+		});
+		context.waitTicks(3);
+	}
+
+	/** Sets the first text field of the open screen. */
+	private void type(String text) {
+		context.runOnClient(client -> client.screen.children().stream()
+				.filter(EditBox.class::isInstance).map(EditBox.class::cast)
+				.findFirst().orElseThrow().setValue(text));
+		context.waitTicks(2);
+	}
+
+	private double playerX() {
+		return context.computeOnClient(client -> client.player.getX());
+	}
+
+	private int trainCount() {
+		return world.getServer().computeOnServer(server -> TrainManager.trains(server.overworld()).size());
+	}
+
+	private void waitForPhase(Train.Phase phase, int timeout) {
+		waitUntil(() -> world.getServer().computeOnServer(server -> TrainManager.trains(server.overworld())
+				.stream().anyMatch(train -> train.phase() == phase)), timeout, "train phase " + phase);
+	}
+
+	/** Polls from the test thread: server calls are not allowed inside client predicates. */
+	private void waitUntil(BooleanSupplier condition, int ticks, String what) {
+		for (int i = 0; !condition.getAsBoolean(); i++) {
+			if (i >= ticks) {
+				throw new AssertionError("FAILED: timed out waiting for " + what);
+			}
+			context.waitTick();
+		}
+	}
+
+	private static void check(boolean ok, String what) {
+		if (!ok) {
+			throw new AssertionError("FAILED: " + what);
+		}
+		LOG.info("PASS: {}", what);
+	}
+}

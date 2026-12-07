@@ -108,6 +108,16 @@ public final class TrackCurve {
 		return best;
 	}
 
+	/** Horizontal radius of curvature at distance s; infinite where straight. */
+	public double radiusAt(double s) {
+		double t = parameterAt(s);
+		Vec d = derivative(t);
+		Vec dd = secondDerivative(t);
+		double speed = Math.hypot(d.x(), d.z());
+		double cross = Math.abs(d.x() * dd.z() - d.z() * dd.x());
+		return cross < 1e-9 ? Double.POSITIVE_INFINITY : speed * speed * speed / cross;
+	}
+
 	/** Smallest horizontal radius of curvature; infinite for a straight line. */
 	public double minRadius() {
 		double min = Double.POSITIVE_INFINITY;

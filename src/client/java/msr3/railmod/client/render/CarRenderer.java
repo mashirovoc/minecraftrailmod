@@ -1,0 +1,142 @@
+package msr3.railmod.client.render;
+
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.VertexConsumer;
+import com.mojang.math.Axis;
+import msr3.railmod.vehicle.CarEntity;
+import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.entity.EntityRenderer;
+import net.minecraft.client.renderer.entity.EntityRendererProvider;
+import net.minecraft.client.renderer.entity.state.EntityRenderState;
+import net.minecraft.client.renderer.texture.OverlayTexture;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.Mth;
+import net.minecraft.world.phys.AABB;
+
+/** The built-in box-shaped car, with open windows and sliding doors. */
+public final class CarRenderer extends EntityRenderer<CarEntity, CarRenderer.State> {
+	public static final class State extends EntityRenderState {
+		float yaw;
+		float pitch;
+		float length;
+		boolean leftOpen;
+		boolean rightOpen;
+	}
+
+	private static final ResourceLocation TEXTURE =
+			ResourceLocation.withDefaultNamespace("textures/block/white_concrete.png");
+	private static final int BODY = 0xFFD8DDE0;
+	private static final int BAND = 0xFF1F7A4D;
+	private static final int DOOR = 0xFFAEB6BC;
+	private static final int FLOOR = 0xFF6B6258;
+	private static final int ROOF = 0xFF8A9095;
+	private static final int UNDER = 0xFF2B2B2B;
+
+	public CarRenderer(EntityRendererProvider.Context context) {
+		super(context);
+	}
+
+	@Override
+	public State createRenderState() {
+		return new State();
+	}
+
+	@Override
+	public void extractRenderState(CarEntity car, State state, float partialTick) {
+		super.extractRenderState(car, state, partialTick);
+		state.yaw = Mth.rotLerp(partialTick, car.yRotO, car.getYRot());
+		state.pitch = Mth.lerp(partialTick, car.xRotO, car.getXRot());
+		state.length = car.carLength();
+		state.leftOpen = car.doorOpen(true);
+		state.rightOpen = car.doorOpen(false);
+	}
+
+	@Override
+	protected AABB getBoundingBoxForCulling(CarEntity car) {
+		return super.getBoundingBoxForCulling(car).inflate(car.carLength() / 2);
+	}
+
+	@Override
+	public void render(State state, PoseStack matrices, MultiBufferSource consumers, int light) {
+		matrices.pushPose();
+		matrices.mulPose(Axis.YP.rotationDegrees(-state.yaw));
+		matrices.mulPose(Axis.XP.rotationDegrees(state.pitch));
+		VertexConsumer buffer = consumers.getBuffer(RenderType.entityCutoutNoCull(TEXTURE));
+		float half = state.length / 2 - 0.25f;
+
+		box(buffer, matrices, light, FLOOR, -1.45f, 0.95f, -half, 1.45f, 1.15f, half);
+		box(buffer, matrices, light, ROOF, -1.45f, 3.5f, -half, 1.45f, 3.7f, half);
+		for (float centre : new float[] {-state.length * 0.35f, state.length * 0.35f}) {
+			box(buffer, matrices, light, UNDER, -1.0f, 0.35f, centre - 1.5f, 1.0f, 0.95f, centre + 1.5f);
+		}
+		for (float end : new float[] {-half, half - 0.12f}) {
+			box(buffer, matrices, light, BODY, -1.45f, 1.15f, end, 1.45f, 2.0f, end + 0.12f);
+			box(buffer, matrices, light, BODY, -1.45f, 2.9f, end, 1.45f, 3.5f, end + 0.12f);
+			box(buffer, matrices, light, BODY, -1.45f, 2.0f, end, -1.15f, 2.9f, end + 0.12f);
+			box(buffer, matrices, light, BODY, 1.15f, 2.0f, end, 1.45f, 2.9f, end + 0.12f);
+		}
+
+		// +x is the left side when looking along +z
+		for (int sign : new int[] {1, -1}) {
+			boolean open = sign > 0 ? state.leftOpen : state.rightOpen;
+			float outer = sign * 1.45f;
+			float inner = sign * 1.35f;
+			float x0 = Math.min(outer, inner);
+			float x1 = Math.max(outer, inner);
+			float doorHalf = 0.65f;
+			float previous = -half;
+			for (int door = 0; door < 4; door++) {
+				float centre = -half + (2 * half) * (door + 0.5f) / 4;
+				wall(buffer, matrices, light, x0, x1, previous, centre - doorHalf);
+				previous = centre + doorHalf;
+				box(buffer, matrices, light, BODY, x0, 3.2f, centre - doorHalf, x1, 3.5f, centre + doorHalf);
+				float slide = open ? doorHalf - 0.05f : 0;
+				float dx = sign * -0.04f;
+				for (int leaf : new int[] {-1, 1}) {
+					float a = centre + leaf * slide;
+					float b = centre + leaf * (doorHalf + slide);
+					box(buffer, matrices, light, DOOR, x0 + dx, 1.15f, Math.min(a, b), x1 + dx, 3.2f, Math.max(a, b));
+				}
+			}
+			wall(buffer, matrices, light, x0, x1, previous, half);
+		}
+		matrices.popPose();
+		super.render(state, matrices, consumers, light);
+	}
+
+	/** A wall section between doors: lower panel, band, window gap with posts, upper panel. */
+	private static void wall(VertexConsumer buffer, PoseStack matrices, int light, float x0, float x1, float z0, float z1) {
+		box(buffer, matrices, light, BODY, x0, 1.15f, z0, x1, 1.75f, z1);
+		box(buffer, matrices, light, BAND, x0, 1.75f, z0, x1, 2.05f, z1);
+		box(buffer, matrices, light, BODY, x0, 3.05f, z0, x1, 3.5f, z1);
+		box(buffer, matrices, light, BODY, x0, 2.05f, z0, x1, 3.05f, Math.min(z1, z0 + 0.2f));
+		box(buffer, matrices, light, BODY, x0, 2.05f, Math.max(z0, z1 - 0.2f), x1, 3.05f, z1);
+	}
+
+	private static void box(VertexConsumer buffer, PoseStack matrices, int light, int color,
+			float x0, float y0, float z0, float x1, float y1, float z1) {
+		var pose = matrices.last();
+		float[][][] faces = {
+				{{x0, y1, z0}, {x0, y1, z1}, {x1, y1, z1}, {x1, y1, z0}},
+				{{x0, y0, z0}, {x1, y0, z0}, {x1, y0, z1}, {x0, y0, z1}},
+				{{x0, y0, z0}, {x0, y1, z0}, {x1, y1, z0}, {x1, y0, z0}},
+				{{x0, y0, z1}, {x1, y0, z1}, {x1, y1, z1}, {x0, y1, z1}},
+				{{x0, y0, z0}, {x0, y0, z1}, {x0, y1, z1}, {x0, y1, z0}},
+				{{x1, y0, z0}, {x1, y1, z0}, {x1, y1, z1}, {x1, y0, z1}},
+		};
+		float[][] normals = {{0, 1, 0}, {0, -1, 0}, {0, 0, -1}, {0, 0, 1}, {-1, 0, 0}, {1, 0, 0}};
+		float[][] uvs = {{0, 0}, {0, 1}, {1, 1}, {1, 0}};
+		for (int f = 0; f < faces.length; f++) {
+			for (int v = 0; v < 4; v++) {
+				float[] p = faces[f][v];
+				buffer.addVertex(pose, p[0], p[1], p[2])
+						.setColor(color)
+						.setUv(uvs[v][0], uvs[v][1])
+						.setOverlay(OverlayTexture.NO_OVERLAY)
+						.setLight(light)
+						.setNormal(pose, normals[f][0], normals[f][1], normals[f][2]);
+			}
+		}
+	}
+}

@@ -2,6 +2,7 @@ package msr3.railmod.net;
 
 import msr3.railmod.RailMod;
 import msr3.railmod.item.ToolSessions;
+import msr3.railmod.sim.DepotService;
 import msr3.railmod.track.NetworkData;
 import msr3.railmod.track.TrackNetwork;
 import net.fabricmc.fabric.api.entity.event.v1.ServerEntityWorldChangeEvents;
@@ -27,9 +28,13 @@ public final class RailNetworking {
 		PayloadTypeRegistry.playS2C().register(NetworkSyncPayload.TYPE, NetworkSyncPayload.CODEC);
 		PayloadTypeRegistry.playS2C().register(ToolStatePayload.TYPE, ToolStatePayload.CODEC);
 		PayloadTypeRegistry.playC2S().register(MarkerSettingsPayload.TYPE, MarkerSettingsPayload.CODEC);
+		PayloadTypeRegistry.playC2S().register(DepotActionPayload.TYPE, DepotActionPayload.CODEC);
+		PayloadTypeRegistry.playS2C().register(DepotStatePayload.TYPE, DepotStatePayload.CODEC);
+		ServerPlayNetworking.registerGlobalReceiver(DepotActionPayload.TYPE,
+				(payload, context) -> DepotService.handle(context.player(), payload));
 
 		ServerPlayNetworking.registerGlobalReceiver(MarkerSettingsPayload.TYPE,
-				(payload, context) -> ToolSessions.setMarker(context.player(), payload.kmh(), payload.oneWay()));
+				(payload, context) -> ToolSessions.setMarker(context.player(), payload));
 
 		ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> {
 			if (ServerPlayNetworking.canSend(handler, ServerTimePayload.TYPE)) {

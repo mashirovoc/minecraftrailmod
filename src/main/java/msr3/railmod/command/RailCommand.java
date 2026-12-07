@@ -1,9 +1,12 @@
 package msr3.railmod.command;
 
 import com.mojang.brigadier.CommandDispatcher;
+import com.mojang.brigadier.arguments.StringArgumentType;
 import msr3.railmod.RailMod;
 import msr3.railmod.net.RailNetworking;
 import msr3.railmod.permission.RailPermissions;
+import msr3.railmod.sim.Train;
+import msr3.railmod.sim.TrainManager;
 import msr3.railmod.track.NetworkData;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
@@ -24,6 +27,13 @@ public final class RailCommand {
 				.then(Commands.literal("reload")
 						.requires(RailPermissions.require(RailPermissions.ADMIN))
 						.executes(context -> reload(context.getSource())))
+				.then(Commands.literal("train")
+						.requires(RailPermissions.require(RailPermissions.DEPOT_MANAGE))
+						.then(Commands.literal("list").executes(context -> trains(context.getSource())))
+						.then(Commands.literal("stop")
+								.then(Commands.argument("name", StringArgumentType.greedyString())
+										.executes(context -> stop(context.getSource(),
+												StringArgumentType.getString(context, "name"))))))
 				.then(Commands.literal("debug")
 						.requires(RailPermissions.require(RailPermissions.ADMIN))
 						.then(Commands.literal("info")
@@ -49,5 +59,27 @@ public final class RailCommand {
 		source.sendSuccess(() -> Component.translatable("msr3railmod.command.info",
 				NetworkData.DATA_VERSION, now, RailMod.config().timezone), false);
 		return 1;
+	}
+
+	private static int trains(CommandSourceStack source) {
+		var trains = TrainManager.trains(source.getLevel());
+		source.sendSuccess(() -> Component.translatable("msr3railmod.command.train.count", trains.size()), false);
+		for (Train train : trains) {
+			source.sendSuccess(() -> Component.literal("- " + train.formation().name() + " " + train.phase()
+					+ " " + Math.round(train.speed() * 3.6) + " km/h"), false);
+		}
+		return trains.size();
+	}
+
+	private static int stop(CommandSourceStack source, String name) {
+		for (Train train : TrainManager.trains(source.getLevel())) {
+			if (train.formation().name().equals(name)) {
+				train.halt();
+				source.sendSuccess(() -> Component.translatable("msr3railmod.command.train.stopped", name), true);
+				return 1;
+			}
+		}
+		source.sendFailure(Component.translatable("msr3railmod.depot.error.no_formation"));
+		return 0;
 	}
 }

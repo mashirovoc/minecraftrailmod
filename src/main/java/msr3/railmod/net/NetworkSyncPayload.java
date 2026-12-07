@@ -1,8 +1,7 @@
 package msr3.railmod.net;
 
 import msr3.railmod.RailMod;
-import msr3.railmod.track.MarkerDirection;
-import msr3.railmod.track.SpeedMarker;
+import msr3.railmod.track.Marker;
 import msr3.railmod.track.TrackNode;
 import msr3.railmod.track.TrackSegment;
 import msr3.railmod.track.Vec;
@@ -19,7 +18,7 @@ import java.util.List;
  * before segments, and segments before markers.
  */
 public record NetworkSyncPayload(boolean reset, double minRadius, double maxGrade, int gaugeMm,
-		List<TrackNode> nodes, List<TrackSegment> segments, List<SpeedMarker> markers) implements CustomPacketPayload {
+		List<TrackNode> nodes, List<TrackSegment> segments, List<Marker> markers) implements CustomPacketPayload {
 	public static final Type<NetworkSyncPayload> TYPE =
 			new Type<>(ResourceLocation.fromNamespaceAndPath(RailMod.MOD_ID, "network_sync"));
 	public static final StreamCodec<RegistryFriendlyByteBuf, NetworkSyncPayload> CODEC =
@@ -31,8 +30,7 @@ public record NetworkSyncPayload(boolean reset, double minRadius, double maxGrad
 				buf.readList(b -> new TrackSegment(b.readUUID(),
 						b.readUUID(), b.readByte(), b.readDouble(),
 						b.readUUID(), b.readByte(), b.readDouble())),
-				buf.readList(b -> new SpeedMarker(b.readUUID(), b.readUUID(), b.readDouble(),
-						b.readEnum(MarkerDirection.class), b.readVarInt(), b.readUUID(), b.readLong(), b.readUtf())));
+				buf.readList(MarkerCodec::read));
 	}
 
 	private void write(RegistryFriendlyByteBuf buf) {
@@ -54,16 +52,7 @@ public record NetworkSyncPayload(boolean reset, double minRadius, double maxGrad
 			b.writeByte(s.sideB());
 			b.writeDouble(s.handleB());
 		});
-		buf.writeCollection(markers, (b, m) -> {
-			b.writeUUID(m.id());
-			b.writeUUID(m.segment());
-			b.writeDouble(m.s());
-			b.writeEnum(m.direction());
-			b.writeVarInt(m.kmh());
-			b.writeUUID(m.creator());
-			b.writeLong(m.createdAt());
-			b.writeUtf(m.label());
-		});
+		buf.writeCollection(markers, MarkerCodec::write);
 	}
 
 	static void writeVec(FriendlyByteBuf buf, Vec v) {

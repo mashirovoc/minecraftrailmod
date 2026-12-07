@@ -16,7 +16,7 @@ public final class TrackNetwork {
 
 	private final Map<UUID, TrackNode> nodes = new LinkedHashMap<>();
 	private final Map<UUID, TrackSegment> segments = new LinkedHashMap<>();
-	private final Map<UUID, SpeedMarker> markers = new LinkedHashMap<>();
+	private final Map<UUID, Marker> markers = new LinkedHashMap<>();
 	private final Map<UUID, TrackCurve> curves = new HashMap<>();
 
 	public Collection<TrackNode> nodes() {
@@ -27,7 +27,7 @@ public final class TrackNetwork {
 		return Collections.unmodifiableCollection(segments.values());
 	}
 
-	public Collection<SpeedMarker> markers() {
+	public Collection<Marker> markers() {
 		return Collections.unmodifiableCollection(markers.values());
 	}
 
@@ -64,7 +64,7 @@ public final class TrackNetwork {
 		curves.remove(segment.id());
 	}
 
-	public void putMarker(SpeedMarker marker) {
+	public void putMarker(Marker marker) {
 		if (!segments.containsKey(marker.segment())) {
 			throw new IllegalStateException("Marker " + marker.id() + " refers to a missing segment");
 		}
@@ -104,10 +104,10 @@ public final class TrackNetwork {
 		return best;
 	}
 
-	public SpeedMarker nearestMarker(Vec point, double range) {
-		SpeedMarker best = null;
+	public Marker nearestMarker(Vec point, double range) {
+		Marker best = null;
 		double bestDistance = range;
-		for (SpeedMarker marker : markers.values()) {
+		for (Marker marker : markers.values()) {
 			double d = curve(marker.segment()).position(marker.s()).distance(point);
 			if (d <= bestDistance) {
 				best = marker;
@@ -197,7 +197,7 @@ public final class TrackNetwork {
 		putSegment(second);
 
 		double firstLength = curve(first.id()).length();
-		for (SpeedMarker marker : new ArrayList<>(markers.values())) {
+		for (Marker marker : new ArrayList<>(markers.values())) {
 			if (!marker.segment().equals(segmentId)) {
 				continue;
 			}
@@ -245,7 +245,7 @@ public final class TrackNetwork {
 		}
 		putNode(moved);
 		updated.forEach(this::putSegment);
-		for (SpeedMarker marker : new ArrayList<>(markers.values())) {
+		for (Marker marker : new ArrayList<>(markers.values())) {
 			Double ratio = ratios.get(marker.segment());
 			if (ratio != null) {
 				markers.put(marker.id(), marker.moved(marker.segment(), marker.s() * ratio));
@@ -266,6 +266,10 @@ public final class TrackNetwork {
 				nodes.remove(nodeId);
 			}
 		}
+	}
+
+	public Marker marker(UUID markerId) {
+		return markers.get(markerId);
 	}
 
 	public void removeMarker(UUID markerId) {

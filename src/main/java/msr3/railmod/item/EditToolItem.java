@@ -2,7 +2,8 @@ package msr3.railmod.item;
 
 import msr3.railmod.RailMod;
 import msr3.railmod.track.NetworkData;
-import msr3.railmod.track.SpeedMarker;
+import msr3.railmod.track.DepotMarker;
+import msr3.railmod.track.Marker;
 import msr3.railmod.track.TrackException;
 import msr3.railmod.track.TrackLimits;
 import msr3.railmod.track.TrackNetwork;
@@ -37,7 +38,11 @@ public final class EditToolItem extends RailToolItem {
 		TrackNetwork network = data.network();
 		switch (session.editMode) {
 			case DELETE -> {
-				SpeedMarker marker = network.nearestMarker(aim, 1);
+				Marker marker = network.nearestMarker(aim, 1);
+				if (marker instanceof DepotMarker && hasFormations(data, marker)) {
+					message(player, "msr3railmod.tool.depot_in_use");
+					return false;
+				}
 				if (marker != null) {
 					network.removeMarker(marker.id());
 					message(player, "msr3railmod.tool.marker_removed");
@@ -45,6 +50,11 @@ public final class EditToolItem extends RailToolItem {
 				}
 				TrackNetwork.Hit hit = network.nearestSegment(aim, 1.5);
 				if (hit != null) {
+					if (network.markers().stream().anyMatch(m -> m.segment().equals(hit.segment())
+							&& m instanceof DepotMarker && hasFormations(data, m))) {
+						message(player, "msr3railmod.tool.depot_in_use");
+						return false;
+					}
 					network.removeSegment(hit.segment());
 					message(player, "msr3railmod.tool.track_removed");
 					return true;
@@ -79,5 +89,9 @@ public final class EditToolItem extends RailToolItem {
 		}
 		message(player, "msr3railmod.error.not_found");
 		return false;
+	}
+
+	private static boolean hasFormations(NetworkData data, Marker depot) {
+		return data.formations().values().stream().anyMatch(f -> f.depot().equals(depot.id()));
 	}
 }

@@ -66,7 +66,7 @@ class TrackNetworkTest {
 		network.split(segment.id(), 50);
 
 		assertEquals(2, network.segments().size());
-		SpeedMarker moved = network.markers().iterator().next();
+		var moved = network.markers().iterator().next();
 		assertEquals(far.id(), moved.id());
 		assertEquals(0, network.curve(moved.segment()).position(moved.s()).distance(before), 0.05);
 	}
