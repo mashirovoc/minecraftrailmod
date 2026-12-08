@@ -49,7 +49,9 @@ public final class TimetableCalculator {
 		List<UUID> via = new ArrayList<>();
 		for (int i = 1; i < stops.size(); i++) {
 			Stop stop = stops.get(i);
-			if (!(network.marker(stop.platform()) instanceof StationMarker platform)) {
+			// a passed entry may be any marker: a platform or a route point
+			Marker platform = network.marker(stop.platform());
+			if (platform == null || !stop.pass() && !(platform instanceof StationMarker)) {
 				return null;
 			}
 			targets.add(platform);

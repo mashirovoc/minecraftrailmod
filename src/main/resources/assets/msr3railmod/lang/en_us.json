@@ -1,4 +1,10 @@
 {
+  "msr3railmod.screen.view.0": "Map",
+  "msr3railmod.screen.view.1": "Tracks",
+  "msr3railmod.screen.view.2": "Strip",
+  "msr3railmod.screen.via": "◇ via",
+  "msr3railmod.screen.unassign": "Remove",
+  "msr3railmod.screen.free_row": "Free",
   "msr3railmod.screen.tab.service": "Routes",
   "msr3railmod.screen.tab.timetable": "Timetable",
   "msr3railmod.screen.tab.duty": "Duties",

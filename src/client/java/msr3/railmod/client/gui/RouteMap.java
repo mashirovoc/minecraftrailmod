@@ -2,11 +2,12 @@ package msr3.railmod.client.gui;
 
 import msr3.railmod.client.ClientTrack;
 import msr3.railmod.schedule.Stop;
-import msr3.railmod.sim.Route;
-import msr3.railmod.sim.RoutePlanner;
-import msr3.railmod.sim.RoutePoint;
+
+
+
 import msr3.railmod.track.DepotMarker;
 import msr3.railmod.track.Marker;
+import msr3.railmod.track.RouteMarker;
 import msr3.railmod.track.StationMarker;
 import msr3.railmod.track.TrackCurve;
 import msr3.railmod.track.TrackNetwork;
@@ -20,6 +21,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
 
 /**
  * Top-down map of the track (north up) with the chosen route highlighted. Drag to move,
@@ -119,7 +121,8 @@ final class RouteMap {
 		return best;
 	}
 
-	void render(GuiGraphics graphics, Font font, List<Stop> stops, int colour, int mouseX, int mouseY) {
+	void render(GuiGraphics graphics, Font font, List<Stop> stops, Function<UUID, Marker> lookup, int colour,
+			int mouseX, int mouseY) {
 		graphics.fill(left, top, right, bottom, BACKGROUND);
 		graphics.enableScissor(left, top, right, bottom);
 		for (TrackSegment segment : ClientTrack.NETWORK.segments()) {
@@ -132,7 +135,7 @@ final class RouteMap {
 		}
 		if (!stops.equals(routed)) {
 			routed = List.copyOf(stops);
-			path = path(stops);
+			path = path(stops, lookup);
 		}
 		for (int i = 1; i < path.size(); i++) {
 			if (path.get(i) != null && path.get(i - 1) != null) {
@@ -143,6 +146,15 @@ final class RouteMap {
 		Set<UUID> used = new HashSet<>();
 		Set<UUID> passed = new HashSet<>();
 		stops.forEach(stop -> (stop.pass() ? passed : used).add(stop.platform()));
+		for (Stop stop : stops) {
+			if (lookup.apply(stop.platform()) instanceof RouteMarker via) {
+				int x = (int) Math.round(screenX(position(via)));
+				int y = (int) Math.round(screenY(position(via)));
+				for (int dy = -4; dy <= 4; dy++) {
+					graphics.fill(x - (4 - Math.abs(dy)), y + dy, x + (4 - Math.abs(dy)) + 1, y + dy + 1, 0xFF60E060);
+				}
+			}
+		}
 		StationMarker hovered = platformAt(mouseX, mouseY);
 		Set<String> named = new HashSet<>();
 		for (Marker marker : ClientTrack.NETWORK.markers()) {
@@ -195,42 +207,37 @@ final class RouteMap {
 		}
 	}
 
-	/** Points along the track from stop to stop; null marks a leg without a route. */
-	private static List<Vec> path(List<Stop> stops) {
-		TrackNetwork network = ClientTrack.NETWORK;
+	/** Points along the track; null marks a leg without a route. */
+	private static List<Vec> path(List<Stop> stops, Function<UUID, Marker> lookup) {
 		List<Vec> points = new ArrayList<>();
-		RoutePoint here = null;
-		for (int i = 1; i < stops.size(); i++) {
-			Marker from = network.marker(stops.get(i - 1).platform());
-			Marker to = network.marker(stops.get(i).platform());
-			if (from == null || to == null) {
-				here = null;
+		for (RoutePaths.Leg leg : RoutePaths.legs(stops, lookup)) {
+			if (leg.route() == null) {
 				points.add(null);
 				continue;
 			}
-			Route best = null;
-			List<RoutePoint> starts = here != null ? List.of(here, here.reversed())
-					: List.of(new RoutePoint(from.segment(), from.s(), true), new RoutePoint(from.segment(), from.s(), false));
-			for (RoutePoint start : starts) {
-				Route route = RoutePlanner.plan(network, start, to, 0);
-				if (route != null && (best == null || route.length() < best.length())) {
-					best = route;
-					if (here != null) {
-						break;
-					}
-				}
-			}
-			if (best == null) {
-				here = null;
-				points.add(null);
-				continue;
-			}
-			int pieces = Math.max(1, (int) (best.length() / 5));
+			int pieces = Math.max(1, (int) (leg.route().length() / 5));
 			for (int p = 0; p <= pieces; p++) {
-				points.add(best.position(best.length() * p / pieces));
+				points.add(leg.route().position(leg.route().length() * p / pieces));
 			}
-			here = best.point(best.length());
 		}
 		return points;
+	}
+
+	/** The spot on the track under the mouse, or null. */
+	TrackNetwork.Hit trackAt(double x, double y) {
+		TrackNetwork.Hit best = null;
+		for (TrackSegment segment : ClientTrack.NETWORK.segments()) {
+			TrackCurve curve = ClientTrack.NETWORK.curve(segment.id());
+			int pieces = Math.max(1, (int) (curve.length() * scale / 3));
+			for (int i = 0; i <= pieces; i++) {
+				double s = curve.length() * i / pieces;
+				Vec p = curve.position(s);
+				double d = Math.hypot(screenX(p) - x, screenY(p) - y);
+				if (d <= 5 && (best == null || d < best.distance())) {
+					best = new TrackNetwork.Hit(segment.id(), s, d);
+				}
+			}
+		}
+		return best;
 	}
 }

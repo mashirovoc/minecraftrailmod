@@ -2,6 +2,7 @@ package msr3.railmod.sim;
 
 import me.lucko.fabric.api.permissions.v0.Permissions;
 import msr3.railmod.RailMod;
+import msr3.railmod.net.RailNetworking;
 import msr3.railmod.net.ScheduleStatePayload;
 import msr3.railmod.permission.RailPermissions;
 import msr3.railmod.schedule.Departure;
@@ -9,16 +10,21 @@ import msr3.railmod.schedule.Line;
 import msr3.railmod.schedule.ScheduleNbt;
 import msr3.railmod.schedule.Service;
 import msr3.railmod.schedule.Timetable;
+import msr3.railmod.track.MarkerDirection;
 import msr3.railmod.track.NetworkData;
+import msr3.railmod.track.RouteMarker;
 import msr3.railmod.vehicle.Formation;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 
 import java.time.LocalTime;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -44,17 +50,19 @@ public final class ScheduleEditor {
 		NetworkData data = NetworkData.get(player.serverLevel());
 		String error;
 		try {
-			error = apply(data, edit);
+			error = apply(data, edit, player.getUUID());
 		} catch (RuntimeException e) {
 			error = "invalid";
 		}
 		if (error == null) {
 			data.setDirty();
+			// route points are track markers: the client map needs them
+			RailNetworking.syncAll(player.serverLevel());
 		}
 		send(player, false, error == null ? "msr3railmod.schedule.done" : "msr3railmod.schedule.error." + error);
 	}
 
-	private static String apply(NetworkData data, CompoundTag edit) {
+	private static String apply(NetworkData data, CompoundTag edit, UUID creator) {
 		switch (edit.getString("op")) {
 			case "putLine" -> {
 				Line line = ScheduleNbt.readLine(edit.getCompound("line"));
@@ -80,13 +88,18 @@ public final class ScheduleEditor {
 						|| old == null && data.services().size() >= MAX_ITEMS) {
 					return "invalid";
 				}
+				addRoutePoints(data, edit.getList("vias", Tag.TAG_COMPOUND), creator);
 				// departures are only changed by the timetable operations
 				data.services().put(service.id(), new Service(service.id(), service.version() + 1, service.name(),
 						service.type(), service.typeColor(), service.stops(),
 						old == null ? List.of() : old.departures()));
+				dropUnusedRoutePoints(data);
 			}
 			case "deleteLine" -> data.lines().remove(edit.getUUID("id"));
-			case "deleteService" -> data.services().remove(edit.getUUID("id"));
+			case "deleteService" -> {
+				data.services().remove(edit.getUUID("id"));
+				dropUnusedRoutePoints(data);
+			}
 			case "addDepartures", "copyDepartures", "deleteDeparture", "assignDeparture" -> {
 				return timetable(data, edit);
 			}
@@ -95,6 +108,29 @@ public final class ScheduleEditor {
 			}
 		}
 		return null;
+	}
+
+	private static void addRoutePoints(NetworkData data, ListTag points, UUID creator) {
+		for (int i = 0; i < Math.min(points.size(), Service.MAX_STOPS); i++) {
+			CompoundTag point = points.getCompound(i);
+			UUID id = point.getUUID("id");
+			UUID segment = point.getUUID("segment");
+			if (data.network().marker(id) == null && data.network().segment(segment) != null) {
+				double s = Math.max(0, Math.min(data.network().curve(segment).length(), point.getDouble("s")));
+				data.network().putMarker(new RouteMarker(id, segment, s, MarkerDirection.BOTH, creator,
+						System.currentTimeMillis()));
+			}
+		}
+	}
+
+	private static void dropUnusedRoutePoints(NetworkData data) {
+		Set<UUID> used = new HashSet<>();
+		data.services().values().forEach(s -> s.stops().forEach(stop -> used.add(stop.platform())));
+		for (var marker : List.copyOf(data.network().markers())) {
+			if (marker instanceof RouteMarker && !used.contains(marker.id())) {
+				data.network().removeMarker(marker.id());
+			}
+		}
 	}
 
 	private static String timetable(NetworkData data, CompoundTag edit) {

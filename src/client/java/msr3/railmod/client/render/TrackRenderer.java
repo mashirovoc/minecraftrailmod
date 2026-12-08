@@ -12,6 +12,7 @@ import msr3.railmod.track.Anchor;
 import msr3.railmod.track.DepotMarker;
 import msr3.railmod.track.Marker;
 import msr3.railmod.track.MarkerDirection;
+import msr3.railmod.track.RouteMarker;
 import msr3.railmod.track.SignalMarker;
 import msr3.railmod.track.SpeedMarker;
 import msr3.railmod.track.StationMarker;
@@ -271,12 +272,14 @@ public final class TrackRenderer {
 				case StationMarker m -> 0xFF60E0FF;
 				case DepotMarker m -> 0xFFFF80FF;
 				case SignalMarker m -> 0xFFFFFFFF;
+				case RouteMarker m -> 0xFF80FF80;
 			};
 			String text = switch (marker) {
 				case SpeedMarker m -> Integer.toString(m.kmh());
 				case StationMarker m -> m.station() + " " + m.platform();
 				case DepotMarker m -> "[" + m.name() + "]";
 				case SignalMarker m -> "S";
+				case RouteMarker m -> "◇";
 			};
 			// signs stand beside the track so that trains do not hide them
 			if (marker instanceof StationMarker) {

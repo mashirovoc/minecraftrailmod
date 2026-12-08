@@ -6,11 +6,13 @@ import msr3.railmod.track.DepotMarker;
 import msr3.railmod.track.DoorSide;
 import msr3.railmod.track.Marker;
 import msr3.railmod.track.MarkerDirection;
+import msr3.railmod.track.RouteMarker;
 import msr3.railmod.track.SpeedMarker;
 import msr3.railmod.track.StationMarker;
 import msr3.railmod.track.TrackException;
 import msr3.railmod.track.TrackLimits;
 import msr3.railmod.track.TrackNetwork;
+import msr3.railmod.track.TrackPlanner;
 import msr3.railmod.track.TrackSegment;
 import msr3.railmod.track.Vec;
 import msr3.railmod.vehicle.Formation;
@@ -254,5 +256,38 @@ class TrainTest {
 		assertTrue(train.delay() < 0.5);
 		// the leg being driven cannot be swapped away
 		assertFalse(train.replaceCalls(List.of(Train.Call.at(a), Train.Call.at(b), Train.Call.at(depot))));
+	}
+
+	@Test
+	void aRoutePointSendsTheTrainOverTheOtherBranch() throws TrackException {
+		// a passing loop beside the line, between 450 m and 750 m
+		var east = EAST;
+		var from = TrackPlanner.anchor(network, new Vec(450, 0, 0), -90);
+		var limits = new TrackLimits(20, 60);
+		var up = network.connect(from, new Anchor(Anchor.Kind.FREE, new Vec(500, 0, 8), east, null), limits);
+		var along = network.connect(new Anchor(Anchor.Kind.NODE, new Vec(500, 0, 8), east, up.b()),
+				new Anchor(Anchor.Kind.FREE, new Vec(700, 0, 8), east, null), limits);
+		network.connect(new Anchor(Anchor.Kind.NODE, new Vec(700, 0, 8), east, along.b()),
+				TrackPlanner.anchor(network, new Vec(750, 0, 0), -90), limits);
+		UUID start = network.nearestSegment(new Vec(300, 0, 0), 0.1).segment();
+		UUID end = network.nearestSegment(new Vec(900, 0, 0), 0.1).segment();
+		UUID first = put(new StationMarker(UUID.randomUUID(), start, network.nearestSegment(new Vec(300, 0, 0), 0.1).s(),
+				MarkerDirection.BOTH, "x", "1", 100, DoorSide.LEFT, UUID.randomUUID(), 0));
+		UUID last = put(new StationMarker(UUID.randomUUID(), end, network.nearestSegment(new Vec(900, 0, 0), 0.1).s(),
+				MarkerDirection.BOTH, "y", "1", 100, DoorSide.LEFT, UUID.randomUUID(), 0));
+		UUID via = put(new RouteMarker(UUID.randomUUID(), along.id(), 100, MarkerDirection.BOTH, UUID.randomUUID(), 0));
+
+		var settings = new TimetableCalculator.Settings(20, 0.05, 1.0);
+		var entries = TimetableCalculator.calculate(network, List.of(new Stop(first, false, -1, -1),
+				new Stop(via, true, -1, -1), new Stop(last, false, -1, -1)), 80, settings);
+		assertEquals(List.of(via), entries.get(1).via());
+		Train train = Train.dispatch(network, formation(2), List.of(new Train.Call(first, List.of(), Double.NaN),
+				new Train.Call(last, List.of(via), Double.NaN), Train.Call.at(depot)), SETTINGS);
+		boolean onLoop = false;
+		for (int i = 0; i < 20 * 200 && train.reached() < 2; i++) {
+			train.tick(network, 0.05, 0);
+			onLoop |= train.carPose(0)[0].z() > 6;
+		}
+		assertTrue(onLoop);
 	}
 }

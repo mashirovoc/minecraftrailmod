@@ -9,18 +9,25 @@ import msr3.railmod.schedule.ScheduleNbt;
 import msr3.railmod.schedule.Service;
 import msr3.railmod.schedule.ServiceTime;
 import msr3.railmod.schedule.Stop;
+import msr3.railmod.track.Marker;
+import msr3.railmod.track.MarkerDirection;
+import msr3.railmod.track.RouteMarker;
 import msr3.railmod.track.StationMarker;
+import msr3.railmod.track.Vec;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
 import net.minecraft.network.chat.Component;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.function.Consumer;
 
@@ -34,7 +41,6 @@ public final class ScheduleScreen extends Screen {
 			0xB0B0B0};
 	private static final int[] DWELLS = {-1, 10, 20, 30, 45, 60, 90, 120};
 	private static final int CELLS = 12;
-	private static final int DUTY_ROWS = 5;
 
 	private static Tab tab = Tab.SERVICE;
 	private static int lineIndex;
@@ -169,6 +175,11 @@ public final class ScheduleScreen extends Screen {
 	private static final int ROW = 13;
 
 	private final RouteMap map = new RouteMap();
+	private final RouteSchematic schematic = new RouteSchematic();
+	private final RouteStrip strip = new RouteStrip();
+	// route points clicked but not saved yet
+	private final Map<UUID, RouteMarker> pendingVias = new HashMap<>();
+	private static int view;
 	private int selected = -1;
 	private int scroll;
 
@@ -197,11 +208,15 @@ public final class ScheduleScreen extends Screen {
 			rebuildWidgets();
 		});
 		button(left + 222, y + 24, 44, "msr3railmod.screen.fit", map::fit);
+		button(left + 270, y + 24, 52, "msr3railmod.screen.view." + view, () -> {
+			view = (view + 1) % 3;
+			rebuildWidgets();
+		});
 		if (service == null) {
 			return;
 		}
 		button(right - 92, y + 24, 44, "msr3railmod.screen.remove", () -> delete("deleteService", service.id()));
-		button(right - 44, y + 24, 44, saveLabel(), () -> send("putService", "service", ScheduleNbt.write(service)));
+		button(right - 44, y + 24, 44, saveLabel(), this::saveService);
 		field(left, y + 48, 170, service.name(), "msr3railmod.screen.service_name", v -> edit(
 				copy(v, service.type(), service.typeColor(), service.stops())));
 		field(left + 174, y + 48, 92, service.type(), "msr3railmod.screen.type_name", v -> edit(
@@ -261,6 +276,61 @@ public final class ScheduleScreen extends Screen {
 		}
 	}
 
+	/** A marker of the track, or one clicked on this screen that is not saved yet. */
+	private Marker marker(UUID id) {
+		Marker pending = pendingVias.get(id);
+		return pending != null ? pending : ClientTrack.NETWORK.marker(id);
+	}
+
+	/** The part of the route that passes closest to a clicked point: the route point goes there. */
+	private int nearestLeg(Vec point) {
+		int best = service.stops().size() - 2;
+		double nearest = Double.MAX_VALUE;
+		for (RoutePaths.Leg leg : RoutePaths.legs(service.stops(), this::marker)) {
+			if (leg.route() == null) {
+				continue;
+			}
+			for (double u = 0; u <= leg.route().length(); u += 5) {
+				double d = leg.route().position(u).distance(point);
+				if (d < nearest) {
+					nearest = d;
+					best = leg.from();
+				}
+			}
+		}
+		return best;
+	}
+
+	private void addVia(UUID segment, double s, int after) {
+		if (service.stops().size() >= Service.MAX_STOPS) {
+			return;
+		}
+		RouteMarker via = new RouteMarker(UUID.randomUUID(), segment, s, MarkerDirection.BOTH, new UUID(0, 0), 0);
+		pendingVias.put(via.id(), via);
+		List<Stop> stops = new ArrayList<>(service.stops());
+		stops.add(after + 1, new Stop(via.id(), true, -1, -1));
+		selected = after + 1;
+		stops(stops);
+	}
+
+	private void saveService() {
+		CompoundTag tag = operation("putService");
+		tag.put("service", ScheduleNbt.write(service));
+		ListTag vias = new ListTag();
+		for (Stop stop : service.stops()) {
+			RouteMarker via = pendingVias.get(stop.platform());
+			if (via != null) {
+				CompoundTag t = new CompoundTag();
+				t.putUUID("id", via.id());
+				t.putUUID("segment", via.segment());
+				t.putDouble("s", via.s());
+				vias.add(t);
+			}
+		}
+		tag.put("vias", vias);
+		ClientPlayNetworking.send(new ScheduleEditPayload(tag));
+	}
+
 	private void move(int by) {
 		int to = selected + by;
 		if (to >= 0 && to < service.stops().size()) {
@@ -288,7 +358,16 @@ public final class ScheduleScreen extends Screen {
 	private void renderRoute(GuiGraphics graphics, int mouseX, int mouseY) {
 		List<Stop> stops = service == null ? List.of() : service.stops();
 		int colour = service == null ? 0 : service.typeColor();
-		map.render(graphics, font, stops, colour, mouseX, mouseY);
+		int x0 = Math.max(4, width / 2 - 210) + LIST + 4;
+		int x1 = Math.min(width - 4, width / 2 + 210);
+		if (view == 0) {
+			map.render(graphics, font, stops, this::marker, colour, mouseX, mouseY);
+		} else if (view == 1) {
+			schematic.render(graphics, font, x0, listTop(), x1, height - 36, stops, this::marker, mouseX, mouseY);
+		} else {
+			strip.render(graphics, font, x0, listTop(), x1, height - 36, stops, this::marker,
+					service == null || dirty ? null : data.times().get(service.id()), colour);
+		}
 
 		int left = Math.max(4, width / 2 - 210);
 		int y = listTop();
@@ -328,7 +407,9 @@ public final class ScheduleScreen extends Screen {
 			graphics.fill(left + 11, index == 0 ? rowY + 6 : rowY, left + 13,
 					index == stops.size() - 1 ? rowY + 6 : rowY + ROW, 0xFFB0B8C0);
 			graphics.fill(left + 9, rowY + 4, left + 15, rowY + 10, stop.pass() ? 0xFF50585F : 0xFFFFFFFF);
-			String name = platforms.stream().filter(p -> p.id().equals(stop.platform()))
+			String name = marker(stop.platform()) instanceof RouteMarker
+					? Component.translatable("msr3railmod.screen.via").getString() : platforms.stream()
+					.filter(p -> p.id().equals(stop.platform()))
 					.map(p -> p.station() + " " + p.platform()).findFirst().orElse("?");
 			graphics.drawString(font, font.plainSubstrByWidth(name, LIST - 56), left + 19, rowY + 3,
 					stop.pass() ? 0xFF8890A0 : 0xFFFFFFFF);
@@ -349,10 +430,27 @@ public final class ScheduleScreen extends Screen {
 		if (super.mouseClicked(mouseX, mouseY, button)) {
 			return true;
 		}
+		if (tab == Tab.DUTY) {
+			return chart.click(mouseX, mouseY);
+		}
 		if (tab != Tab.SERVICE || service == null) {
 			return false;
 		}
-		StationMarker platform = map.contains(mouseX, mouseY) ? map.platformAt(mouseX, mouseY) : null;
+		if (view == 1) {
+			RouteSchematic.Branch branch = schematic.branchAt(mouseX, mouseY);
+			if (branch != null) {
+				addVia(branch.segment(), branch.s(), branch.afterStop());
+				return true;
+			}
+		}
+		StationMarker platform = view == 0 && map.contains(mouseX, mouseY) ? map.platformAt(mouseX, mouseY) : null;
+		if (platform == null && view == 0 && map.contains(mouseX, mouseY) && service.stops().size() > 1) {
+			var hit = map.trackAt(mouseX, mouseY);
+			if (hit != null) {
+				addVia(hit.segment(), hit.s(), nearestLeg(ClientTrack.NETWORK.curve(hit.segment()).position(hit.s())));
+				return true;
+			}
+		}
 		if (platform != null) {
 			addStop(platform);
 			return true;
@@ -370,7 +468,11 @@ public final class ScheduleScreen extends Screen {
 
 	@Override
 	public boolean mouseDragged(double mouseX, double mouseY, int button, double dx, double dy) {
-		if (tab == Tab.SERVICE && map.contains(mouseX, mouseY)) {
+		if (tab == Tab.DUTY && chart.contains(mouseX, mouseY)) {
+			chart.drag(dx);
+			return true;
+		}
+		if (tab == Tab.SERVICE && view == 0 && map.contains(mouseX, mouseY)) {
 			map.drag(dx, dy);
 			return true;
 		}
@@ -379,8 +481,16 @@ public final class ScheduleScreen extends Screen {
 
 	@Override
 	public boolean mouseScrolled(double mouseX, double mouseY, double horizontal, double vertical) {
-		if (tab == Tab.SERVICE && map.contains(mouseX, mouseY)) {
+		if (tab == Tab.DUTY && chart.contains(mouseX, mouseY)) {
+			chart.zoom(vertical, mouseX);
+			return true;
+		}
+		if (tab == Tab.SERVICE && view == 0 && map.contains(mouseX, mouseY)) {
 			map.zoom(vertical, mouseX, mouseY);
+			return true;
+		}
+		if (tab == Tab.SERVICE && view == 2 && mouseX > map.left) {
+			strip.scroll(vertical);
 			return true;
 		}
 		if (tab == Tab.SERVICE && service != null) {
@@ -469,84 +579,36 @@ public final class ScheduleScreen extends Screen {
 		ClientPlayNetworking.send(new ScheduleEditPayload(tag));
 	}
 
-	/** One departure of some service, as shown on the duty tab. */
-	private record Work(Service service, Departure departure, int time, int arrival) {
-	}
-
-	private List<Work> work(UUID formation) {
-		List<Work> result = new ArrayList<>();
-		for (Service each : data.services()) {
-			List<ScheduleData.Time> times = data.times().get(each.id());
-			for (Departure departure : each.departures()) {
-				if (departure.formation().equals(formation)) {
-					int time = departure.time() < data.dayStart() ? departure.time() + 86400 : departure.time();
-					int arrival = times == null ? time : time + times.get(times.size() - 1).arrive();
-					result.add(new Work(each, departure, time, arrival));
-				}
-			}
-		}
-		result.sort(Comparator.comparingInt(Work::time));
-		return result;
-	}
+	private final DutyChart chart = new DutyChart();
 
 	private void initDuty(int x, int y) {
-		ScheduleData.Train train = pick(data.formations(), formationPick);
-		selector(x, y + 24, train == null ? null : train.name(), () -> {
-			formationPick++;
-			page = 0;
-		});
-		if (train == null) {
-			return;
-		}
-		List<Work> duty = work(train.id());
-		page = Math.max(0, Math.min(page, (duty.size() - 1) / DUTY_ROWS));
-		for (int row = 0; row < DUTY_ROWS && page * DUTY_ROWS + row < duty.size(); row++) {
-			Work item = duty.get(page * DUTY_ROWS + row);
-			button(x + 300, y + 48 + row * 22, 20, Component.literal("×"), () -> assign(item, Departure.UNASSIGNED));
-		}
-		List<Work> free = work(Departure.UNASSIGNED);
-		Work next = pick(free, sourcePick);
-		button(x, y + 176, 240, Component.translatable("msr3railmod.screen.free_departure",
-				next == null ? "-" : ServiceTime.format(next.time()) + " " + next.service().name()), () -> {
-			sourcePick++;
-			rebuildWidgets();
-		});
-		button(x + 244, y + 176, 76, "msr3railmod.screen.assign", () -> {
-			if (next != null) {
-				assign(next, train.id());
+		int left = Math.max(4, width / 2 - 210);
+		int right = Math.min(width - 4, width / 2 + 210);
+		chart.bounds(left, y + 24, right, height - 48);
+		int row = height - 33;
+		button(right - 180, row, 90, "msr3railmod.screen.assign", () -> {
+			ScheduleData.Train train = chart.selectedRow < data.formations().size()
+					? data.formations().get(chart.selectedRow) : pick(data.formations(), 0);
+			List<DutyChart.Work> free = DutyChart.work(data, Departure.UNASSIGNED);
+			DutyChart.Work work = free.stream()
+					.filter(w -> w.departure().id().equals(chart.selectedDeparture))
+					.findFirst().orElse(free.isEmpty() ? null : free.get(0));
+			if (train != null && work != null) {
+				assign(work, train.id());
 			}
 		});
-		pager(x + 108, y + 198, (duty.size() - 1) / DUTY_ROWS);
+		button(right - 86, row, 86, "msr3railmod.screen.unassign", () -> data.formations().stream()
+				.flatMap(f -> DutyChart.work(data, f.id()).stream())
+				.filter(w -> w.departure().id().equals(chart.selectedDeparture))
+				.findFirst().ifPresent(w -> assign(w, Departure.UNASSIGNED)));
 	}
 
-	private void assign(Work item, UUID formation) {
+	private void assign(DutyChart.Work work, UUID formation) {
 		CompoundTag tag = operation("assignDeparture");
-		tag.putUUID("id", item.service().id());
-		tag.putUUID("departure", item.departure().id());
+		tag.putUUID("id", work.service().id());
+		tag.putUUID("departure", work.departure().id());
 		tag.putUUID("formation", formation);
 		ClientPlayNetworking.send(new ScheduleEditPayload(tag));
-	}
-
-	/** Each trip with what follows it: turnaround time, depot, or a problem. */
-	private void renderDuty(GuiGraphics graphics, int x, int y) {
-		ScheduleData.Train train = pick(data.formations(), formationPick);
-		if (train == null) {
-			return;
-		}
-		List<Work> duty = work(train.id());
-		for (int row = 0; row < DUTY_ROWS && page * DUTY_ROWS + row < duty.size(); row++) {
-			int index = page * DUTY_ROWS + row;
-			Work item = duty.get(index);
-			graphics.drawString(font, ServiceTime.format(item.time()) + " " + item.service().name(),
-					x, y + 54 + row * 22, 0xFFFFFFFF);
-			int gap = index + 1 < duty.size() ? duty.get(index + 1).time() - item.arrival() : Integer.MAX_VALUE;
-			Component after = gap > data.stayOut() ? Component.translatable("msr3railmod.screen.to_depot")
-					: gap < 0 ? Component.translatable("msr3railmod.screen.overlap")
-					: Component.translatable(gap < data.minTurnaround() ? "msr3railmod.screen.short_turn"
-							: "msr3railmod.screen.turn", String.format("%d:%02d", gap / 60, gap % 60));
-			boolean problem = gap < data.minTurnaround();
-			graphics.drawString(font, after, x + 180, y + 54 + row * 22, problem ? 0xFFFF8080 : 0xFFAAAAAA);
-		}
 	}
 
 	/** Server time in the same notation as departures (24:30 after midnight). */
@@ -670,7 +732,7 @@ public final class ScheduleScreen extends Screen {
 		} else if (tab == Tab.SERVICE) {
 			renderRoute(graphics, mouseX, mouseY);
 		} else if (tab == Tab.DUTY) {
-			renderDuty(graphics, x, y);
+			chart.render(graphics, font, data);
 		} else if (tab == Tab.TIMETABLE) {
 			graphics.drawString(font, Component.translatable("msr3railmod.screen.now",
 					clock()), x + 210, y + 30, 0xFFFFFF55);

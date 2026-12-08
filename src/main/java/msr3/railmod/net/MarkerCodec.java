@@ -4,6 +4,7 @@ import msr3.railmod.track.DepotMarker;
 import msr3.railmod.track.DoorSide;
 import msr3.railmod.track.Marker;
 import msr3.railmod.track.MarkerDirection;
+import msr3.railmod.track.RouteMarker;
 import msr3.railmod.track.SignalMarker;
 import msr3.railmod.track.SpeedMarker;
 import msr3.railmod.track.StationMarker;
@@ -19,6 +20,7 @@ final class MarkerCodec {
 			case StationMarker m -> 1;
 			case DepotMarker m -> 2;
 			case SignalMarker m -> 3;
+			case RouteMarker m -> 4;
 		});
 		buf.writeUUID(marker.id());
 		buf.writeUUID(marker.segment());
@@ -27,6 +29,8 @@ final class MarkerCodec {
 		buf.writeUUID(marker.creator());
 		buf.writeLong(marker.createdAt());
 		switch (marker) {
+			case RouteMarker m -> {
+			}
 			case SignalMarker m -> {
 			}
 			case SpeedMarker m -> {
@@ -60,6 +64,7 @@ final class MarkerCodec {
 					buf.readEnum(DoorSide.class), creator, createdAt);
 			case 2 -> new DepotMarker(id, segment, s, direction, buf.readUtf(), buf.readVarInt(), creator, createdAt);
 			case 3 -> new SignalMarker(id, segment, s, direction, creator, createdAt);
+			case 4 -> new RouteMarker(id, segment, s, direction, creator, createdAt);
 			default -> throw new IllegalArgumentException("Unknown marker type " + type);
 		};
 	}

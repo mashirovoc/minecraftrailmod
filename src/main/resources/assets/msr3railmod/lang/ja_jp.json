@@ -1,4 +1,10 @@
 {
+  "msr3railmod.screen.view.0": "地図",
+  "msr3railmod.screen.view.1": "配線図",
+  "msr3railmod.screen.view.2": "帯",
+  "msr3railmod.screen.via": "◇ 経由",
+  "msr3railmod.screen.unassign": "外す",
+  "msr3railmod.screen.free_row": "未割当",
   "msr3railmod.screen.tab.service": "路線",
   "msr3railmod.screen.tab.timetable": "ダイヤ",
   "msr3railmod.screen.tab.duty": "運用",
