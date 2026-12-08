@@ -18,6 +18,8 @@ public final class RailConfig {
 
 	public String timezone = ZoneId.systemDefault().getId();
 	public String serviceDayStart = "04:00:00";
+	/** The overworld sky follows real time (turns off the daylight cycle rule). */
+	public boolean realTimeDaylight = true;
 	public Track track = new Track();
 	public Sim sim = new Sim();
 	public Schedule schedule = new Schedule();

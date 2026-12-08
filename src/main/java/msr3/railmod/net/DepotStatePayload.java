@@ -11,7 +11,7 @@ import java.util.UUID;
 
 /** Server to client: the registered formations, for the depot screen. */
 public record DepotStatePayload(boolean open, List<Entry> formations) implements CustomPacketPayload {
-	public record Entry(UUID id, String name, int cars, UUID depot, boolean out) {
+	public record Entry(UUID id, String name, int cars, UUID depot, String head, int sign, boolean out) {
 	}
 
 	public static final Type<DepotStatePayload> TYPE =
@@ -21,6 +21,7 @@ public record DepotStatePayload(boolean open, List<Entry> formations) implements
 
 	private DepotStatePayload(RegistryFriendlyByteBuf buf) {
 		this(buf.readBoolean(), buf.readList(b -> new Entry(b.readUUID(), b.readUtf(), b.readVarInt(), b.readUUID(),
+				b.readUtf(), b.readVarInt(),
 				b.readBoolean())));
 	}
 
@@ -31,6 +32,8 @@ public record DepotStatePayload(boolean open, List<Entry> formations) implements
 			b.writeUtf(e.name());
 			b.writeVarInt(e.cars());
 			b.writeUUID(e.depot());
+			b.writeUtf(e.head());
+			b.writeVarInt(e.sign());
 			b.writeBoolean(e.out());
 		});
 	}

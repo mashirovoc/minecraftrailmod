@@ -130,6 +130,7 @@ public final class CarEffects {
 		data[0] = car.lead() ? 0 : 1;
 		data[4] = doors(car);
 		data[6] = 1; // pantograph up, which many packs use to switch the lights on
+		data[8] = car.sign();
 		return new ScriptHost.State(car.getId(), tick, data, car.speed(), car.notch());
 	}
 

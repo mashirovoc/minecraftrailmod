@@ -1,4 +1,5 @@
 {
+  "msr3railmod.screen.sign": "Destination: %s ▶",
   "itemGroup.msr3railmod": "MSR3 Rail",
   "msr3railmod.command.reload.success": "Configuration reloaded",
   "msr3railmod.command.reload.failure": "Failed to reload configuration: %s",

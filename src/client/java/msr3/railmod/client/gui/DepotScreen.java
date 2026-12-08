@@ -5,6 +5,7 @@ import msr3.railmod.net.DepotActionPayload;
 import msr3.railmod.net.DepotActionPayload.Action;
 import msr3.railmod.net.DepotStatePayload;
 import msr3.railmod.rtm.RtmPacks;
+import msr3.railmod.rtm.RtmVehicle;
 import msr3.railmod.track.DepotMarker;
 import msr3.railmod.track.StationMarker;
 import msr3.railmod.vehicle.Formation;
@@ -80,7 +81,7 @@ public final class DepotScreen extends Screen {
 	@Override
 	protected void init() {
 		int x = width / 2 - 122;
-		int y = Math.max(4, height / 2 - 112);
+		int y = Math.max(-4, height / 2 - 122);
 		DepotMarker depot = pick(depots(), depotIndex);
 		if (depot == null) {
 			button(x, y + 190, 244, Component.translatable("msr3railmod.screen.done"), true, b -> onClose());
@@ -137,6 +138,14 @@ public final class DepotScreen extends Screen {
 		button(x, y + 172, 120, Component.translatable("msr3railmod.screen.delete"), formation != null && !out,
 				b -> send(Action.DELETE, depot.id(), formation.id(), from, to));
 		button(x + 124, y + 172, 120, Component.translatable("msr3railmod.screen.done"), true, b -> onClose());
+		RtmVehicle vehicle = formation == null ? null : RtmPacks.vehicles().get(formation.head());
+		if (vehicle != null && !vehicle.rollsign().names().isEmpty()) {
+			List<String> names = vehicle.rollsign().names();
+			button(x, y + 220, 244, Component.translatable("msr3railmod.screen.sign",
+					names.get(Math.floorMod(formation.sign(), names.size()))), true, b -> ClientPlayNetworking.send(
+					new DepotActionPayload(Action.SIGN, depot.id(), formation.id(), "", formation.sign() + 1,
+							DepotActionPayload.NONE, DepotActionPayload.NONE, 0)));
+		}
 		button(x, y + 196, 120, Component.translatable("msr3railmod.screen.head_model", modelName(headIndex)), true, b -> {
 			headIndex++;
 			rebuildWidgets();

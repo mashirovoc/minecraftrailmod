@@ -5,6 +5,6 @@
   "name": "msr3railmod tests",
   "environment": "client",
   "entrypoints": {
-    "fabric-client-gametest": ["msr3.railmod.gametest.RailClientTest"]
+    "fabric-client-gametest": ["msr3.railmod.gametest.FeatureClientTest"]
   }
 }

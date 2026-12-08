@@ -53,6 +53,17 @@ public final class CarEntity extends Entity {
 	private float rightDoor;
 	private float rightDoorBefore;
 
+	// the vanilla entity packets round angles to 1.4 degrees, which shows on a 20 m car
+	private static final EntityDataAccessor<Float> YAW =
+			SynchedEntityData.defineId(CarEntity.class, EntityDataSerializers.FLOAT);
+	private static final EntityDataAccessor<Float> PITCH =
+			SynchedEntityData.defineId(CarEntity.class, EntityDataSerializers.FLOAT);
+	private static final EntityDataAccessor<Boolean> END =
+			SynchedEntityData.defineId(CarEntity.class, EntityDataSerializers.BOOLEAN);
+	private static final EntityDataAccessor<Integer> SIGN =
+			SynchedEntityData.defineId(CarEntity.class, EntityDataSerializers.INT);
+	private boolean turned;
+
 	// client-side smoothing of server positions
 	private int lerpSteps;
 	private double lerpX;
@@ -79,6 +90,10 @@ public final class CarEntity extends Entity {
 		builder.define(SPEED, 0f);
 		builder.define(NOTCH, 0);
 		builder.define(LEAD, false);
+		builder.define(YAW, 0f);
+		builder.define(PITCH, 0f);
+		builder.define(END, false);
+		builder.define(SIGN, 0);
 	}
 
 	/** The rider sitting in the cab (entity id or -1), and which end the cab is at (1 or -1). */
@@ -124,6 +139,25 @@ public final class CarEntity extends Entity {
 		return left ? Mth.lerp(partialTick, leftDoorBefore, leftDoor) : Mth.lerp(partialTick, rightDoorBefore, rightDoor);
 	}
 
+	public void setHeading(float yaw, float pitch) {
+		entityData.set(YAW, yaw);
+		entityData.set(PITCH, pitch);
+	}
+
+	/** Whether this is an end car of the train, and the destination shown. */
+	public void setFront(boolean end, int sign) {
+		entityData.set(END, end);
+		entityData.set(SIGN, sign);
+	}
+
+	public boolean end() {
+		return entityData.get(END);
+	}
+
+	public int sign() {
+		return entityData.get(SIGN);
+	}
+
 	public float carLength() {
 		return entityData.get(LENGTH);
 	}
@@ -150,11 +184,17 @@ public final class CarEntity extends Entity {
 			leftDoor = Mth.approach(leftDoor, doorOpen(true) ? 1 : 0, 1 / 24f);
 			rightDoor = Mth.approach(rightDoor, doorOpen(false) ? 1 : 0, 1 / 24f);
 		}
+		if (level().isClientSide) {
+			float yaw = entityData.get(YAW);
+			float pitch = entityData.get(PITCH);
+			float part = turned ? 0.5f : 1;
+			turned = true;
+			setYRot(getYRot() + Mth.wrapDegrees(yaw - getYRot()) * part);
+			setXRot(getXRot() + (pitch - getXRot()) * part);
+		}
 		if (level().isClientSide && lerpSteps > 0) {
 			double t = 1.0 / lerpSteps;
 			setPos(getX() + (lerpX - getX()) * t, getY() + (lerpY - getY()) * t, getZ() + (lerpZ - getZ()) * t);
-			setYRot(getYRot() + Mth.wrapDegrees(lerpYaw - getYRot()) * (float) t);
-			setXRot(getXRot() + (lerpPitch - getXRot()) * (float) t);
 			lerpSteps--;
 		}
 	}

@@ -13,6 +13,7 @@ import msr3.railmod.track.StationMarker;
 import msr3.railmod.track.TrackNetwork;
 import msr3.railmod.track.Vec;
 import msr3.railmod.vehicle.CarEntity;
+import msr3.railmod.vehicle.Formation;
 import msr3.railmod.vehicle.RailEntities;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
@@ -69,6 +70,7 @@ public final class TrainManager {
 	private static final Map<ResourceKey<Level>, SignalSystem> SIGNALS = new HashMap<>();
 	private static long lastTick;
 	private static double elapsed;
+	private static double debt;
 
 	private TrainManager() {
 	}
@@ -76,8 +78,7 @@ public final class TrainManager {
 	public static void register() {
 		ServerTickEvents.END_SERVER_TICK.register(server -> {
 			long time = System.nanoTime();
-			// stalls are caught up; the cap keeps a long pause from fast-forwarding the trains
-			elapsed = lastTick == 0 ? Motion.STEP : Math.min(5, (time - lastTick) / 1e9);
+			elapsed = step(lastTick == 0 ? Motion.STEP : Math.min(5, (time - lastTick) / 1e9));
 			lastTick = time;
 			server.getAllLevels().forEach(TrainManager::tick);
 		});
@@ -85,7 +86,20 @@ public final class TrainManager {
 			TRAINS.clear();
 			SIGNALS.clear();
 			lastTick = 0;
+			debt = 0;
 		});
+	}
+
+	/**
+	 * Time to simulate this tick. Ticks are uneven, and moving by the measured time made
+	 * trains visibly jerk; instead every tick is nearly the same and the difference to the
+	 * real clock is paid off a little at a time. Only a real stall is jumped over.
+	 */
+	private static double step(double real) {
+		debt += real - Motion.STEP;
+		double extra = Math.abs(debt) > 1 ? debt : Math.max(-0.003, Math.min(0.003, debt * 0.05));
+		debt -= extra;
+		return Motion.STEP + extra;
 	}
 
 	private static Map<UUID, Running> of(ServerLevel level) {
@@ -151,8 +165,8 @@ public final class TrainManager {
 			updateDriver(level, running);
 			Train.Phase before = train.phase();
 			double until = train.untilDeparture(now);
-			for (double left = elapsed; left > 1e-9; left -= Motion.STEP) {
-				train.tick(network, Math.min(Motion.STEP, left), now);
+			for (double left = elapsed; left > 1e-9; left -= Motion.STEP + 0.005) {
+				train.tick(network, Math.min(Motion.STEP + 0.005, left), now);
 			}
 			if (until > BELL_SECONDS && train.untilDeparture(now + elapsed) <= BELL_SECONDS) {
 				ringBell(level, running);
@@ -190,6 +204,8 @@ public final class TrainManager {
 		Train train = running.train;
 		boolean left = train.doorsOpen(network, true);
 		boolean right = train.doorsOpen(network, false);
+		Formation registered = NetworkData.get(level).formations().get(train.formation().id());
+		int sign = registered == null ? train.formation().sign() : registered.sign();
 		// automatic operation has no handle: show what it is doing
 		double change = train.speed() - running.lastSpeed;
 		running.lastSpeed = train.speed();
@@ -223,9 +239,11 @@ public final class TrainManager {
 			}
 			if (car != null) {
 				car.setPos(p.x(), p.y(), p.z());
+				car.setHeading(yaw, pitch);
 				car.setYRot(yaw);
 				car.setXRot(pitch);
 				car.setDoors(left, right);
+				car.setFront(i == 0 || i == running.cars.length - 1, sign);
 				car.setMotion((float) (train.speed() * 3.6), running.shownNotch,
 						i == (train.frontIsFirstCar() ? 0 : running.cars.length - 1));
 			}

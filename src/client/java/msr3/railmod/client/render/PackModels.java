@@ -8,6 +8,7 @@ import msr3.railmod.rtm.ModelData;
 import msr3.railmod.rtm.MqoParser;
 import msr3.railmod.rtm.ObjParser;
 import msr3.railmod.rtm.PackFiles;
+import msr3.railmod.rtm.Rollsign;
 import msr3.railmod.rtm.RtmVehicle;
 import msr3.railmod.rtm.ScriptHost;
 import org.joml.Matrix4f;
@@ -30,7 +31,7 @@ import java.util.Optional;
 
 /** Models and textures of pack vehicles, loaded on first use and kept until reload. */
 public final class PackModels {
-	private record Batch(ResourceLocation texture, boolean translucent, List<ModelData.Face> faces,
+	private record Batch(ResourceLocation solid, ResourceLocation glass, List<ModelData.Face> faces,
 			Map<String, List<ModelData.Face>> objects) {
 	}
 
@@ -39,6 +40,7 @@ public final class PackModels {
 
 	private static final Map<Key, Optional<List<Batch>>> MODELS = new HashMap<>();
 	private static final List<ResourceLocation> TEXTURES = new ArrayList<>();
+	private static final Map<String, Optional<ResourceLocation>> SIGNS = new HashMap<>();
 	private static int next;
 
 	private PackModels() {
@@ -48,6 +50,7 @@ public final class PackModels {
 		TEXTURES.forEach(Minecraft.getInstance().getTextureManager()::release);
 		TEXTURES.clear();
 		MODELS.clear();
+		SIGNS.clear();
 	}
 
 	/** Draws the part at the current pose; false if it cannot be loaded. */
@@ -58,10 +61,11 @@ public final class PackModels {
 		}
 		var pose = matrices.last();
 		for (Batch batch : batches.get()) {
-			VertexConsumer buffer = consumers.getBuffer(batch.translucent()
-					? RenderType.entityTranslucent(batch.texture()) : RenderType.entityCutoutNoCull(batch.texture()));
-			for (ModelData.Face face : batch.faces()) {
-				vertices(buffer, pose, face, light);
+			VertexConsumer solid = consumers.getBuffer(RenderType.entityCutoutNoCull(batch.solid()));
+			batch.faces().forEach(face -> vertices(solid, pose, face, light));
+			if (batch.glass() != null) {
+				VertexConsumer glass = consumers.getBuffer(RenderType.entityTranslucent(batch.glass()));
+				batch.faces().forEach(face -> vertices(glass, pose, face, light));
 			}
 		}
 		return true;
@@ -76,9 +80,9 @@ public final class PackModels {
 		}
 		for (Batch batch : batches.get()) {
 			// pass 0 is the solid pass, pass 1 the see-through one
-			for (int pass = 0; pass <= (batch.translucent() ? 1 : 0); pass++) {
-				VertexConsumer buffer = consumers.getBuffer(pass == 0 ? RenderType.entityCutoutNoCull(batch.texture())
-						: RenderType.entityTranslucent(batch.texture()));
+			for (int pass = 0; pass <= (batch.glass() != null ? 1 : 0); pass++) {
+				VertexConsumer buffer = consumers.getBuffer(pass == 0 ? RenderType.entityCutoutNoCull(batch.solid())
+						: RenderType.entityTranslucent(batch.glass()));
 				for (ScriptHost.Draw draw : draws) {
 					if (draw.pass() != pass) {
 						continue;
@@ -114,6 +118,51 @@ public final class PackModels {
 		}
 	}
 
+	/** The selected row of the destination sign on each of its panels. */
+	static void renderSign(Path pack, Rollsign sign, int selected, PoseStack matrices, MultiBufferSource consumers,
+			int light) {
+		if (sign.names().isEmpty() || sign.panels().isEmpty()) {
+			return;
+		}
+		ResourceLocation texture = SIGNS.computeIfAbsent(pack.resolve(sign.texture()).toString(), k -> {
+			try {
+				return Optional.of(texture(pack, sign.texture(), 0, 255));
+			} catch (IOException e) {
+				RailMod.LOGGER.warn("Cannot load destination sign {}: {}", sign.texture(), e.toString());
+				return Optional.empty();
+			}
+		}).orElse(null);
+		if (texture == null) {
+			return;
+		}
+		int row = Math.floorMod(selected, sign.names().size());
+		VertexConsumer buffer = consumers.getBuffer(RenderType.entityCutoutNoCull(texture));
+		var pose = matrices.last();
+		for (Rollsign.Panel panel : sign.panels()) {
+			float height = (panel.v1() - panel.v0()) / sign.names().size();
+			float top = panel.v0() + height * row;
+			float[][] uv = {{panel.u1(), top}, {panel.u1(), top + height}, {panel.u0(), top + height}, {panel.u0(), top}};
+			Vec[] c = panel.corners();
+			Vec n = c[1].sub(c[0]).normalize();
+			Vec across = c[3].sub(c[0]).normalize();
+			Vec normal = new Vec(n.y() * across.z() - n.z() * across.y(), n.z() * across.x() - n.x() * across.z(),
+					n.x() * across.y() - n.y() * across.x());
+			// outwards from the car, and lifted a little so it does not flicker against the body
+			if (normal.x() * c[0].x() + normal.z() * c[0].z() < 0) {
+				normal = normal.scale(-1);
+			}
+			for (int i = 0; i < 4; i++) {
+				Vec p = c[i].add(normal.scale(0.012));
+				buffer.addVertex(pose, (float) p.x(), (float) p.y(), (float) p.z())
+						.setColor(0xFFFFFFFF)
+						.setUv(uv[i][0], uv[i][1])
+						.setOverlay(OverlayTexture.NO_OVERLAY)
+						.setLight(light)
+						.setNormal(pose, (float) normal.x(), (float) normal.y(), (float) normal.z());
+			}
+		}
+	}
+
 	/** A failure is remembered, so a broken model is reported once and not retried. */
 	private static Optional<List<Batch>> load(Key key) {
 		RtmVehicle.Part part = key.part();
@@ -133,7 +182,9 @@ public final class PackModels {
 				}
 				Map<String, List<ModelData.Face>> objects = new HashMap<>();
 				entry.getValue().forEach(f -> objects.computeIfAbsent(f.object(), o -> new ArrayList<>()).add(f));
-				batches.add(new Batch(texture(key.pack(), texture.file()), texture.translucent(), entry.getValue(),
+				boolean blend = texture.translucent();
+				batches.add(new Batch(texture(key.pack(), texture.file(), blend ? 250 : 0, 255),
+						blend ? texture(key.pack(), texture.file(), 1, 249) : null, entry.getValue(),
 						objects));
 			}
 			return Optional.of(batches);
@@ -143,8 +194,22 @@ public final class PackModels {
 		}
 	}
 
-	private static ResourceLocation texture(Path pack, String file) throws IOException {
+	/**
+	 * The texture with only the pixels whose opacity is in [min, max]. Blended materials
+	 * are split into the solid body and the see-through glass, drawn separately.
+	 */
+	static ResourceLocation texture(Path pack, String file, int min, int max) throws IOException {
 		NativeImage image = NativeImage.read(PackFiles.read(pack, file));
+		if (min > 0 || max < 255) {
+			for (int y = 0; y < image.getHeight(); y++) {
+				for (int x = 0; x < image.getWidth(); x++) {
+					int alpha = image.getPixel(x, y) >>> 24;
+					if (alpha < min || alpha > max) {
+						image.setPixel(x, y, 0);
+					}
+				}
+			}
+		}
 		ResourceLocation id = ResourceLocation.fromNamespaceAndPath(RailMod.MOD_ID, "rtm/" + next++);
 		Minecraft.getInstance().getTextureManager().register(id, new DynamicTexture(image));
 		TEXTURES.add(id);

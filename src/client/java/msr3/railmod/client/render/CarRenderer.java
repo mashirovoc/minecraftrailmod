@@ -28,6 +28,9 @@ public final class CarRenderer extends EntityRenderer<CarEntity, CarRenderer.Sta
 		float rightOpen;
 		String model = "";
 		boolean reversed;
+		boolean end;
+		boolean lead;
+		int sign;
 	}
 
 	private static final ResourceLocation TEXTURE =
@@ -59,6 +62,9 @@ public final class CarRenderer extends EntityRenderer<CarEntity, CarRenderer.Sta
 		state.rightOpen = car.doorProgress(false, partialTick);
 		state.model = car.model();
 		state.reversed = car.reversed();
+		state.end = car.end();
+		state.lead = car.lead();
+		state.sign = car.sign();
 	}
 
 	@Override
@@ -115,6 +121,14 @@ public final class CarRenderer extends EntityRenderer<CarEntity, CarRenderer.Sta
 			}
 			wall(buffer, matrices, light, x0, x1, previous, half);
 		}
+		// end cars show white lamps when leading and red ones when trailing
+		if (state.end) {
+			float face = (state.reversed ? -1 : 1) * (half + 0.01f);
+			for (float x : new float[] {-0.95f, 0.75f}) {
+				box(buffer, matrices, 0xF000F0, state.lead ? 0xFFFFF6D0 : 0xFFFF2020, x, 1.4f, face - 0.03f,
+						x + 0.2f, 1.6f, face + 0.03f);
+			}
+		}
 		matrices.popPose();
 		super.render(state, matrices, consumers, light);
 	}
@@ -134,6 +148,7 @@ public final class CarRenderer extends EntityRenderer<CarEntity, CarRenderer.Sta
 		boolean drawn = draws == null ? PackModels.render(vehicle.pack(), vehicle.body(), matrices, consumers, light)
 				: PackModels.render(vehicle.pack(), vehicle.body(), draws, matrices, consumers, light);
 		if (drawn) {
+			PackModels.renderSign(vehicle.pack(), vehicle.rollsign(), state.sign, matrices, consumers, light);
 			for (RtmVehicle.Bogie bogie : vehicle.bogies()) {
 				matrices.pushPose();
 				matrices.translate(bogie.position().x(), bogie.position().y(), bogie.position().z());

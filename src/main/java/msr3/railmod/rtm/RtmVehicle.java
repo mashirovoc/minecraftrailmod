@@ -12,7 +12,7 @@ import java.util.Map;
  * cab are relative to the model origin, in metres.
  */
 public record RtmVehicle(String id, Path pack, VehicleSpec spec, Part body, List<Bogie> bogies, List<Vec> seats,
-		Vec cab, String renderScript, String soundScript, String horn) {
+		Vec cab, String renderScript, String soundScript, String horn, Rollsign rollsign) {
 	public record Part(String modelFile, Map<String, Texture> textures) {
 	}
 

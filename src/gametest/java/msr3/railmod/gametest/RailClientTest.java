@@ -653,7 +653,7 @@ public final class RailClientTest implements FabricClientGameTest {
 		context.takeScreenshot("21-track-closeup");
 	}
 
-	private static void writeTestPack() {
+	static void writeTestPack() {
 		try {
 			Path pack = FabricLoader.getInstance().getConfigDir().resolve("msr3railmod/rtm-packs/msr3-test-pack");
 			Files.createDirectories(pack.resolve("mods/RTM/train"));
@@ -665,7 +665,9 @@ public final class RailClientTest implements FabricClientGameTest {
 					   ["body","textures/test/orange.png",""],["trim","textures/test/blue.png",""]]},
 					 "bogieModel2":{"modelFile":"test/bogie.mqo","textures":[["body","textures/test/blue.png",""]]},
 					 "bogiePos":[[0,-0.9,6],[0,-0.9,-6]],
-					 "seatPos":[[16,3,100,2],[-16,3,100,2]],"playerPos":[[0,0.25,8]]}
+					 "seatPos":[[16,3,100,2],[-16,3,100,2]],"playerPos":[[0,0.25,8]],
+					 "rollsignTexture":"textures/test/orange.png","rollsignNames":["a","b"],
+					 "rollsigns":[{"uv":[0,1,0,1],"pos":[[[0.6,2.3,8.81],[0.6,2.0,8.81],[-0.6,2.0,8.81],[-0.6,2.3,8.81]]]}]}
 					""");
 			Files.writeString(pack.resolve("assets/minecraft/models/test/body.mqo"), mqo(
 					box(0, -140, 0, -880, 140, 90, 880), box(1, -143, 90, -880, 143, 130, 880),

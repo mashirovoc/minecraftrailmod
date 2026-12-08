@@ -12,7 +12,8 @@ import java.util.UUID;
 public record DepotActionPayload(Action action, UUID depot, UUID formation, String name, int cars,
 		UUID from, UUID to, int trips, String head, String middle) implements CustomPacketPayload {
 	public enum Action {
-		REGISTER, DELETE, DISPATCH, RECALL
+		/** SIGN sets the destination sign; its index travels in 'cars'. */
+		REGISTER, DELETE, DISPATCH, RECALL, SIGN
 	}
 
 	public static final UUID NONE = new UUID(0, 0);

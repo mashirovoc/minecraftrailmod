@@ -48,6 +48,15 @@ public final class DepotService {
 				yield null;
 			}
 			case DISPATCH -> dispatch(level, data, action);
+			case SIGN -> {
+				Formation formation = data.formations().get(action.formation());
+				if (formation == null) {
+					yield "no_formation";
+				}
+				data.formations().put(formation.id(), formation.withSign(Math.floorMod(action.cars(), 1000)));
+				data.setDirty();
+				yield null;
+			}
 			case RECALL -> {
 				TrainManager.recall(level, action.formation());
 				yield null;
@@ -136,7 +145,7 @@ public final class DepotService {
 	private static void send(ServerPlayer player, boolean open) {
 		ServerLevel level = player.serverLevel();
 		List<DepotStatePayload.Entry> entries = NetworkData.get(level).formations().values().stream()
-				.map(f -> new DepotStatePayload.Entry(f.id(), f.name(), f.cars(), f.depot(),
+				.map(f -> new DepotStatePayload.Entry(f.id(), f.name(), f.cars(), f.depot(), f.head(), f.sign(),
 						TrainManager.isOut(level, f.id())))
 				.toList();
 		ServerPlayNetworking.send(player, new DepotStatePayload(open, entries));

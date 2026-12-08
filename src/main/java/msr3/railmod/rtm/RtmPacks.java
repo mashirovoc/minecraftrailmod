@@ -126,7 +126,7 @@ public final class RtmPacks {
 		JsonObject body = root.getAsJsonObject("trainModel2");
 		return new RtmVehicle(id, pack, spec, part(body), List.copyOf(bogies),
 				List.copyOf(seats), cab, string(body, "rendererPath"), string(root, "soundScriptPath"),
-				string(root, "sound_Horn"));
+				string(root, "sound_Horn"), rollsign(root));
 	}
 
 	private static RtmVehicle.Part part(JsonObject model) {
@@ -137,6 +137,30 @@ public final class RtmPacks {
 					t.size() > 2 && t.get(2).getAsString().contains("AlphaBlend")));
 		}
 		return new RtmVehicle.Part(model.get("modelFile").getAsString(), textures);
+	}
+
+	private static Rollsign rollsign(JsonObject root) {
+		if (!root.has("rollsigns") || !root.has("rollsignTexture") || !root.has("rollsignNames")) {
+			return Rollsign.NONE;
+		}
+		List<String> names = new ArrayList<>();
+		root.getAsJsonArray("rollsignNames").forEach(n -> names.add(n.getAsString()));
+		List<Rollsign.Panel> panels = new ArrayList<>();
+		for (JsonElement entry : root.getAsJsonArray("rollsigns")) {
+			JsonObject sign = entry.getAsJsonObject();
+			JsonArray uv = sign.getAsJsonArray("uv");
+			for (JsonElement quad : sign.getAsJsonArray("pos")) {
+				Vec[] corners = new Vec[4];
+				for (int i = 0; i < 4; i++) {
+					corners[i] = vec(quad.getAsJsonArray().get(i).getAsJsonArray());
+				}
+				if (panels.size() < 64) {
+					panels.add(new Rollsign.Panel(uv.get(0).getAsFloat(), uv.get(1).getAsFloat(), uv.get(2).getAsFloat(),
+							uv.get(3).getAsFloat(), corners));
+				}
+			}
+		}
+		return new Rollsign(root.get("rollsignTexture").getAsString(), List.copyOf(names), List.copyOf(panels));
 	}
 
 	private static String string(JsonObject object, String key) {
