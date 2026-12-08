@@ -1,0 +1,7 @@
+{"parent":"minecraft:block/block","textures":{"post":"msr3railmod:block/gate_post","top":"msr3railmod:block/gate_top","flap":"msr3railmod:block/gate_flap","particle":"msr3railmod:block/gate_post"},
+"elements":[
+{"from":[0,0,0],"to":[2,15,16],"faces":{"north":{"texture":"#post"},"south":{"texture":"#post"},"east":{"texture":"#post"},"west":{"texture":"#post"},"down":{"texture":"#post"}}},
+{"from":[14,0,0],"to":[16,15,16],"faces":{"north":{"texture":"#post"},"south":{"texture":"#post"},"east":{"texture":"#post"},"west":{"texture":"#post"},"down":{"texture":"#post"}}},
+{"from":[0,15,0],"to":[2,16,16],"faces":{"up":{"texture":"#top"},"north":{"texture":"#top"},"south":{"texture":"#top"},"east":{"texture":"#top"},"west":{"texture":"#top"}}},
+{"from":[14,15,0],"to":[16,16,16],"faces":{"up":{"texture":"#top"},"north":{"texture":"#top"},"south":{"texture":"#top"},"east":{"texture":"#top"},"west":{"texture":"#top"}}}
+]}

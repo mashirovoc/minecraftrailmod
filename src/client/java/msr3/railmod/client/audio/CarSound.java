@@ -12,10 +12,12 @@ import net.minecraft.client.sounds.SoundBufferLibrary;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.phys.Vec3;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.Supplier;
 
 /**
  * A sound that follows a car. With data it streams a pack's .ogg through Fabric's
@@ -25,22 +27,32 @@ final class CarSound extends AbstractTickableSoundInstance {
 	private static final SoundEvent PACK =
 			SoundEvent.createVariableRangeEvent(ResourceLocation.fromNamespaceAndPath(RailMod.MOD_ID, "pack_sound"));
 
-	private final CarEntity car;
+	/** Where the sound is now; null once its source is gone. */
+	private final Supplier<Vec3> at;
 	private final byte[] data;
 	private float base;
 	private double range = Falloff.RUNNING;
 
 	CarSound(CarEntity car, SoundEvent event, boolean loop, float volume, float pitch) {
-		this(car, event, null, loop, volume, pitch);
+		this(on(car), event, null, loop, volume, pitch);
 	}
 
 	static CarSound ofPack(CarEntity car, byte[] data, boolean loop, float volume, float pitch) {
-		return new CarSound(car, PACK, data, loop, volume, pitch);
+		return new CarSound(on(car), PACK, data, loop, volume, pitch);
 	}
 
-	private CarSound(CarEntity car, SoundEvent event, byte[] data, boolean loop, float volume, float pitch) {
+	/** A one-off sound at a fixed place: a pack's data, or else the game sound. */
+	static CarSound at(Vec3 place, SoundEvent fallback, byte[] data, float volume, float pitch) {
+		return new CarSound(() -> place, data == null ? fallback : PACK, data, false, volume, pitch);
+	}
+
+	private static Supplier<Vec3> on(CarEntity car) {
+		return () -> car.isRemoved() ? null : new Vec3(car.getX(), car.getY() + 1.5, car.getZ());
+	}
+
+	private CarSound(Supplier<Vec3> at, SoundEvent event, byte[] data, boolean loop, float volume, float pitch) {
 		super(event, SoundSource.BLOCKS, SoundInstance.createUnseededRandom());
-		this.car = car;
+		this.at = at;
 		this.data = data;
 		this.looping = loop;
 		this.delay = 0;
@@ -71,9 +83,14 @@ final class CarSound extends AbstractTickableSoundInstance {
 	}
 
 	private void follow() {
-		x = car.getX();
-		y = car.getY() + 1.5;
-		z = car.getZ();
+		Vec3 place = at.get();
+		if (place == null) {
+			stop();
+			return;
+		}
+		x = place.x;
+		y = place.y;
+		z = place.z;
 		var listener = Minecraft.getInstance().gameRenderer.getMainCamera().getPosition();
 		double distance = Math.sqrt(listener.distanceToSqr(x, y, z));
 		volume = base * (float) Falloff.gain(distance, range);
@@ -81,11 +98,7 @@ final class CarSound extends AbstractTickableSoundInstance {
 
 	@Override
 	public void tick() {
-		if (car.isRemoved()) {
-			stop();
-		} else {
-			follow();
-		}
+		follow();
 	}
 
 	@Override

@@ -1,0 +1,1 @@
+{"variants":{"facing=north":{"model":"msr3railmod:block/ticket_machine"},"facing=east":{"model":"msr3railmod:block/ticket_machine","y":90},"facing=south":{"model":"msr3railmod:block/ticket_machine","y":180},"facing=west":{"model":"msr3railmod:block/ticket_machine","y":270}}}

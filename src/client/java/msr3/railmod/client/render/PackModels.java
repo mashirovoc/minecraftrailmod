@@ -9,6 +9,7 @@ import msr3.railmod.rtm.MqoParser;
 import msr3.railmod.rtm.ObjParser;
 import msr3.railmod.rtm.PackFiles;
 import msr3.railmod.rtm.Rollsign;
+import msr3.railmod.rtm.RtmMachine;
 import msr3.railmod.rtm.RtmVehicle;
 import msr3.railmod.rtm.ScriptHost;
 import msr3.railmod.rtm.Wheels;
@@ -110,6 +111,50 @@ public final class PackModels {
 		return true;
 	}
 
+	/**
+	 * A gate or vending machine. Without script draws the whole model is drawn; a script's
+	 * pass 2 is the lit signs, drawn at full brightness with the light texture.
+	 */
+	static boolean renderMachine(RtmMachine machine, List<ScriptHost.Draw> draws, PoseStack matrices,
+			MultiBufferSource consumers, int light) {
+		if (draws == null || draws.isEmpty()) {
+			return render(machine.pack(), machine.model(), matrices, consumers, light);
+		}
+		if (!render(machine.pack(), machine.model(), draws, matrices, consumers, light)) {
+			return false;
+		}
+		ResourceLocation lit = machine.lightTexture().isEmpty() ? null
+				: plain(machine.pack(), machine.lightTexture());
+		for (Batch batch : MODELS.get(new Key(machine.pack(), machine.model())).orElse(List.of())) {
+			VertexConsumer buffer = consumers.getBuffer(RenderType.entityCutoutNoCull(lit != null ? lit : batch.solid()));
+			for (ScriptHost.Draw draw : draws) {
+				if (draw.pass() == 2) {
+					draw.objects().forEach(object -> batch.objects().getOrDefault(object, List.of())
+							.forEach(face -> vertices(buffer, matrices.last(), face, 0xF000F0)));
+				}
+			}
+		}
+		return true;
+	}
+
+	/** Whether a drawn machine model has door parts of its own. */
+	static boolean hasDoors(RtmMachine machine) {
+		return MODELS.getOrDefault(new Key(machine.pack(), machine.model()), Optional.empty()).orElse(List.of()).stream()
+				.anyMatch(batch -> batch.objects().keySet().stream().anyMatch(name -> name.startsWith("door")));
+	}
+
+	/** A whole texture of a pack, loaded once; null if it cannot be read. */
+	private static ResourceLocation plain(Path pack, String file) {
+		return SIGNS.computeIfAbsent(pack.resolve(file).toString(), k -> {
+			try {
+				return Optional.of(texture(pack, file, 0, 255));
+			} catch (IOException e) {
+				RailMod.LOGGER.warn("Cannot load texture {}: {}", file, e.toString());
+				return Optional.empty();
+			}
+		}).orElse(null);
+	}
+
 	private static void vertices(VertexConsumer buffer, PoseStack.Pose pose, ModelData.Face face, int light) {
 		Vec n = face.normal();
 		// the render type draws quads: a triangle repeats its last corner
@@ -160,14 +205,7 @@ public final class PackModels {
 		if (sign.names().isEmpty() || sign.panels().isEmpty()) {
 			return;
 		}
-		ResourceLocation texture = SIGNS.computeIfAbsent(pack.resolve(sign.texture()).toString(), k -> {
-			try {
-				return Optional.of(texture(pack, sign.texture(), 0, 255));
-			} catch (IOException e) {
-				RailMod.LOGGER.warn("Cannot load destination sign {}: {}", sign.texture(), e.toString());
-				return Optional.empty();
-			}
-		}).orElse(null);
+		ResourceLocation texture = plain(pack, sign.texture());
 		if (texture == null) {
 			return;
 		}
@@ -211,7 +249,8 @@ public final class PackModels {
 
 			List<Batch> batches = new ArrayList<>();
 			for (var entry : byMaterial.entrySet()) {
-				RtmVehicle.Texture texture = part.textures().get(entry.getKey());
+				// machine packs name one texture "default" for every material
+				RtmVehicle.Texture texture = part.textures().getOrDefault(entry.getKey(), part.textures().get("default"));
 				if (texture == null) {
 					RailMod.LOGGER.warn("{}: no texture for material {}", part.modelFile(), entry.getKey());
 					continue;

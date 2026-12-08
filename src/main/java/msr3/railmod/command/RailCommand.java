@@ -6,6 +6,7 @@ import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import msr3.railmod.permission.Roles;
 import net.minecraft.commands.arguments.GameProfileArgument;
+import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import msr3.railmod.RailMod;
 import msr3.railmod.net.RailNetworking;
@@ -55,6 +56,17 @@ public final class RailCommand {
 								.then(Commands.argument("player", GameProfileArgument.gameProfile())
 										.executes(context -> revoke(context.getSource(),
 												GameProfileArgument.getGameProfiles(context, "player"))))))
+				.then(Commands.literal("fare")
+						.executes(context -> showFare(context.getSource()))
+						.then(Commands.literal("set")
+								.requires(RailPermissions.require(RailPermissions.ADMIN))
+								.then(Commands.argument("first", IntegerArgumentType.integer(0, 100000))
+										.then(Commands.argument("step", IntegerArgumentType.integer(0, 100000))
+												.then(Commands.argument("metres", IntegerArgumentType.integer(1, 1000000))
+														.executes(context -> setFare(context.getSource(),
+																IntegerArgumentType.getInteger(context, "first"),
+																IntegerArgumentType.getInteger(context, "step"),
+																IntegerArgumentType.getInteger(context, "metres"))))))))
 				.then(Commands.literal("role")
 						.executes(context -> {
 							var player = context.getSource().getPlayerOrException();
@@ -165,5 +177,26 @@ public final class RailCommand {
 			source.sendSuccess(() -> Component.translatable("msr3railmod.web.revoked", profile.getName(), ended), false);
 		}
 		return 1;
+	}
+
+	private static int showFare(CommandSourceStack source) {
+		var fare = RailMod.config().fare;
+		source.sendSuccess(() -> Component.translatable("msr3railmod.fare.is", fare.firstFare, fare.stepMeters,
+				fare.stepYen), false);
+		return 1;
+	}
+
+	/** Changes the fare and writes it to the config file. */
+	private static int setFare(CommandSourceStack source, int first, int step, int metres) {
+		var fare = RailMod.config().fare;
+		fare.firstFare = first;
+		fare.stepYen = step;
+		fare.stepMeters = metres;
+		try {
+			RailMod.config().save(RailMod.configFile());
+		} catch (IOException e) {
+			RailMod.LOGGER.warn("Cannot save the config", e);
+		}
+		return showFare(source);
 	}
 }

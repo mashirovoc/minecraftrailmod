@@ -48,7 +48,14 @@ var renderer = {
 	registerParts: function (parts) { return parts; },
 	getTick: function () { return __state.tick; },
 	isSwitchRail: function () { return false; },
-	renderStaticParts: function () {}
+	renderStaticParts: function () {},
+	// machines: how far the gate has moved, and turning about a point
+	getMovingCount: function () { return __state.data[15] || 0; },
+	rotate: function (angle, axis, x, y, z) {
+		GL11.glTranslatef(x, y, z);
+		GL11.glRotatef(angle, axis === 'X' ? 1 : 0, axis === 'Y' ? 1 : 0, axis === 'Z' ? 1 : 0);
+		GL11.glTranslatef(-x, -y, -z);
+	}
 };
 var RTMCore = { VERSION: "1.7.10" };
 var TrainState = { getStateType: function (id) { return id; } };
@@ -94,7 +101,8 @@ function __frame(state) {
 	__state = state;
 	__reset();
 	var entity = __entity();
-	for (__pass = 0; __pass <= 1; __pass++) {
+	// pass 2 is the lit pass of machines
+	for (__pass = 0; __pass <= 2; __pass++) {
 		__m = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0];
 		__full = false;
 		render(entity, __pass, 0);

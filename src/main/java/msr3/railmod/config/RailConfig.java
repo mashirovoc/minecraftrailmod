@@ -59,11 +59,13 @@ public final class RailConfig {
 	}
 
 	public static final class Fare {
-		public String objective = "msr3railmod_balance";
-		public int base = 150;
-		public int perKm = 20;
-		public int blocksPerKm = 1000;
-		public String defaultOnTrain = "none";
+		/** The fare under one step; then stepYen more for every full stepMeters. */
+		public int firstFare = 200;
+		public int stepYen = 25;
+		public int stepMeters = 3000;
+		/** Price of a new, empty IC card. */
+		public int icCardPrice = 0;
+		public int maxBalance = 20000;
 	}
 
 	public static final class Web {
@@ -76,6 +78,11 @@ public final class RailConfig {
 		public boolean publicMap = true;
 		public int port = 8123;
 		public String bind = "127.0.0.1";
+	}
+
+	/** Writes the settings back, after a command changed one. */
+	public void save(Path file) throws IOException {
+		Files.writeString(file, GSON.toJson(this), StandardCharsets.UTF_8);
 	}
 
 	public ZoneId zone() {
@@ -113,8 +120,9 @@ public final class RailConfig {
 		}
 		ZoneId.of(timezone);
 		LocalTime.parse(serviceDayStart);
-		if (fare.blocksPerKm <= 0) {
-			throw new IOException("fare.blocksPerKm must be positive");
+		if (fare.stepMeters <= 0 || fare.firstFare < 0 || fare.stepYen < 0 || fare.maxBalance < 0
+				|| fare.icCardPrice < 0) {
+			throw new IOException("fare values must not be negative, stepMeters positive, icCardPrice not negative");
 		}
 		if (web.publicUrl == null || web.trustedProxies == null
 				|| !web.publicUrl.isBlank() && !web.publicUrl.matches("https?://[^/\\s]+(/.*)?")) {

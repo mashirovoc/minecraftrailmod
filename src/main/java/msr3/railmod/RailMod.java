@@ -2,6 +2,9 @@ package msr3.railmod;
 
 import msr3.railmod.command.RailCommand;
 import msr3.railmod.config.RailConfig;
+import msr3.railmod.fare.FareBlocks;
+import msr3.railmod.fare.FareItems;
+import msr3.railmod.fare.Shop;
 import msr3.railmod.item.RailItems;
 import msr3.railmod.net.RailNetworking;
 import msr3.railmod.rtm.RtmPacks;
@@ -40,8 +43,12 @@ public final class RailMod implements ModInitializer {
 	}
 
 	/** Keeps the current config if the file cannot be read or is invalid. */
+	public static Path configFile() {
+		return FabricLoader.getInstance().getConfigDir().resolve(MOD_ID).resolve("config.json");
+	}
+
 	public static void reloadConfig() throws IOException {
-		Path file = FabricLoader.getInstance().getConfigDir().resolve(MOD_ID).resolve("config.json");
+		Path file = configFile();
 		config = RailConfig.load(file);
 	}
 
@@ -61,6 +68,9 @@ public final class RailMod implements ModInitializer {
 		Demo.register();
 		WebServer.register();
 		RailItems.register();
+		FareItems.register();
+		FareBlocks.register();
+		Shop.register();
 		RailNetworking.register();
 		CommandRegistrationCallback.EVENT.register((dispatcher, registries, environment) -> RailCommand.register(dispatcher));
 

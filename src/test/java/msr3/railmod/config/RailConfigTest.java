@@ -19,9 +19,9 @@ class RailConfigTest {
 
 	@Test
 	void keepsDefaultsForMissingKeys() throws IOException {
-		RailConfig config = RailConfig.parse("{\"fare\":{\"base\":200}}");
-		assertEquals(200, config.fare.base);
-		assertEquals(20, config.fare.perKm);
+		RailConfig config = RailConfig.parse("{\"fare\":{\"firstFare\":300}}");
+		assertEquals(300, config.fare.firstFare);
+		assertEquals(25, config.fare.stepYen);
 		assertEquals("04:00:00", config.serviceDayStart);
 	}
 

@@ -32,6 +32,11 @@ public final class RtmPacks {
 
 	private static volatile Map<String, RtmVehicle> vehicles = Map.of();
 	private static volatile Map<String, RtmRail> rails = Map.of();
+	private static volatile Map<String, RtmMachine> machines = Map.of();
+
+	public static Map<String, RtmMachine> machines() {
+		return machines;
+	}
 	private static final Pattern GAUGE = Pattern.compile("(\\d{3,4})mm");
 
 	public static Map<String, RtmRail> rails() {
@@ -49,6 +54,7 @@ public final class RtmPacks {
 	public static void load(Path folder) {
 		Map<String, RtmVehicle> found = new TreeMap<>();
 		Map<String, RtmRail> foundRails = new TreeMap<>();
+		Map<String, RtmMachine> foundMachines = new TreeMap<>();
 		PackFiles.forget();
 		try {
 			Files.createDirectories(folder);
@@ -58,23 +64,34 @@ public final class RtmPacks {
 						.sorted().toList();
 			}
 			for (Path pack : packs) {
-				loadPack(pack, found, foundRails, true);
+				loadPack(pack, found, foundRails, foundMachines, true);
 			}
 		} catch (IOException e) {
 			LOG.warn("Cannot read the pack folder {}", folder, e);
 		}
 		vehicles = Collections.unmodifiableMap(new LinkedHashMap<>(found));
 		rails = Collections.unmodifiableMap(new LinkedHashMap<>(foundRails));
-		LOG.info("Loaded {} vehicle(s) and {} rail type(s) from packs", found.size(), foundRails.size());
+		machines = Collections.unmodifiableMap(new LinkedHashMap<>(foundMachines));
+		LOG.info("Loaded {} vehicle(s), {} rail type(s) and {} machine(s) from packs", found.size(),
+				foundRails.size(), foundMachines.size());
 	}
 
 	private static void loadPack(Path pack, Map<String, RtmVehicle> found, Map<String, RtmRail> foundRails,
-			boolean lookInside) {
+			Map<String, RtmMachine> foundMachines, boolean lookInside) {
 		try {
 			for (String name : PackFiles.list(pack)) {
 				String file = name.substring(name.lastIndexOf('/') + 1);
 				if (lookInside && file.toLowerCase().endsWith(".zip") && !Files.isDirectory(pack)) {
-					loadPack(PackFiles.nestedPack(pack, name), found, foundRails, false);
+					loadPack(PackFiles.nestedPack(pack, name), found, foundRails, foundMachines, false);
+				} else if (file.startsWith("ModelMachine_") && file.endsWith(".json")) {
+					try {
+						RtmMachine machine = parseMachine(pack, PackFiles.text(PackFiles.read(pack, name)));
+						if (machine != null) {
+							foundMachines.put(machine.id(), machine);
+						}
+					} catch (IOException | RuntimeException e) {
+						LOG.warn("Skipping {} in {}: {}", name, pack.getFileName(), e.toString());
+					}
 				} else if (file.startsWith("ModelRail_") && file.endsWith(".json")) {
 					try {
 						RtmRail rail = parseRail(pack, PackFiles.text(PackFiles.read(pack, name)));
@@ -94,6 +111,36 @@ public final class RtmPacks {
 		} catch (IOException e) {
 			LOG.warn("Cannot read pack {}: {}", pack.getFileName(), e.toString());
 		}
+	}
+
+	/** Null for kinds of machine this mod has no use for. */
+	static RtmMachine parseMachine(Path pack, String json) throws IOException {
+		JsonObject root = JsonParser.parseString(json).getAsJsonObject();
+		String id = root.get("name").getAsString();
+		String type = string(root, "machineType");
+		if (id.isBlank() || id.length() > 64 || !root.has("model")) {
+			throw new IOException("not a machine definition");
+		}
+		if (!type.equals("Turnstile") && !type.equals("Vendor")) {
+			return null;
+		}
+		JsonObject model = root.getAsJsonObject("model");
+		String light = "";
+		Map<String, RtmVehicle.Texture> textures = new LinkedHashMap<>();
+		// [material, texture, option...]; "Light" is followed by the texture of the lit parts
+		for (JsonElement entry : model.getAsJsonArray("textures")) {
+			JsonArray t = entry.getAsJsonArray();
+			boolean blend = false;
+			for (int i = 2; i < t.size(); i++) {
+				blend |= t.get(i).getAsString().contains("AlphaBlend");
+				if (t.get(i).getAsString().equals("Light") && i + 1 < t.size()) {
+					light = t.get(i + 1).getAsString();
+				}
+			}
+			textures.put(t.get(0).getAsString(), new RtmVehicle.Texture(t.get(1).getAsString(), blend));
+		}
+		return new RtmMachine(id, pack, new RtmVehicle.Part(model.get("modelFile").getAsString(), textures),
+				string(model, "rendererPath"), type.equals("Turnstile"), light, string(root, "sound_OnActivate"));
 	}
 
 	static RtmRail parseRail(Path pack, String json) throws IOException {

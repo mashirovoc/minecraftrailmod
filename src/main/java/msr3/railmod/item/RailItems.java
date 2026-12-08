@@ -56,6 +56,11 @@ public final class RailItems {
 							output.accept(DEPOT_MARKER);
 							output.accept(SIGNAL_MARKER);
 							output.accept(MARKER_EDIT_TOOL);
+							output.accept(msr3.railmod.fare.FareBlocks.GATE);
+							output.accept(msr3.railmod.fare.FareBlocks.VENDING);
+							output.accept(msr3.railmod.fare.FareBlocks.EXCHANGE);
+							output.accept(msr3.railmod.fare.FareItems.IC_CARD);
+							msr3.railmod.fare.FareItems.MONEY.forEach(output::accept);
 							output.accept(DEPOT_TOOL);
 							output.accept(SCHEDULE_TOOL);
 						})

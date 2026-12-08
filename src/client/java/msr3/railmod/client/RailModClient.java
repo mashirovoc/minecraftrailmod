@@ -10,6 +10,17 @@ import msr3.railmod.net.DriveStatePayload;
 import msr3.railmod.net.SignalPayload;
 import msr3.railmod.RailMod;
 import msr3.railmod.net.ReloadPayload;
+import msr3.railmod.client.gui.ShopScreen;
+import msr3.railmod.client.gui.LookScreen;
+import msr3.railmod.client.audio.GateSounds;
+import msr3.railmod.client.render.MachineRenderer;
+import msr3.railmod.fare.GateSoundPayload;
+import msr3.railmod.fare.LookPayload;
+import net.minecraft.client.renderer.blockentity.BlockEntityRenderers;
+import msr3.railmod.fare.FareBlocks;
+import msr3.railmod.fare.ShopPayload;
+import net.fabricmc.fabric.api.blockrenderlayer.v1.BlockRenderLayerMap;
+import net.minecraft.client.renderer.RenderType;
 import msr3.railmod.net.MarkerEditPayload;
 import msr3.railmod.client.gui.MarkerEditScreen;
 import msr3.railmod.net.HornPayload;
@@ -47,6 +58,19 @@ public final class RailModClient implements ClientModInitializer {
 
 		WorldRenderEvents.BEFORE_ENTITIES.register(TrackRenderer::render);
 		DriveControls.register();
+		ClientPlayNetworking.registerGlobalReceiver(ShopPayload.TYPE, (payload, context) -> {
+			if (Minecraft.getInstance().screen instanceof ShopScreen screen) {
+				screen.update(payload);
+			} else if (payload.open()) {
+				Minecraft.getInstance().setScreen(new ShopScreen(payload));
+			}
+		});
+		BlockRenderLayerMap.INSTANCE.putBlock(FareBlocks.GATE, RenderType.cutout());
+		BlockEntityRenderers.register(FareBlocks.ENTITY, MachineRenderer::new);
+		ClientPlayNetworking.registerGlobalReceiver(LookPayload.TYPE,
+				(payload, context) -> Minecraft.getInstance().setScreen(new LookScreen(payload)));
+		ClientPlayNetworking.registerGlobalReceiver(GateSoundPayload.TYPE,
+				(payload, context) -> GateSounds.play(payload));
 		ClientPlayNetworking.registerGlobalReceiver(MarkerEditPayload.TYPE,
 				(payload, context) -> Minecraft.getInstance().setScreen(new MarkerEditScreen(payload.marker())));
 		TrackToolItem.chooseRail = player -> {
@@ -63,6 +87,7 @@ public final class RailModClient implements ClientModInitializer {
 			TrackRenderer.invalidate();
 			TrackRenderer.reloadRails();
 			CarEffects.clear();
+			MachineRenderer.clear();
 		});
 		HudRenderCallback.EVENT.register((graphics, tick) -> DriveHud.render(graphics));
 		ClientPlayNetworking.registerGlobalReceiver(DriveStatePayload.TYPE,
