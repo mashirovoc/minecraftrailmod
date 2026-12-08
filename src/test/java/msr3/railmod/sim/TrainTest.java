@@ -83,6 +83,31 @@ class TrainTest {
 	}
 
 	@Test
+	void comesHomeToTheSameSpotOfAOneWayDepot() {
+		// arrow east: the train goes out east and has to come back westwards
+		// arrow west: there is no way out westwards, so it leaves from the other end
+		for (MarkerDirection arrow : new MarkerDirection[] {MarkerDirection.FORWARD, MarkerDirection.BACKWARD}) {
+			UUID home = put(new DepotMarker(UUID.randomUUID(), line.id(), 150, arrow, "h", 4, UUID.randomUUID(), 0));
+			Formation formation = new Formation(UUID.randomUUID(), "H", 4, home);
+			Train parked = Train.waiting(network, formation, SETTINGS);
+			Train train = Train.dispatch(network, formation, calls(a, b, a, home), SETTINGS);
+			assertSameCars(parked, train);
+			for (int i = 0; i < 20 * 600 && train.phase() != Train.Phase.DONE; i++) {
+				train.tick(network, 0.05, 0);
+			}
+			assertEquals(Train.Phase.DONE, train.phase());
+			assertSameCars(parked, train);
+		}
+	}
+
+	private static void assertSameCars(Train expected, Train actual) {
+		for (int car = 0; car < expected.formation().cars(); car++) {
+			assertEquals(expected.carPose(car)[0].x(), actual.carPose(car)[0].x(), 0.1, "car " + car);
+			assertEquals(expected.carPose(car)[1].x(), actual.carPose(car)[1].x(), 0.01, "heading " + car);
+		}
+	}
+
+	@Test
 	void obeysASpeedMarkerInItsDirectionOnly() {
 		put(new SpeedMarker(UUID.randomUUID(), line.id(), 500, MarkerDirection.FORWARD, 30, UUID.randomUUID(), 0, ""));
 		Train train = Train.dispatch(network, formation(2), calls(a, b, a, depot), SETTINGS);

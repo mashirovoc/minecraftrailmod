@@ -6,6 +6,7 @@ import msr3.railmod.net.DriveStatePayload;
 import msr3.railmod.net.HornPayload;
 import msr3.railmod.net.SignalPayload;
 import msr3.railmod.schedule.ServiceTime;
+import msr3.railmod.track.Marker;
 import msr3.railmod.track.MarkerDirection;
 import msr3.railmod.track.NetworkData;
 import msr3.railmod.track.SignalMarker;
@@ -40,6 +41,10 @@ import java.util.UUID;
 /**
  * Runs the trains on the server. Trains are pure data; car entities exist only while a
  * player is near (SPEC §3.4). Trains out of the depot are not saved yet (Phase 4).
+ *
+ * <p>A registered formation that is not in service stands visibly in its depot. A depot
+ * has one stopping place, so it shows one formation, and none while one of its trains
+ * is out: the track is then free for leaving and returning.
  */
 public final class TrainManager {
 	private static final class Running {
@@ -50,6 +55,8 @@ public final class TrainManager {
 		UUID driver;
 		boolean deadlockLogged;
 		double heldAtStop;
+		/** For a waiting train: the depot marker as it was when the train was put there. */
+		Marker placedAt;
 
 		Running(Train train) {
 			this.train = train;
@@ -108,21 +115,69 @@ public final class TrainManager {
 
 	/** Whether the track the train starts on is free of other trains. */
 	static boolean canPlace(ServerLevel level, Train train) {
-		return !SignalSystem.overlaps(NetworkData.get(level).network(), train.occupant(),
-				of(level).values().stream().map(r -> r.train.occupant()).toList());
+		// its own waiting self and others waiting in the same depot give way
+		return !SignalSystem.overlaps(NetworkData.get(level).network(), train.occupant(), of(level).values().stream()
+				.filter(r -> !r.train.formation().id().equals(train.formation().id()) && !waitingAt(r, train.formation().depot()))
+				.map(r -> r.train.occupant()).toList());
+	}
+
+	private static boolean waitingAt(Running running, UUID depot) {
+		return running.train.phase() == Train.Phase.WAITING && running.train.formation().depot().equals(depot);
 	}
 
 	static void add(ServerLevel level, Train train) {
-		of(level).put(train.formation().id(), new Running(train));
+		UUID id = train.formation().id();
+		of(level).values().removeIf(r -> {
+			boolean giveWay = !r.train.formation().id().equals(id) && waitingAt(r, train.formation().depot());
+			if (giveWay) {
+				r.discardCars();
+			}
+			return giveWay;
+		});
+		Running next = new Running(train);
+		Running old = of(level).get(id);
+		if (old != null) {
+			// the same cars carry on, so that whoever sits in them stays aboard
+			System.arraycopy(old.cars, 0, next.cars, 0, Math.min(old.cars.length, next.cars.length));
+		}
+		of(level).put(id, next);
+	}
+
+	/** Puts formations that are not in service into their depots, and takes away outdated ones. */
+	static void showWaiting(ServerLevel level) {
+		NetworkData data = NetworkData.get(level);
+		TrackNetwork network = data.network();
+		of(level).values().removeIf(r -> {
+			boolean outdated = r.train.phase() == Train.Phase.WAITING
+					&& (!data.formations().containsKey(r.train.formation().id())
+					|| !r.placedAt.equals(network.marker(r.train.formation().depot()))
+					|| r.train.route().segments().stream().anyMatch(id -> network.segment(id) == null));
+			if (outdated) {
+				r.discardCars();
+			}
+			return outdated;
+		});
+		for (Formation formation : data.formations().values()) {
+			if (of(level).containsKey(formation.id()) || of(level).values().stream()
+					.anyMatch(r -> r.train.formation().depot().equals(formation.depot()))) {
+				continue;
+			}
+			Train train = Train.waiting(network, formation, settings());
+			if (train != null && canPlace(level, train)) {
+				add(level, train);
+				of(level).get(formation.id()).placedAt = network.marker(formation.depot());
+			}
+		}
 	}
 
 	static Train train(ServerLevel level, UUID formation) {
 		Running running = of(level).get(formation);
-		return running == null ? null : running.train;
+		return running == null || running.train.phase() == Train.Phase.WAITING ? null : running.train;
 	}
 
+	/** Whether the formation is in service (not merely standing in its depot). */
 	public static boolean isOut(ServerLevel level, UUID formation) {
-		return of(level).containsKey(formation);
+		return train(level, formation) != null;
 	}
 
 	/** Removes the train from the track and puts it back in its depot. */
@@ -134,7 +189,7 @@ public final class TrainManager {
 	}
 
 	public static List<Train> trains(ServerLevel level) {
-		return of(level).values().stream().map(r -> r.train).toList();
+		return of(level).values().stream().map(r -> r.train).filter(t -> t.phase() != Train.Phase.WAITING).toList();
 	}
 
 	private static void tick(ServerLevel level) {
@@ -142,6 +197,7 @@ public final class TrainManager {
 		TrackNetwork track = NetworkData.get(level).network();
 		if (level.getServer().getTickCount() % 10 == 0) {
 			showSignals(level, track);
+			showWaiting(level);
 		}
 		if (all.isEmpty()) {
 			return;
@@ -156,7 +212,7 @@ public final class TrainManager {
 				.mapToDouble(v -> v / 3.6).toArray();
 		for (Running running : all) {
 			Train train = running.train;
-			if (train.phase() != Train.Phase.HALTED
+			if (train.phase() != Train.Phase.HALTED && train.phase() != Train.Phase.WAITING
 					&& train.route().segments().stream().anyMatch(id -> network.segment(id) == null)) {
 				train.halt();
 			}
@@ -186,7 +242,17 @@ public final class TrainManager {
 				}
 			}
 		}
-		finished.forEach(id -> recall(level, id));
+		// back in the depot: the cars stay and wait there
+		for (UUID id : finished) {
+			Formation formation = NetworkData.get(level).formations().get(id);
+			Train train = formation == null ? null : Train.waiting(network, formation, settings());
+			if (train != null && canPlace(level, train)) {
+				add(level, train);
+				of(level).get(id).placedAt = network.marker(formation.depot());
+			} else {
+				recall(level, id);
+			}
+		}
 	}
 
 	private static void notifyHalt(ServerLevel level, Train train) {
@@ -327,6 +393,8 @@ public final class TrainManager {
 		if (action == DriveInputPayload.Action.TOGGLE) {
 			if (driving) {
 				stopDriving(player.serverLevel(), running);
+			} else if (train.phase() == Train.Phase.WAITING) {
+				player.displayClientMessage(Component.translatable("msr3railmod.drive.waiting"), true);
 			} else if (running.driver != null) {
 				player.displayClientMessage(Component.translatable("msr3railmod.drive.taken"), true);
 			} else if (player.getVehicle() != leadingCar(running)) {

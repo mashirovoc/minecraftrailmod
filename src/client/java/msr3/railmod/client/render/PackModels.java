@@ -137,12 +137,6 @@ public final class PackModels {
 		return true;
 	}
 
-	/** Whether a drawn machine model has door parts of its own. */
-	static boolean hasDoors(RtmMachine machine) {
-		return MODELS.getOrDefault(new Key(machine.pack(), machine.model()), Optional.empty()).orElse(List.of()).stream()
-				.anyMatch(batch -> batch.objects().keySet().stream().anyMatch(name -> name.startsWith("door")));
-	}
-
 	/** A whole texture of a pack, loaded once; null if it cannot be read. */
 	private static ResourceLocation plain(Path pack, String file) {
 		return SIGNS.computeIfAbsent(pack.resolve(file).toString(), k -> {

@@ -1,10 +1,6 @@
 package msr3.railmod.client.render;
 
 import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.blaze3d.vertex.VertexConsumer;
-import net.minecraft.client.renderer.RenderType;
-import net.minecraft.client.renderer.texture.OverlayTexture;
-import net.minecraft.resources.ResourceLocation;
 import com.mojang.math.Axis;
 import msr3.railmod.RailMod;
 import msr3.railmod.fare.GateBlock;
@@ -35,9 +31,6 @@ public final class MachineRenderer implements BlockEntityRenderer<MachineEntity>
 	/** What each model's script draws, closed and open: it does not change otherwise. */
 	private static final Map<Pose, Optional<List<ScriptHost.Draw>>> DRAWS = new HashMap<>();
 
-	private static final ResourceLocation FLAP =
-			ResourceLocation.fromNamespaceAndPath(RailMod.MOD_ID, "textures/block/gate_flap.png");
-
 	public MachineRenderer(BlockEntityRendererProvider.Context context) {
 	}
 
@@ -60,9 +53,6 @@ public final class MachineRenderer implements BlockEntityRenderer<MachineEntity>
 			matrices.mulPose(Axis.YP.rotationDegrees(-state.getValue(BlockStateProperties.HORIZONTAL_FACING).toYRot()));
 			var draws = DRAWS.computeIfAbsent(new Pose(machine.id(), open), p -> draws(machine, open)).orElse(null);
 			boolean drawn = PackModels.renderMachine(machine, draws, matrices, consumers, light);
-			if (drawn && !open && machine.gate() && !PackModels.hasDoors(machine)) {
-				flaps(matrices, consumers, light);
-			}
 			matrices.popPose();
 			if (drawn) {
 				return;
@@ -71,19 +61,6 @@ public final class MachineRenderer implements BlockEntityRenderer<MachineEntity>
 		// this client does not have the pack: show the mod's own block
 		Minecraft.getInstance().getBlockRenderer().renderSingleBlock(state.setValue(Looks.CUSTOM, false), matrices,
 				consumers, light, overlay);
-	}
-
-	/** For pack gates without door parts, so that a closed gate does not block unseen. */
-	private static void flaps(PoseStack matrices, MultiBufferSource consumers, int light) {
-		VertexConsumer buffer = consumers.getBuffer(RenderType.entityCutoutNoCull(FLAP));
-		var pose = matrices.last();
-		for (float[] x : new float[][] {{-0.34f, -0.02f}, {0.02f, 0.34f}}) {
-			float[][] corners = {{x[0], 0.75f, 0, 0}, {x[0], 0.45f, 0, 1}, {x[1], 0.45f, 1, 1}, {x[1], 0.75f, 1, 0}};
-			for (float[] c : corners) {
-				buffer.addVertex(pose, c[0], c[1], 0).setColor(0xFFFFFFFF).setUv(c[2], c[3])
-						.setOverlay(OverlayTexture.NO_OVERLAY).setLight(light).setNormal(pose, 0, 0, 1);
-			}
-		}
 	}
 
 	private static Optional<List<ScriptHost.Draw>> draws(RtmMachine machine, boolean open) {

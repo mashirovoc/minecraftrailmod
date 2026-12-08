@@ -17,7 +17,8 @@ import java.util.UUID;
 /** Automatic operation of one train through a list of calls, ending in its depot. */
 public final class Train {
 	public enum Phase {
-		RUNNING, DOORS_OPEN, DOORS_CLOSING, HALTED, DONE
+		/** WAITING: standing in the depot with nowhere to go. */
+		RUNNING, DOORS_OPEN, DOORS_CLOSING, HALTED, DONE, WAITING
 	}
 
 	/**
@@ -86,23 +87,46 @@ public final class Train {
 		if (targets == null) {
 			return null;
 		}
-		Route best = null;
-		for (boolean forward : new boolean[] {true, false}) {
-			RoutePoint from = RoutePlanner.stopPoint(network, depot, forward, formation.length() / 2);
-			if (from == null) {
-				continue;
+		// leave the way the depot marker faces; if there is no route that way, from the other end
+		for (boolean reversed : new boolean[] {false, true}) {
+			Route best = null;
+			for (boolean forward : new boolean[] {true, false}) {
+				RoutePoint stop = RoutePlanner.stopPoint(network, depot, forward, formation.length() / 2);
+				if (stop == null) {
+					continue;
+				}
+				Route route = RoutePlanner.plan(network, reversed ? stop.reversed() : stop, targets,
+						formation.length() / 2);
+				if (route != null && (best == null || route.length() < best.length())) {
+					best = route;
+				}
 			}
-			Route route = RoutePlanner.plan(network, from, targets, formation.length() / 2);
-			if (route != null && (best == null || route.length() < best.length())) {
-				best = route;
+			if (best != null) {
+				Train train = new Train(formation, calls, settings);
+				train.flipped = reversed;
+				train.start(network, best);
+				return train;
 			}
 		}
-		if (best == null) {
+		return null;
+	}
+
+	/** A formation standing at its depot, front at the marker. Null if the track there is too short. */
+	public static Train waiting(TrackNetwork network, Formation formation, Settings settings) {
+		if (!(network.marker(formation.depot()) instanceof DepotMarker depot)) {
 			return null;
 		}
-		Train train = new Train(formation, calls, settings);
-		train.start(network, best);
-		return train;
+		for (boolean forward : new boolean[] {true, false}) {
+			RoutePoint stop = RoutePlanner.stopPoint(network, depot, forward, formation.length() / 2);
+			Route route = stop == null ? null : RoutePlanner.standing(network, stop, formation.length() / 2);
+			if (route != null) {
+				Train train = new Train(formation, List.of(Call.at(depot.id())), settings);
+				train.start(network, route);
+				train.phase = Phase.WAITING;
+				return train;
+			}
+		}
+		return null;
 	}
 
 	/** Checks that every leg has a route, so that a dispatch cannot get stuck half way. */
@@ -232,7 +256,7 @@ public final class Train {
 					phase = Phase.HALTED;
 				}
 			}
-			case HALTED, DONE -> {
+			case HALTED, DONE, WAITING -> {
 			}
 		}
 	}
@@ -488,7 +512,7 @@ public final class Train {
 	 */
 	public boolean replaceCalls(List<Call> next) {
 		int fixed = phase == Phase.RUNNING ? index + 1 : index;
-		if (phase == Phase.HALTED || phase == Phase.DONE || next.size() < fixed || next.size() <= index) {
+		if (phase == Phase.HALTED || phase == Phase.DONE || phase == Phase.WAITING || next.size() < fixed || next.size() <= index) {
 			return false;
 		}
 		for (int i = 0; i < fixed; i++) {
@@ -511,7 +535,7 @@ public final class Train {
 	 */
 	public void fastForward(TrackNetwork network, double from, double to) {
 		double time = from;
-		while (time < to - 1e-6 && phase != Phase.DONE && phase != Phase.HALTED) {
+		while (time < to - 1e-6 && phase != Phase.DONE && phase != Phase.HALTED && phase != Phase.WAITING) {
 			double step = 0.1;
 			if (phase != Phase.RUNNING) {
 				double lead = phase == Phase.DOORS_OPEN ? CLOSING_SECONDS : 0;

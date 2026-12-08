@@ -1,5 +1,6 @@
 package msr3.railmod.sim;
 
+import msr3.railmod.track.DepotMarker;
 import msr3.railmod.track.Marker;
 import msr3.railmod.track.MarkerDirection;
 import msr3.railmod.track.RouteMarker;
@@ -88,8 +89,10 @@ public final class RoutePlanner {
 				if (centre == null) {
 					return null;
 				}
-				target = new RouteMarker(target.id(), centre.segment(), centre.s(),
-						centre.forward() ? MarkerDirection.FORWARD : MarkerDirection.BACKWARD, target.creator(), 0);
+				// a depot is a place: trains come home from either side and stand on the same spot
+				MarkerDirection arrival = target instanceof DepotMarker ? MarkerDirection.BOTH
+						: centre.forward() ? MarkerDirection.FORWARD : MarkerDirection.BACKWARD;
+				target = new RouteMarker(target.id(), centre.segment(), centre.s(), arrival, target.creator(), 0);
 			}
 			if (network.segment(target.segment()) == null) {
 				return null;
