@@ -195,7 +195,7 @@ public final class CarEffects {
 		int doors = doors(car);
 		if (doors != lastDoors) {
 			var event = (doors & ~lastDoors) != 0 ? SoundEvents.IRON_DOOR_OPEN : SoundEvents.IRON_DOOR_CLOSE;
-			client.getSoundManager().play(new CarSound(car, event, false, 1, 0.9f).heardUpTo(32));
+			client.getSoundManager().play(new CarSound(car, event, false, 1, 0.9f).heardUpTo(Falloff.DOORS));
 			PLAYED.add(event.location().toString());
 			lastDoors = doors;
 		}
@@ -219,7 +219,7 @@ public final class CarEffects {
 		} else if (command.volume() > 0.02f) {
 			CarSound sound = create.get();
 			if (sound != null && command.sound().contains("door")) {
-				sound.heardUpTo(32);
+				sound.heardUpTo(Falloff.DOORS);
 			}
 			if (sound != null) {
 				client.getSoundManager().play(sound);
@@ -268,7 +268,7 @@ public final class CarEffects {
 		byte[] data = vehicle == null || vehicle.horn().isEmpty() ? null
 				: PackSounds.bytes(vehicle.pack(), vehicle.horn());
 		client.getSoundManager().play((data != null ? CarSound.ofPack(car, data, false, 1, 1)
-				: new CarSound(car, SoundEvents.NOTE_BLOCK_DIDGERIDOO.value(), false, 1, 1.2f)).heardUpTo(192));
+				: new CarSound(car, SoundEvents.NOTE_BLOCK_DIDGERIDOO.value(), false, 1, 1.2f)).heardUpTo(Falloff.HORN));
 		PLAYED.add("horn");
 	}
 }

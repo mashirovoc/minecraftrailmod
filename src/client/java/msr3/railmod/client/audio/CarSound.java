@@ -28,7 +28,7 @@ final class CarSound extends AbstractTickableSoundInstance {
 	private final CarEntity car;
 	private final byte[] data;
 	private float base;
-	private double range = 64;
+	private double range = Falloff.RUNNING;
 
 	CarSound(CarEntity car, SoundEvent event, boolean loop, float volume, float pitch) {
 		this(car, event, null, loop, volume, pitch);
@@ -54,15 +54,6 @@ final class CarSound extends AbstractTickableSoundInstance {
 		this.pitch = pitch;
 	}
 
-	/** Full within a car length or so, silent at the range, falling off quickly at first. */
-	static double gain(double distance, double range) {
-		if (distance <= 6) {
-			return 1;
-		}
-		double rest = Math.max(0, 1 - (distance - 6) / (range - 6));
-		return rest * rest;
-	}
-
 	CarSound heardUpTo(double metres) {
 		range = metres;
 		follow();
@@ -85,7 +76,7 @@ final class CarSound extends AbstractTickableSoundInstance {
 		z = car.getZ();
 		var listener = Minecraft.getInstance().gameRenderer.getMainCamera().getPosition();
 		double distance = Math.sqrt(listener.distanceToSqr(x, y, z));
-		volume = base * (float) gain(distance, range);
+		volume = base * (float) Falloff.gain(distance, range);
 	}
 
 	@Override

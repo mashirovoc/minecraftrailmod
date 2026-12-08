@@ -7,3 +7,5 @@ out/
 # third-party model packs must not be redistributed
 *.zip
 logs/
+# reference screenshots of other products
+REF/
