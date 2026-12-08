@@ -145,5 +145,9 @@
   "msr3railmod.hud.departure": "発車 %s  遅れ %s秒",
   "msr3railmod.hud.ats_warning": "ATS 警報! ブレーキを",
   "msr3railmod.hud.ats_emergency": "ATS 非常ブレーキ",
-  "msr3railmod.hud.atc": "ATC 作動中"
+  "msr3railmod.hud.atc": "ATC 作動中",
+  "msr3railmod.screen.head_model": "先頭車: %s",
+  "msr3railmod.screen.middle_model": "中間車: %s",
+  "msr3railmod.screen.built_in": "内蔵",
+  "msr3railmod.depot.error.no_model": "その車両のパックがサーバーにありません"
 }

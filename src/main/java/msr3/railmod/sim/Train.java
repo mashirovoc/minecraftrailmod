@@ -43,7 +43,7 @@ public final class Train {
 	private final Formation formation;
 	private List<Call> calls;
 	private final Settings settings;
-	private final VehicleSpec vehicle = VehicleSpec.BUILT_IN;
+	private final VehicleSpec vehicle;
 
 	private int index;
 	private Route route;
@@ -72,6 +72,7 @@ public final class Train {
 
 	private Train(Formation formation, List<Call> calls, Settings settings) {
 		this.formation = formation;
+		this.vehicle = formation.spec();
 		this.calls = List.copyOf(calls);
 		this.settings = settings;
 	}

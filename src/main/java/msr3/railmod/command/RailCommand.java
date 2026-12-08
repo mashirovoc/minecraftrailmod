@@ -4,6 +4,8 @@ import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import msr3.railmod.RailMod;
 import msr3.railmod.net.RailNetworking;
+import msr3.railmod.net.ReloadPayload;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import msr3.railmod.permission.RailPermissions;
 import msr3.railmod.sim.Train;
 import msr3.railmod.sim.TrainManager;
@@ -48,6 +50,9 @@ public final class RailCommand {
 			source.sendFailure(Component.translatable("msr3railmod.command.reload.failure", e.getMessage()));
 			return 0;
 		}
+		RailMod.loadPacks();
+		source.getServer().getPlayerList().getPlayers()
+				.forEach(player -> ServerPlayNetworking.send(player, new ReloadPayload()));
 		source.getServer().getAllLevels().forEach(RailNetworking::syncAll);
 		source.sendSuccess(() -> Component.translatable("msr3railmod.command.reload.success"), true);
 		return 1;

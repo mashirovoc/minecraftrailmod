@@ -1,6 +1,14 @@
 package msr3.railmod.gametest;
 
 import msr3.railmod.RailMod;
+import msr3.railmod.rtm.RtmPacks;
+import com.mojang.blaze3d.platform.NativeImage;
+import net.fabricmc.loader.api.FabricLoader;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Map;
 import msr3.railmod.client.ClientTrack;
 import msr3.railmod.client.DriveControls;
 import msr3.railmod.client.DriveHud;
@@ -96,6 +104,7 @@ public final class RailClientTest implements FabricClientGameTest {
 			check(counts[0] == 4 && counts[1] == 4 && counts[2] == 1,
 					"after reload: segments/markers/formations = " + counts[0] + "/" + counts[1] + "/" + counts[2]);
 			runSignalsAndDriving();
+			runPackVehicle();
 		}
 		LOG.info("ALL CHECKS PASSED");
 	}
@@ -585,5 +594,105 @@ public final class RailClientTest implements FabricClientGameTest {
 			Train train = named(server, name);
 			return train != null && test.test(train);
 		});
+	}
+
+	/** An RTM-format pack made here (plain coloured boxes), added while running and picked up by /rail reload. */
+	private void runPackVehicle() {
+		world.getServer().runOnServer(server -> {
+			for (Train train : List.copyOf(TrainManager.trains(server.overworld()))) {
+				TrainManager.recall(server.overworld(), train.formation().id());
+			}
+		});
+		context.runOnClient(client -> writeTestPack());
+		world.getServer().runCommand("rail reload");
+		context.waitTicks(20);
+		check(RtmPacks.vehicles().containsKey("msr3_test"), "pack picked up by /rail reload");
+
+		world.getServer().runOnServer(server -> {
+			var player = server.getPlayerList().getPlayers().get(0);
+			NetworkData data = NetworkData.get(server.overworld());
+			UUID depot = marker(data, DepotMarker.class, "");
+			UUID none = DepotActionPayload.NONE;
+			DepotService.handle(player, new DepotActionPayload(DepotActionPayload.Action.REGISTER, depot, none, "T3",
+					2, none, none, 1, "msr3_test", ""));
+		});
+		dispatch("T3", false);
+		waitUntil(() -> train("T3", t -> t.reached() == 1 && t.phase() == Train.Phase.DOORS_OPEN), 20 * 60, "T3 at A");
+		command("clear @s");
+		view(66, 3, 12, 80, 1.5, 0);
+		context.waitTicks(40);
+		context.takeScreenshot("20-pack-vehicle");
+		boolean models = context.computeOnClient(client -> {
+			int found = 0;
+			for (var entity : client.level.entitiesForRendering()) {
+				if (entity instanceof CarEntity car && car.model().equals("msr3_test") && car.carLength() == 18) {
+					found++;
+				}
+			}
+			return found == 2;
+		});
+		check(models, "both cars use the pack model and its length");
+
+		give("marker_tool");
+		view(54, 4, 5, 64, 0, 0);
+		context.waitTicks(80);
+		context.takeScreenshot("21-track-closeup");
+	}
+
+	private static void writeTestPack() {
+		try {
+			Path pack = FabricLoader.getInstance().getConfigDir().resolve("msr3railmod/rtm-packs/msr3-test-pack");
+			Files.createDirectories(pack.resolve("mods/RTM/train"));
+			Files.createDirectories(pack.resolve("assets/minecraft/models/test"));
+			Files.createDirectories(pack.resolve("assets/minecraft/textures/test"));
+			Files.writeString(pack.resolve("mods/RTM/train/ModelTrain_msr3_test.json"), """
+					{"trainName":"msr3_test","trainDistance":9.0,"accelerateion":0.0022,"maxSpeed":[0.5,1.4],
+					 "trainModel2":{"modelFile":"test/body.mqo","textures":[
+					   ["body","textures/test/orange.png",""],["trim","textures/test/blue.png",""]]},
+					 "bogieModel2":{"modelFile":"test/bogie.mqo","textures":[["body","textures/test/blue.png",""]]},
+					 "bogiePos":[[0,-0.9,6],[0,-0.9,-6]],
+					 "seatPos":[[16,3,100,2],[-16,3,100,2]],"playerPos":[[0,0.25,8]]}
+					""");
+			Files.writeString(pack.resolve("assets/minecraft/models/test/body.mqo"), mqo(
+					box(0, -140, 0, -880, 140, 90, 880), box(1, -143, 90, -880, 143, 130, 880),
+					box(0, -140, 130, -880, 140, 260, 880), box(1, -100, 260, -800, 100, 285, 800),
+					box(1, -90, 120, 880, 90, 220, 884)));
+			Files.writeString(pack.resolve("assets/minecraft/models/test/bogie.mqo"),
+					mqo(box(0, -90, 0, -130, 90, 60, 130)));
+			for (var entry : Map.of("orange", 0xFF2080F0, "blue", 0xFF804020).entrySet()) {
+				try (NativeImage image = new NativeImage(16, 16, false)) {
+					image.fillRect(0, 0, 16, 16, entry.getValue());
+					image.writeToFile(pack.resolve("assets/minecraft/textures/test/" + entry.getKey() + ".png"));
+				}
+			}
+		} catch (IOException e) {
+			throw new UncheckedIOException(e);
+		}
+	}
+
+	/** An axis-aligned box in model units (centimetres) using material 'material'. */
+	private static int[] box(int material, int x0, int y0, int z0, int x1, int y1, int z1) {
+		return new int[] {material, x0, y0, z0, x1, y1, z1};
+	}
+
+	private static String mqo(int[]... boxes) {
+		StringBuilder out = new StringBuilder("Metasequoia Document\nFormat Text Ver 1.1\n"
+				+ "Material 2 {\n\"body\" col(1 1 1 1)\n\"trim\" col(1 1 1 1)\n}\n");
+		int[][] faces = {{0, 1, 2, 3}, {7, 6, 5, 4}, {0, 4, 5, 1}, {1, 5, 6, 2}, {2, 6, 7, 3}, {3, 7, 4, 0}};
+		for (int[] b : boxes) {
+			out.append("Object \"box\" {\nvertex 8 {\n");
+			for (int y : new int[] {b[2], b[5]}) {
+				for (int[] xz : new int[][] {{b[1], b[3]}, {b[4], b[3]}, {b[4], b[6]}, {b[1], b[6]}}) {
+					out.append(xz[0]).append(' ').append(y).append(' ').append(xz[1]).append('\n');
+				}
+			}
+			out.append("}\nface 6 {\n");
+			for (int[] f : faces) {
+				out.append("4 V(" + f[0] + " " + f[1] + " " + f[2] + " " + f[3] + ") M(" + b[0]
+						+ ") UV(0 0 1 0 1 1 0 1)\n");
+			}
+			out.append("}\n}\n");
+		}
+		return out.append("Eof\n").toString();
 	}
 }

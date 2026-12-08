@@ -13,7 +13,6 @@ import msr3.railmod.track.TrackNetwork;
 import msr3.railmod.track.Vec;
 import msr3.railmod.vehicle.CarEntity;
 import msr3.railmod.vehicle.RailEntities;
-import msr3.railmod.vehicle.VehicleSpec;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
@@ -205,7 +204,8 @@ public final class TrainManager {
 			if (car == null) {
 				if (near && ticking) {
 					car = new CarEntity(RailEntities.CAR, level);
-					car.setCarLength((float) VehicleSpec.BUILT_IN.carLength());
+					car.setCarLength((float) train.formation().spec().carLength());
+					car.setModel(train.formation().model(i), i > 0 && i == running.cars.length - 1);
 					car.moveTo(p.x(), p.y(), p.z(), yaw, pitch);
 					level.addFreshEntity(car);
 				}

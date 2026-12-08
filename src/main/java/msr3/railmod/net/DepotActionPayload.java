@@ -10,12 +10,18 @@ import java.util.UUID;
 
 /** Client to server: a depot screen button. Unused ids are NONE. */
 public record DepotActionPayload(Action action, UUID depot, UUID formation, String name, int cars,
-		UUID from, UUID to, int trips) implements CustomPacketPayload {
+		UUID from, UUID to, int trips, String head, String middle) implements CustomPacketPayload {
 	public enum Action {
 		REGISTER, DELETE, DISPATCH, RECALL
 	}
 
 	public static final UUID NONE = new UUID(0, 0);
+
+	/** With the built-in car. */
+	public DepotActionPayload(Action action, UUID depot, UUID formation, String name, int cars, UUID from, UUID to,
+			int trips) {
+		this(action, depot, formation, name, cars, from, to, trips, "", "");
+	}
 
 	public static final Type<DepotActionPayload> TYPE =
 			new Type<>(ResourceLocation.fromNamespaceAndPath(RailMod.MOD_ID, "depot_action"));
@@ -24,7 +30,7 @@ public record DepotActionPayload(Action action, UUID depot, UUID formation, Stri
 
 	private DepotActionPayload(RegistryFriendlyByteBuf buf) {
 		this(buf.readEnum(Action.class), buf.readUUID(), buf.readUUID(), buf.readUtf(32), buf.readVarInt(),
-				buf.readUUID(), buf.readUUID(), buf.readVarInt());
+				buf.readUUID(), buf.readUUID(), buf.readVarInt(), buf.readUtf(64), buf.readUtf(64));
 	}
 
 	private void write(RegistryFriendlyByteBuf buf) {
@@ -36,6 +42,8 @@ public record DepotActionPayload(Action action, UUID depot, UUID formation, Stri
 		buf.writeUUID(from);
 		buf.writeUUID(to);
 		buf.writeVarInt(trips);
+		buf.writeUtf(head, 64);
+		buf.writeUtf(middle, 64);
 	}
 
 	@Override

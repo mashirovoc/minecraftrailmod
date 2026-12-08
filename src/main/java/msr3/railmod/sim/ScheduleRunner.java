@@ -34,7 +34,7 @@ public final class ScheduleRunner {
 	private record Active(LocalDate date, List<UUID> departures) {
 	}
 
-	private record Plan(UUID service, double length) {
+	private record Plan(UUID service, String model, int cars) {
 	}
 
 	private static final class Level {
@@ -193,8 +193,9 @@ public final class ScheduleRunner {
 	/** Calculated times, cached until the network or the schedule changes. */
 	private static List<TimetableCalculator.Entry> plan(NetworkData data, Level level, Service service,
 			Formation formation) {
-		return level.plans.computeIfAbsent(new Plan(service.id(), formation.length()),
-				k -> TimetableCalculator.calculate(data.network(), service.stops(), formation.length(), calculation()));
+		return level.plans.computeIfAbsent(new Plan(service.id(), formation.head(), formation.cars()),
+				k -> TimetableCalculator.calculate(data.network(), service.stops(), formation.length(), formation.spec(),
+						calculation()));
 	}
 
 	static TimetableCalculator.Settings calculation() {

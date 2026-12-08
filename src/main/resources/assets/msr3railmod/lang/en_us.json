@@ -145,5 +145,9 @@
   "msr3railmod.hud.departure": "Depart %s  late %s s",
   "msr3railmod.hud.ats_warning": "ATS warning: brake!",
   "msr3railmod.hud.ats_emergency": "ATS emergency brake",
-  "msr3railmod.hud.atc": "ATC active"
+  "msr3railmod.hud.atc": "ATC active",
+  "msr3railmod.screen.head_model": "Head: %s",
+  "msr3railmod.screen.middle_model": "Middle: %s",
+  "msr3railmod.screen.built_in": "built-in",
+  "msr3railmod.depot.error.no_model": "The server does not have that vehicle's pack"
 }

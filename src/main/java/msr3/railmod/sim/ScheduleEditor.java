@@ -163,13 +163,16 @@ public final class ScheduleEditor {
 		for (Service service : data.services().values()) {
 			CompoundTag tag = ScheduleNbt.write(service);
 			// times are for the formation that runs it, or the shortest registered one
-			double length = service.departures().stream()
+			Formation reference = service.departures().stream()
 					.map(d -> data.formations().get(d.formation()))
 					.filter(f -> f != null)
-					.mapToDouble(Formation::length)
+
 					.findFirst()
-					.orElse(data.formations().values().stream().mapToDouble(Formation::length).min().orElse(20));
-			var entries = TimetableCalculator.calculate(data.network(), service.stops(), length,
+					.orElse(data.formations().values().stream()
+							.min(java.util.Comparator.comparingDouble(Formation::length)).orElse(null));
+			var entries = TimetableCalculator.calculate(data.network(), service.stops(),
+					reference == null ? 20 : reference.length(),
+					reference == null ? msr3.railmod.vehicle.VehicleSpec.BUILT_IN : reference.spec(),
 					ScheduleRunner.calculation());
 			if (entries != null) {
 				ListTag times = new ListTag();

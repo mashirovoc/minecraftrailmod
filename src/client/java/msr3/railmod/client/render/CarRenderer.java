@@ -3,6 +3,8 @@ package msr3.railmod.client.render;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
+import msr3.railmod.rtm.RtmPacks;
+import msr3.railmod.rtm.RtmVehicle;
 import msr3.railmod.vehicle.CarEntity;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
@@ -22,6 +24,8 @@ public final class CarRenderer extends EntityRenderer<CarEntity, CarRenderer.Sta
 		float length;
 		boolean leftOpen;
 		boolean rightOpen;
+		String model = "";
+		boolean reversed;
 	}
 
 	private static final ResourceLocation TEXTURE =
@@ -50,6 +54,8 @@ public final class CarRenderer extends EntityRenderer<CarEntity, CarRenderer.Sta
 		state.length = car.carLength();
 		state.leftOpen = car.doorOpen(true);
 		state.rightOpen = car.doorOpen(false);
+		state.model = car.model();
+		state.reversed = car.reversed();
 	}
 
 	@Override
@@ -62,6 +68,11 @@ public final class CarRenderer extends EntityRenderer<CarEntity, CarRenderer.Sta
 		matrices.pushPose();
 		matrices.mulPose(Axis.YP.rotationDegrees(-state.yaw));
 		matrices.mulPose(Axis.XP.rotationDegrees(state.pitch));
+		if (renderPack(state, matrices, consumers, light)) {
+			matrices.popPose();
+			super.render(state, matrices, consumers, light);
+			return;
+		}
 		VertexConsumer buffer = consumers.getBuffer(RenderType.entityCutoutNoCull(TEXTURE));
 		float half = state.length / 2 - 0.25f;
 
@@ -103,6 +114,30 @@ public final class CarRenderer extends EntityRenderer<CarEntity, CarRenderer.Sta
 		}
 		matrices.popPose();
 		super.render(state, matrices, consumers, light);
+	}
+
+	/** The pack vehicle, if the entity has one and this client has its pack. */
+	private static boolean renderPack(State state, PoseStack matrices, MultiBufferSource consumers, int light) {
+		RtmVehicle vehicle = RtmPacks.vehicles().get(state.model);
+		if (vehicle == null) {
+			return false;
+		}
+		matrices.pushPose();
+		if (state.reversed) {
+			matrices.mulPose(Axis.YP.rotationDegrees(180));
+		}
+		matrices.translate(0, CarEntity.MODEL_HEIGHT, 0);
+		boolean drawn = PackModels.render(vehicle.pack(), vehicle.body(), matrices, consumers, light);
+		if (drawn) {
+			for (RtmVehicle.Bogie bogie : vehicle.bogies()) {
+				matrices.pushPose();
+				matrices.translate(bogie.position().x(), bogie.position().y(), bogie.position().z());
+				PackModels.render(vehicle.pack(), bogie.part(), matrices, consumers, light);
+				matrices.popPose();
+			}
+		}
+		matrices.popPose();
+		return drawn;
 	}
 
 	/** A wall section between doors: lower panel, band, window gap with posts, upper panel. */

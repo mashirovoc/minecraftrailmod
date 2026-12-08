@@ -1,5 +1,7 @@
 package msr3.railmod.vehicle;
 
+import msr3.railmod.rtm.RtmPacks;
+import msr3.railmod.rtm.RtmVehicle;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
@@ -31,6 +33,13 @@ public final class CarEntity extends Entity {
 	private static final EntityDataAccessor<Integer> CAB_END =
 			SynchedEntityData.defineId(CarEntity.class, EntityDataSerializers.INT);
 
+	private static final EntityDataAccessor<String> MODEL =
+			SynchedEntityData.defineId(CarEntity.class, EntityDataSerializers.STRING);
+	private static final EntityDataAccessor<Boolean> REVERSED =
+			SynchedEntityData.defineId(CarEntity.class, EntityDataSerializers.BOOLEAN);
+	/** Height of an RTM model's origin above the track. */
+	public static final double MODEL_HEIGHT = 1.25;
+
 	// client-side smoothing of server positions
 	private int lerpSteps;
 	private double lerpX;
@@ -52,12 +61,28 @@ public final class CarEntity extends Entity {
 		builder.define(DOOR_RIGHT, false);
 		builder.define(DRIVER, -1);
 		builder.define(CAB_END, 1);
+		builder.define(MODEL, "");
+		builder.define(REVERSED, false);
 	}
 
 	/** The rider sitting in the cab (entity id or -1), and which end the cab is at (1 or -1). */
 	public void setDriver(int entity, int end) {
 		entityData.set(DRIVER, entity);
 		entityData.set(CAB_END, end);
+	}
+
+	/** Pack vehicle id (empty for the built-in car) and whether it is turned round. */
+	public void setModel(String model, boolean reversed) {
+		entityData.set(MODEL, model);
+		entityData.set(REVERSED, reversed);
+	}
+
+	public String model() {
+		return entityData.get(MODEL);
+	}
+
+	public boolean reversed() {
+		return entityData.get(REVERSED);
 	}
 
 	public float carLength() {
@@ -142,20 +167,30 @@ public final class CarEntity extends Entity {
 
 	@Override
 	protected boolean canAddPassenger(Entity passenger) {
-		return getPassengers().size() < VehicleSpec.BUILT_IN.seats();
+		RtmVehicle vehicle = RtmPacks.vehicles().get(model());
+		return getPassengers().size() < (vehicle == null ? VehicleSpec.BUILT_IN : vehicle.spec()).seats();
 	}
 
 	/** Two rows of seats along the car. */
 	@Override
 	protected Vec3 getPassengerAttachmentPoint(Entity passenger, EntityDimensions dimensions, float scale) {
 		int seat = Math.max(0, getPassengers().indexOf(passenger));
+		RtmVehicle vehicle = RtmPacks.vehicles().get(model());
+		int turn = reversed() ? -1 : 1;
 		double x = seat % 2 == 0 ? 0.85 : -0.85;
+		double y = 1.25;
 		double z = (seat / 2) * 1.8 - 6.3;
+		if (vehicle != null && !vehicle.seats().isEmpty()) {
+			var place = vehicle.seats().get(seat % vehicle.seats().size());
+			x = place.x() * turn;
+			y = MODEL_HEIGHT + place.y() - 0.2;
+			z = place.z() * turn;
+		}
 		if (passenger.getId() == entityData.get(DRIVER)) {
 			x = 0;
 			z = entityData.get(CAB_END) * (carLength() / 2 - 0.9);
 		}
-		return new Vec3(x, 1.25, z).yRot(-getYRot() * Mth.DEG_TO_RAD);
+		return new Vec3(x, y, z).yRot(-getYRot() * Mth.DEG_TO_RAD);
 	}
 
 	/** Beside the car, on an open door side if there is one. */

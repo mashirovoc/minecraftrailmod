@@ -4,6 +4,7 @@ import msr3.railmod.command.RailCommand;
 import msr3.railmod.config.RailConfig;
 import msr3.railmod.item.RailItems;
 import msr3.railmod.net.RailNetworking;
+import msr3.railmod.rtm.RtmPacks;
 import msr3.railmod.sim.ScheduleRunner;
 import msr3.railmod.sim.TrainManager;
 import msr3.railmod.track.NetworkData;
@@ -30,6 +31,11 @@ public final class RailMod implements ModInitializer {
 		return config;
 	}
 
+	/** Vehicle packs live in config/msr3railmod/rtm-packs (SPEC §10.2). */
+	public static void loadPacks() {
+		RtmPacks.load(FabricLoader.getInstance().getConfigDir().resolve(MOD_ID).resolve("rtm-packs"));
+	}
+
 	/** Keeps the current config if the file cannot be read or is invalid. */
 	public static void reloadConfig() throws IOException {
 		Path file = FabricLoader.getInstance().getConfigDir().resolve(MOD_ID).resolve("config.json");
@@ -44,6 +50,7 @@ public final class RailMod implements ModInitializer {
 			throw new UncheckedIOException("Cannot load " + MOD_ID + " config", e);
 		}
 
+		loadPacks();
 		RailEntities.register();
 		TrainManager.register();
 		ScheduleRunner.register();

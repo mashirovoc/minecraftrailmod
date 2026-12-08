@@ -49,7 +49,7 @@ final class NetworkNbt {
 		for (Tag entry : tag.getList("formations", Tag.TAG_COMPOUND)) {
 			CompoundTag t = (CompoundTag) entry;
 			Formation formation = new Formation(t.getUUID("id"), t.getString("name"), t.getInt("cars"),
-					t.getUUID("depot"));
+					t.getUUID("depot"), t.getString("head"), t.getString("middle"));
 			formations.put(formation.id(), formation);
 		}
 	}
@@ -123,6 +123,8 @@ final class NetworkNbt {
 			t.putString("name", formation.name());
 			t.putInt("cars", formation.cars());
 			t.putUUID("depot", formation.depot());
+			t.putString("head", formation.head());
+			t.putString("middle", formation.middle());
 			list.add(t);
 		}
 		tag.put("formations", list);

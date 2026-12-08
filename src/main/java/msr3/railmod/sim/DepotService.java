@@ -5,6 +5,7 @@ import msr3.railmod.RailMod;
 import msr3.railmod.net.DepotActionPayload;
 import msr3.railmod.net.DepotStatePayload;
 import msr3.railmod.permission.RailPermissions;
+import msr3.railmod.rtm.RtmPacks;
 import msr3.railmod.track.DepotMarker;
 import msr3.railmod.track.NetworkData;
 import msr3.railmod.track.StationMarker;
@@ -71,7 +72,13 @@ public final class DepotService {
 		if (data.formations().values().stream().filter(f -> f.depot().equals(depot.id())).count() >= depot.capacity()) {
 			return "full";
 		}
-		Formation formation = new Formation(UUID.randomUUID(), name, action.cars(), depot.id());
+		for (String model : new String[] {action.head(), action.middle()}) {
+			if (!model.isEmpty() && !RtmPacks.vehicles().containsKey(model)) {
+				return "no_model";
+			}
+		}
+		Formation formation = new Formation(UUID.randomUUID(), name, action.cars(), depot.id(), action.head(),
+				action.middle());
 		data.formations().put(formation.id(), formation);
 		data.setDirty();
 		return null;

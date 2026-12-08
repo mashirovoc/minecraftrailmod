@@ -38,11 +38,15 @@ import java.util.UUID;
 
 /** Draws the track; nodes, markers and the preview only while a rail tool is held. */
 public final class TrackRenderer {
+	// by TrackMesh layer: ballast, sleeper, fastening, rail side, rail top (tinted vanilla textures)
 	private static final ResourceLocation[] TEXTURES = {
 			ResourceLocation.withDefaultNamespace("textures/block/gravel.png"),
-			ResourceLocation.withDefaultNamespace("textures/block/spruce_planks.png"),
+			ResourceLocation.withDefaultNamespace("textures/block/smooth_stone.png"),
+			ResourceLocation.withDefaultNamespace("textures/block/iron_block.png"),
+			ResourceLocation.withDefaultNamespace("textures/block/iron_block.png"),
 			ResourceLocation.withDefaultNamespace("textures/block/iron_block.png"),
 	};
+	private static final int[] TINTS = {0xFFB4ACA4, 0xFFE8E4DC, 0xFF504840, 0xFF8A6A58, 0xFFE8ECF0};
 	private static final Map<UUID, TrackMesh> MESHES = new HashMap<>();
 	private static final ResourceLocation WHITE =
 			ResourceLocation.withDefaultNamespace("textures/block/white_concrete.png");
@@ -81,10 +85,10 @@ public final class TrackRenderer {
 			for (TrackMesh mesh : visible) {
 				for (TrackMesh.Quad quad : mesh.quads[layer]) {
 					int light = LevelRenderer.getLightColor(context.world(), quad.light());
-					vertex(buffer, matrices, quad.a(), quad.normal(), 0, 0, light);
-					vertex(buffer, matrices, quad.b(), quad.normal(), 0, quad.v(), light);
-					vertex(buffer, matrices, quad.c(), quad.normal(), quad.u(), quad.v(), light);
-					vertex(buffer, matrices, quad.d(), quad.normal(), quad.u(), 0, light);
+					vertex(buffer, matrices, quad.a(), quad.normal(), 0, 0, light, TINTS[layer]);
+					vertex(buffer, matrices, quad.b(), quad.normal(), 0, quad.v(), light, TINTS[layer]);
+					vertex(buffer, matrices, quad.c(), quad.normal(), quad.u(), quad.v(), light, TINTS[layer]);
+					vertex(buffer, matrices, quad.d(), quad.normal(), quad.u(), 0, light, TINTS[layer]);
 				}
 			}
 		}
@@ -95,6 +99,9 @@ public final class TrackRenderer {
 		}
 		boolean tool = held instanceof RailToolItem;
 		renderSignals(context, matrices, consumers);
+		if (tool) {
+			renderBands(matrices, consumers);
+		}
 		renderMarkers(context, matrices, consumers, tool);
 		if (tool) {
 			renderNodes(matrices, consumers);
@@ -105,10 +112,11 @@ public final class TrackRenderer {
 		matrices.popPose();
 	}
 
-	private static void vertex(VertexConsumer buffer, PoseStack matrices, Vec p, Vec normal, float u, float v, int light) {
+	private static void vertex(VertexConsumer buffer, PoseStack matrices, Vec p, Vec normal, float u, float v, int light,
+			int color) {
 		var pose = matrices.last();
 		buffer.addVertex(pose, (float) p.x(), (float) p.y(), (float) p.z())
-				.setColor(255, 255, 255, 255)
+				.setColor(color)
 				.setUv(u, v)
 				.setOverlay(OverlayTexture.NO_OVERLAY)
 				.setLight(light)
@@ -135,6 +143,40 @@ public final class TrackRenderer {
 		for (TrackNode node : ClientTrack.NETWORK.nodes()) {
 			boolean junction = ClientTrack.NETWORK.segmentsAt(node.id()).size() >= 3;
 			box(matrices, lines, node.position(), junction ? 1 : 0.2f, junction ? 0.6f : 0.8f, junction ? 0 : 1);
+		}
+	}
+
+	/** A platform is a band as long as itself centred on its marker; a depot is a shorter one. */
+	private static void renderBands(PoseStack matrices, MultiBufferSource consumers) {
+		VertexConsumer buffer = consumers.getBuffer(RenderType.entityTranslucent(WHITE));
+		for (Marker marker : ClientTrack.NETWORK.markers()) {
+			double half;
+			int color;
+			if (marker instanceof StationMarker station) {
+				half = station.length() / 2.0;
+				color = 0x7040C0FF;
+			} else if (marker instanceof DepotMarker) {
+				half = 10;
+				color = 0x70E060E0;
+			} else {
+				continue;
+			}
+			TrackCurve curve = ClientTrack.NETWORK.curve(marker.segment());
+			double from = Math.max(0, marker.s() - half);
+			double to = Math.min(curve.length(), marker.s() + half);
+			int pieces = Math.max(1, (int) Math.ceil(to - from));
+			Vec up = new Vec(0, 1, 0);
+			for (int i = 0; i < pieces; i++) {
+				double s0 = from + (to - from) * i / pieces;
+				double s1 = from + (to - from) * (i + 1) / pieces;
+				Vec a = curve.position(s0).add(up.scale(0.36));
+				Vec b = curve.position(s1).add(up.scale(0.36));
+				Vec sideA = curve.tangent(s0).side().scale(0.8);
+				Vec sideB = curve.tangent(s1).side().scale(0.8);
+				for (Vec p : new Vec[] {a.sub(sideA), b.sub(sideB), b.add(sideB), a.add(sideA)}) {
+					vertex(buffer, matrices, p, up, 0.5f, 0.5f, 0xF000F0, color);
+				}
+			}
 		}
 	}
 

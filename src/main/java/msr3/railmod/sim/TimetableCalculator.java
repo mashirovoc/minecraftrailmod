@@ -26,8 +26,14 @@ public final class TimetableCalculator {
 	private TimetableCalculator() {
 	}
 
-	/** Null if a platform is missing or there is no route. */
+	/** Times for the built-in car. */
 	public static List<Entry> calculate(TrackNetwork network, List<Stop> stops, double trainLength, Settings settings) {
+		return calculate(network, stops, trainLength, VehicleSpec.BUILT_IN, settings);
+	}
+
+	/** Null if a platform is missing or there is no route. */
+	public static List<Entry> calculate(TrackNetwork network, List<Stop> stops, double trainLength,
+			VehicleSpec vehicle, Settings settings) {
 		if (stops.size() < 2 || stops.get(0).pass() || stops.get(stops.size() - 1).pass()) {
 			return null;
 		}
@@ -56,9 +62,9 @@ public final class TimetableCalculator {
 			if (route == null) {
 				return null;
 			}
-			SpeedProfile profile = SpeedProfile.of(network, route, trainLength, VehicleSpec.BUILT_IN,
+			SpeedProfile profile = SpeedProfile.of(network, route, trainLength, vehicle,
 					settings.lateralAccel());
-			double[] run = simulate(profile, route.length());
+			double[] run = simulate(profile, vehicle, route.length());
 			int scheduled = stop.runSec() >= 0 ? stop.runSec() : (int) Math.ceil(run[0] * (1 + settings.margin()));
 			int arrive = clock + scheduled;
 			int dwell = i == stops.size() - 1 ? 0 : stop.dwellSec() >= 0 ? stop.dwellSec() : settings.dwellSeconds();
@@ -91,13 +97,13 @@ public final class TimetableCalculator {
 	}
 
 	/** Returns seconds and highest speed. */
-	private static double[] simulate(SpeedProfile profile, double length) {
+	private static double[] simulate(SpeedProfile profile, VehicleSpec vehicle, double length) {
 		double u = 0;
 		double speed = 0;
 		double fastest = 0;
 		int steps = 0;
 		while (length - u > Motion.ARRIVED && steps < 20 * 86400) {
-			speed = Motion.speed(profile, VehicleSpec.BUILT_IN, length, u, speed, Motion.STEP);
+			speed = Motion.speed(profile, vehicle, length, u, speed, Motion.STEP);
 			u += speed * Motion.STEP;
 			fastest = Math.max(fastest, speed);
 			steps++;
