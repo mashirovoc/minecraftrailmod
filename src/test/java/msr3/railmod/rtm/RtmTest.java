@@ -43,6 +43,14 @@ class RtmTest {
 	}
 
 	@Test
+	void addsTheOtherHalfOfAMirroredObject() throws IOException {
+		var faces = MqoParser.parse(MQO.replace("Object \"body\" {", "Object \"body\" {\nmirror 1\nmirror_axis 1"))
+				.faces();
+		assertEquals(2, faces.size());
+		assertEquals(-1, faces.get(1).corners()[1].x(), 1e-9);
+	}
+
+	@Test
 	void readsObj() throws IOException {
 		var model = ObjParser.parse("v 0 0 0\nv 1 0 0\nv 1 1 0\nv 0 1 0\nvt 0 0\nusemtl m\nf 1/1 2/1 3/1 4/1\n");
 		assertEquals(2, model.faces().size());

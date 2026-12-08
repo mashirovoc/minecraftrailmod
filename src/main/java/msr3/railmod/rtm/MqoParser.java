@@ -23,6 +23,9 @@ public final class MqoParser {
 		List<ModelData.Face> faces = new ArrayList<>();
 		List<Vec> vertices = new ArrayList<>();
 		String block = "";
+		// mirrored objects store one half; axis bits are 1 = x, 2 = y, 4 = z
+		boolean mirrored = false;
+		int axis = 1;
 		try {
 			for (String raw : text.split("\n")) {
 				String line = raw.strip();
@@ -30,6 +33,12 @@ public final class MqoParser {
 					block = "material";
 				} else if (line.startsWith("Object ")) {
 					vertices = new ArrayList<>();
+					mirrored = false;
+					axis = 1;
+				} else if (line.startsWith("mirror ")) {
+					mirrored = !line.endsWith(" 0");
+				} else if (line.startsWith("mirror_axis ")) {
+					axis = Integer.parseInt(line.substring(12).strip());
 				} else if (line.startsWith("vertex ")) {
 					block = "vertex";
 				} else if (line.startsWith("BVertex")) {
@@ -45,7 +54,11 @@ public final class MqoParser {
 					vertices.add(new Vec(Double.parseDouble(p[0]) * SCALE, Double.parseDouble(p[1]) * SCALE,
 							Double.parseDouble(p[2]) * SCALE));
 				} else if (block.equals("face")) {
+					int before = faces.size();
 					face(line, materials, vertices, faces);
+					if (mirrored && faces.size() > before) {
+						mirror(faces, faces.get(before), axis);
+					}
 					if (faces.size() > ModelData.MAX_FACES) {
 						throw new IOException("model has too many faces");
 					}
@@ -55,6 +68,29 @@ public final class MqoParser {
 			throw new IOException("malformed mqo: " + e);
 		}
 		return new ModelData(List.copyOf(faces));
+	}
+
+	/** Adds the reflections of a face for every axis of the mirror. */
+	private static void mirror(List<ModelData.Face> faces, ModelData.Face original, int axis) {
+		List<ModelData.Face> copies = new ArrayList<>(List.of(original));
+		for (int bit = 1; bit <= 4; bit <<= 1) {
+			if ((axis & bit) == 0) {
+				continue;
+			}
+			for (ModelData.Face face : List.copyOf(copies)) {
+				Vec[] corners = new Vec[face.corners().length];
+				for (int i = 0; i < corners.length; i++) {
+					corners[i] = flip(face.corners()[i], bit);
+				}
+				ModelData.Face copy = new ModelData.Face(face.material(), corners, face.uv(), flip(face.normal(), bit));
+				copies.add(copy);
+				faces.add(copy);
+			}
+		}
+	}
+
+	private static Vec flip(Vec v, int bit) {
+		return new Vec(bit == 1 ? -v.x() : v.x(), bit == 2 ? -v.y() : v.y(), bit == 4 ? -v.z() : v.z());
 	}
 
 	private static void face(String line, List<String> materials, List<Vec> vertices, List<ModelData.Face> faces) {
