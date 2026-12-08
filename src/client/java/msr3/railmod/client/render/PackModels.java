@@ -107,8 +107,31 @@ public final class PackModels {
 					matrices.popPose();
 				}
 			}
+			glow(batch, draws, matrices, consumers);
 		}
 		return true;
+	}
+
+	/** The head, tail and other lamps a script has switched on. */
+	private static void glow(Batch batch, List<ScriptHost.Draw> draws, PoseStack matrices, MultiBufferSource consumers) {
+		VertexConsumer buffer = null;
+		for (ScriptHost.Draw draw : draws) {
+			if (draw.pass() != 0 || !draw.fullBright()) {
+				continue;
+			}
+			for (String object : draw.objects()) {
+				var faces = batch.objects().get(object);
+				if (faces == null || !object.toLowerCase().contains("light")) {
+					continue;
+				}
+				if (buffer == null) {
+					buffer = consumers.getBuffer(RenderType.eyes(batch.solid()));
+				}
+				for (ModelData.Face face : faces) {
+					vertices(buffer, matrices.last(), face, 0xF000F0);
+				}
+			}
+		}
 	}
 
 	/**

@@ -89,7 +89,7 @@ public final class ClientWalking {
 		CarEntity.Rider next = place;
 		// counted presses, so that a tap between two ticks is not lost
 		if (keys.keyJump.consumeClick() && client.screen == null) {
-			next = place.seated() ? new CarEntity.Rider(0, place.z(), false) : seat(current, place);
+			next = place.seated() ? standUp(current, place) : seat(current, place);
 		}
 
 		if (!next.seated() && client.screen == null) {
@@ -114,6 +114,12 @@ public final class ClientWalking {
 		current.setOwnRider(player.getId(), place);
 	}
 
+	/** Up from a seat, into the aisle beside it. */
+	private static CarEntity.Rider standUp(CarEntity current, CarEntity.Rider seated) {
+		double[] spot = current.standingPlace(0, seated.z());
+		return new CarEntity.Rider((float) spot[0], (float) spot[1], false);
+	}
+
 	/** The nearest seat, if one is within reach. */
 	private static CarEntity.Rider seat(CarEntity current, CarEntity.Rider from) {
 		Vec3 here = new Vec3(from.x(), 0, from.z());
@@ -126,16 +132,21 @@ public final class ClientWalking {
 
 	/** Moves to (x, z), handling doors and gangways; true if the player left this car. */
 	private static boolean walk(Minecraft client, CarEntity current, CarEntity.Rider from, double x, double z) {
-		if (Math.abs(x) > CarEntity.AISLE) {
-			if (current.doorOpen(x > 0)) {
-				if (Math.abs(x) > CarEntity.AISLE + 0.2) {
-					ClientPlayNetworking.send(new WalkPayload(car, (float) x, (float) z, false, true));
-					current.setOwnRider(-1, null);
-					changing = 10;
-					return true;
-				}
+		if (current.throughDoor(x, z)) {
+			ClientPlayNetworking.send(new WalkPayload(car, (float) x, (float) z, false, true));
+			current.setOwnRider(-1, null);
+			changing = 10;
+			return true;
+		}
+		// walls, seats and shut doors: slide along them
+		if (!current.canStand(x, z)) {
+			if (current.canStand(x, from.z())) {
+				z = from.z();
+			} else if (current.canStand(from.x(), z)) {
+				x = from.x();
 			} else {
-				x = Mth.clamp(x, -CarEntity.AISLE, CarEntity.AISLE);
+				x = from.x();
+				z = from.z();
 			}
 		}
 		double[] range = current.walkRange();

@@ -47,20 +47,23 @@ public final class Headlights {
 			for (int i = 0; i < PIECES; i++) {
 				double a = REACH * i / PIECES;
 				double b = REACH * (i + 1) / PIECES;
-				float near = 0.34f * strength * (1 - (float) i / PIECES);
-				float far = 0.34f * strength * (1 - (float) (i + 1) / PIECES);
-				Vec3[] corners = {
-						car.toWorld(-(1.2 + a * 0.1), 0.22, nose + way * a),
-						car.toWorld(1.2 + a * 0.1, 0.22, nose + way * a),
-						car.toWorld(1.2 + b * 0.1, 0.22, nose + way * b),
-						car.toWorld(-(1.2 + b * 0.1), 0.22, nose + way * b)};
-				float[] alpha = {near, near, far, far};
-				// both windings, so that it shows whichever way the train faces
-				for (int[] order : new int[][] {{0, 1, 2, 3}, {3, 2, 1, 0}}) {
-					for (int k : order) {
-						Vec3 p = corners[k].subtract(camera);
-						buffer.addVertex(pose, (float) p.x, (float) p.y, (float) p.z)
-								.setColor(1f, 0.95f, 0.78f, alpha[k]);
+				float near = 0.4f * strength * (1 - (float) i / PIECES);
+				float far = 0.4f * strength * (1 - (float) (i + 1) / PIECES);
+				double wa = 1.4 + a * 0.12;
+				double wb = 1.4 + b * 0.12;
+				// two halves, fading from the middle to nothing at the sides
+				for (int side : new int[] {-1, 1}) {
+					Vec3[] corners = {
+							car.toWorld(0, 0.22, nose + way * a), car.toWorld(side * wa, 0.22, nose + way * a),
+							car.toWorld(side * wb, 0.22, nose + way * b), car.toWorld(0, 0.22, nose + way * b)};
+					float[] alpha = {near, 0, 0, far};
+					// both windings, so that it shows whichever way the train faces
+					for (int[] order : new int[][] {{0, 1, 2, 3}, {3, 2, 1, 0}}) {
+						for (int k : order) {
+							Vec3 p = corners[k].subtract(camera);
+							buffer.addVertex(pose, (float) p.x, (float) p.y, (float) p.z)
+									.setColor(1f, 0.95f, 0.78f, alpha[k]);
+						}
 					}
 				}
 			}

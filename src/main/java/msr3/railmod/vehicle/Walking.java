@@ -25,8 +25,8 @@ public final class Walking {
 			return;
 		}
 		if (walk.leave()) {
-			// only out through an open door
-			if (target == car && car.doorOpen(walk.x() > 0)) {
+			// only out through an open doorway
+			if (target == car && car.throughDoor(walk.x(), walk.z())) {
 				Vec3 beside = car.toWorld(walk.x() > 0 ? 2.3 : -2.3, 1.2, walk.z());
 				player.stopRiding();
 				player.teleportTo(beside.x, beside.y, beside.z);

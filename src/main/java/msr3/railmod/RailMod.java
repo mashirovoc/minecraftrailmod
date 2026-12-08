@@ -39,6 +39,7 @@ public final class RailMod implements ModInitializer {
 
 	/** Vehicle packs live in config/msr3railmod/rtm-packs (SPEC §10.2). */
 	public static void loadPacks() {
+		msr3.railmod.vehicle.CarEntity.forgetInteriors();
 		RtmPacks.load(FabricLoader.getInstance().getConfigDir().resolve(MOD_ID).resolve("rtm-packs"));
 	}
 

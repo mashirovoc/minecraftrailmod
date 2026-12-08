@@ -1,6 +1,10 @@
 package msr3.railmod.vehicle;
 
 import msr3.railmod.rtm.RtmPacks;
+import msr3.railmod.RailMod;
+import msr3.railmod.rtm.MqoParser;
+import msr3.railmod.rtm.ObjParser;
+import msr3.railmod.rtm.PackFiles;
 import msr3.railmod.rtm.RtmVehicle;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.syncher.EntityDataAccessor;
@@ -19,8 +23,12 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 /** The visible, rideable form of one car. The server's train simulation moves it. */
 public final class CarEntity extends Entity {
@@ -54,7 +62,51 @@ public final class CarEntity extends Entity {
 	private static final EntityDataAccessor<CompoundTag> RIDERS =
 			SynchedEntityData.defineId(CarEntity.class, EntityDataSerializers.COMPOUND_TAG);
 	/** Half the width a rider can walk in. */
-	public static final double AISLE = 1.15;
+	public static final double AISLE = 1.4;
+	/** Interiors by vehicle id and length; read from the model once. */
+	private static final Map<String, CarInterior> INTERIORS = new ConcurrentHashMap<>();
+
+	/** For after the packs are read again. */
+	public static void forgetInteriors() {
+		INTERIORS.clear();
+	}
+
+	private CarInterior interior() {
+		RtmVehicle vehicle = vehicle();
+		double length = carLength();
+		return INTERIORS.computeIfAbsent((vehicle == null ? "" : vehicle.id()) + "/" + length, key -> {
+			if (vehicle != null) {
+				try {
+					String text = PackFiles.text(PackFiles.read(vehicle.pack(), vehicle.body().modelFile()));
+					return CarInterior.of(vehicle.body().modelFile().toLowerCase(Locale.ROOT).endsWith(".obj")
+							? ObjParser.parse(text) : MqoParser.parse(text), floorHeight() - MODEL_HEIGHT, length);
+				} catch (IOException | RuntimeException e) {
+					RailMod.LOGGER.warn("Cannot read the inside of {}: {}", vehicle.id(), e.toString());
+				}
+			}
+			return CarInterior.builtIn(length);
+		});
+	}
+
+	/** Whether a rider can be at this place in car coordinates, with the doors as they are. */
+	public boolean canStand(double x, double z) {
+		int turn = reversed() && vehicle() != null ? -1 : 1;
+		return interior().free(x * turn, z * turn, doorOpen(turn > 0), doorOpen(turn < 0));
+	}
+
+	/** Whether (x, z) is out through a door that is open. */
+	public boolean throughDoor(double x, double z) {
+		int turn = reversed() && vehicle() != null ? -1 : 1;
+		return Math.abs(x) > CarInterior.OUTSIDE && interior().inDoorway(z * turn, 0.05) && doorOpen(x > 0);
+	}
+
+	/** The nearest place to stand, in car coordinates. */
+	public double[] standingPlace(double x, double z) {
+		int turn = reversed() && vehicle() != null ? -1 : 1;
+		double[] free = interior().nearestFree(x * turn, z * turn);
+		return new double[] {free[0] * turn, free[1] * turn};
+	}
+
 
 	/** A rider's place in car coordinates (+z towards the first car, +x its left). */
 	public record Rider(float x, float z, boolean seated) {
@@ -274,7 +326,9 @@ public final class CarEntity extends Entity {
 		if (!level().isClientSide) {
 			// get on standing, at the nearest place to where the player was
 			Vec3 near = toLocal(player.position());
-			setRider(player.getId(), (float) near.x, (float) near.z, false);
+			double[] range = walkRange();
+			double[] spot = standingPlace(Mth.clamp(near.x, -1.0, 1.0), Mth.clamp(near.z, range[0], range[1]));
+			setRider(player.getId(), (float) spot[0], (float) spot[1], false);
 			player.startRiding(this);
 		}
 		return InteractionResult.SUCCESS;

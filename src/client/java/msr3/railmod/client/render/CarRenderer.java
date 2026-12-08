@@ -150,6 +150,14 @@ public final class CarRenderer extends EntityRenderer<CarEntity, CarRenderer.Sta
 				box(buffer, matrices, 0xF000F0, state.lead ? 0xFFFFF6D0 : 0xFFFF2020, x, 1.4f, face - 0.03f,
 						x + 0.2f, 1.6f, face + 0.03f);
 			}
+			// the same lamps again as glowing, which shader packs light up
+			VertexConsumer glow = consumers.getBuffer(RenderType.eyes(TEXTURE));
+			for (float x : new float[] {-0.95f, 0.75f}) {
+				box(glow, matrices, 0xF000F0, state.lead ? 0xFFFFF6D0 : 0xFFFF2020, x, 1.4f, face - 0.03f,
+						x + 0.2f, 1.6f, face + 0.03f);
+			}
+			// ask for the body's buffer again: switching types ends the batch
+			buffer = consumers.getBuffer(RenderType.entityCutoutNoCull(TEXTURE));
 		}
 	}
 
