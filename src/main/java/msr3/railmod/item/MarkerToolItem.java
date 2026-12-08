@@ -2,6 +2,7 @@ package msr3.railmod.item;
 
 import msr3.railmod.net.MarkerSettingsPayload;
 import msr3.railmod.net.MarkerSettingsPayload.Kind;
+import msr3.railmod.sim.RoutePlanner;
 import msr3.railmod.track.DepotMarker;
 import msr3.railmod.track.DoorSide;
 import msr3.railmod.track.Marker;
@@ -53,11 +54,17 @@ public final class MarkerToolItem extends RailToolItem {
 		MarkerSettingsPayload settings = ToolSessions.marker(player, kind);
 		boolean facingForward = network.curve(hit.segment()).tangent(hit.s())
 				.dot(Vec.fromYaw(player.getYRot())) >= 0;
-		MarkerDirection direction = !settings.oneWay() ? MarkerDirection.BOTH
-				: facingForward ? MarkerDirection.FORWARD : MarkerDirection.BACKWARD;
+		// markers face one way, the way the player looks; for both directions place two
+		MarkerDirection direction = facingForward ? MarkerDirection.FORWARD : MarkerDirection.BACKWARD;
 		Marker marker = create(settings, hit, direction, facingForward, player.getUUID());
 		if (marker == null) {
 			message(player, "msr3railmod.tool.marker_invalid");
+			return false;
+		}
+		// the marker is the front of the train: the platform or depot extends backwards
+		int length = marker instanceof StationMarker s ? s.length() : marker instanceof DepotMarker d ? d.length() : 0;
+		if (length > 0 && RoutePlanner.stopPoint(network, marker, facingForward, length) == null) {
+			message(player, "msr3railmod.tool.no_room_behind", length);
 			return false;
 		}
 		network.putMarker(marker);
@@ -90,7 +97,8 @@ public final class MarkerToolItem extends RailToolItem {
 			case SIGNAL -> new SignalMarker(id, hit.segment(), hit.s(),
 					facingForward ? MarkerDirection.FORWARD : MarkerDirection.BACKWARD, creator, now);
 			case DEPOT -> name.isEmpty() ? null
-					: new DepotMarker(id, hit.segment(), hit.s(), direction, name, 8, creator, now);
+					: new DepotMarker(id, hit.segment(), hit.s(), direction, name, 8, creator, now,
+							Math.max(20, Math.min(400, settings.length())));
 		};
 	}
 }

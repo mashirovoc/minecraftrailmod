@@ -10,6 +10,8 @@ import msr3.railmod.net.DriveStatePayload;
 import msr3.railmod.net.SignalPayload;
 import msr3.railmod.RailMod;
 import msr3.railmod.net.ReloadPayload;
+import msr3.railmod.net.MarkerEditPayload;
+import msr3.railmod.client.gui.MarkerEditScreen;
 import msr3.railmod.net.HornPayload;
 import msr3.railmod.client.audio.CarEffects;
 import msr3.railmod.client.render.PackModels;
@@ -45,6 +47,8 @@ public final class RailModClient implements ClientModInitializer {
 
 		WorldRenderEvents.BEFORE_ENTITIES.register(TrackRenderer::render);
 		DriveControls.register();
+		ClientPlayNetworking.registerGlobalReceiver(MarkerEditPayload.TYPE,
+				(payload, context) -> Minecraft.getInstance().setScreen(new MarkerEditScreen(payload.marker())));
 		TrackToolItem.chooseRail = player -> {
 			if (ClientTrack.start() == null) {
 				Minecraft.getInstance().setScreen(new RailScreen());

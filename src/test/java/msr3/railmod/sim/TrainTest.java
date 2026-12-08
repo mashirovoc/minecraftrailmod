@@ -290,4 +290,33 @@ class TrainTest {
 		}
 		assertTrue(onLoop);
 	}
+
+	private UUID oneWay(double s, MarkerDirection direction) {
+		return put(new StationMarker(UUID.randomUUID(), line.id(), s, direction, "t", "1", 100, DoorSide.LEFT,
+				UUID.randomUUID(), 0));
+	}
+
+	@Test
+	void aOneWayMarkerIsWhereTheFrontStopsAndTheTrainTurnsBackInPlace() {
+		UUID depotHead = put(new DepotMarker(UUID.randomUUID(), line.id(), 150, MarkerDirection.FORWARD, "h", 4,
+				UUID.randomUUID(), 0, 100));
+		UUID east = oneWay(600, MarkerDirection.FORWARD);
+		// the same platform for the other direction: its front end is 80 m back
+		UUID west = oneWay(520, MarkerDirection.BACKWARD);
+		UUID westA = oneWay(300, MarkerDirection.BACKWARD);
+		Formation formation = new Formation(UUID.randomUUID(), "H", 4, depotHead);
+		Train train = Train.dispatch(network, formation, calls(east, west, westA), SETTINGS);
+		List<Double> centres = new ArrayList<>();
+		Train.Phase before = train.phase();
+		int reached = 0;
+		for (int i = 0; i < 20 * 600 && train.phase() != Train.Phase.DONE; i++) {
+			train.tick(network, 0.05, 0);
+			if (train.reached() != reached) {
+				reached = train.reached();
+				centres.add(Math.rint(train.route().position(train.route().length()).x()));
+			}
+		}
+		// 80 m long: eastbound front at 600; unchanged when turning; westbound front at 300
+		assertEquals(List.of(560.0, 560.0, 340.0), centres);
+	}
 }

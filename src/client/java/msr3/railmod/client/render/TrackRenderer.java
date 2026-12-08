@@ -123,7 +123,9 @@ public final class TrackRenderer {
 		if (tool) {
 			renderBands(matrices, consumers);
 		}
-		renderMarkers(context, matrices, consumers, tool);
+		if (tool) {
+			renderMarkers(context, matrices, consumers, true);
+		}
 		if (tool) {
 			renderNodes(matrices, consumers);
 			if (held == RailItems.TRACK_TOOL) {
@@ -185,24 +187,27 @@ public final class TrackRenderer {
 		}
 	}
 
-	/** A platform is a band as long as itself centred on its marker; a depot is a shorter one. */
+	/** Platforms and depots are bands as long as themselves, behind a one-way marker. */
 	private static void renderBands(PoseStack matrices, MultiBufferSource consumers) {
 		VertexConsumer buffer = consumers.getBuffer(RenderType.entityTranslucent(WHITE));
 		for (Marker marker : ClientTrack.NETWORK.markers()) {
-			double half;
+			double length;
 			int color;
 			if (marker instanceof StationMarker station) {
-				half = station.length() / 2.0;
-				color = 0x7040C0FF;
-			} else if (marker instanceof DepotMarker) {
-				half = 10;
+				length = station.length();
+				color = station.stabling() ? 0x70A0A8B0 : 0x7040C0FF;
+			} else if (marker instanceof DepotMarker depot) {
+				length = Math.min(depot.length(), 200);
 				color = 0x70E060E0;
 			} else {
 				continue;
 			}
 			TrackCurve curve = ClientTrack.NETWORK.curve(marker.segment());
-			double from = Math.max(0, marker.s() - half);
-			double to = Math.min(curve.length(), marker.s() + half);
+			// within this segment only: a band is a hint, not a measurement
+			double from = Math.max(0, marker.s()
+					- (marker.direction() == MarkerDirection.FORWARD ? length : marker.direction() == MarkerDirection.BOTH ? length / 2 : 0));
+			double to = Math.min(curve.length(), marker.s()
+					+ (marker.direction() == MarkerDirection.BACKWARD ? length : marker.direction() == MarkerDirection.BOTH ? length / 2 : 0));
 			int pieces = Math.max(1, (int) Math.ceil(to - from));
 			Vec up = new Vec(0, 1, 0);
 			for (int i = 0; i < pieces; i++) {
@@ -258,7 +263,7 @@ public final class TrackRenderer {
 		}
 	}
 
-	/** Station signs are always shown; everything else only with a tool in hand. */
+	/** Markers are shown only with a building item in hand. */
 	private static void renderMarkers(WorldRenderContext context, PoseStack matrices, MultiBufferSource consumers,
 			boolean tool) {
 		for (Marker marker : ClientTrack.NETWORK.markers()) {

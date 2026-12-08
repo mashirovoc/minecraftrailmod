@@ -1,6 +1,7 @@
 package msr3.railmod.net;
 
 import msr3.railmod.RailMod;
+import msr3.railmod.item.MarkerEditItem;
 import msr3.railmod.item.ToolSessions;
 import msr3.railmod.sim.DepotService;
 import msr3.railmod.sim.ScheduleEditor;
@@ -37,6 +38,10 @@ public final class RailNetworking {
 		PayloadTypeRegistry.playS2C().register(ReloadPayload.TYPE, ReloadPayload.CODEC);
 		PayloadTypeRegistry.playS2C().register(HornPayload.TYPE, HornPayload.CODEC);
 		PayloadTypeRegistry.playC2S().register(RailStylePayload.TYPE, RailStylePayload.CODEC);
+		PayloadTypeRegistry.playS2C().register(MarkerEditPayload.TYPE, MarkerEditPayload.CODEC);
+		PayloadTypeRegistry.playC2S().register(MarkerChangePayload.TYPE, MarkerChangePayload.CODEC);
+		ServerPlayNetworking.registerGlobalReceiver(MarkerChangePayload.TYPE,
+				(payload, context) -> MarkerEditItem.apply(context.player(), payload));
 		ServerPlayNetworking.registerGlobalReceiver(RailStylePayload.TYPE,
 				(payload, context) -> ToolSessions.setRail(context.player(), payload.style()));
 		ServerPlayNetworking.registerGlobalReceiver(DriveInputPayload.TYPE,

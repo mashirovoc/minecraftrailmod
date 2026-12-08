@@ -22,6 +22,7 @@ public final class RailItems {
 	public static final Item STABLING_MARKER = marker("stabling_marker", MarkerSettingsPayload.Kind.STABLING);
 	public static final Item DEPOT_MARKER = marker("depot_marker", MarkerSettingsPayload.Kind.DEPOT);
 	public static final Item SIGNAL_MARKER = marker("signal_marker", MarkerSettingsPayload.Kind.SIGNAL);
+	public static final Item MARKER_EDIT_TOOL = register("marker_edit_tool", MarkerEditItem::new);
 	public static final Item DEPOT_TOOL = register("depot_tool", DepotToolItem::new);
 	public static final Item SCHEDULE_TOOL = register("schedule_tool", ScheduleToolItem::new);
 
@@ -54,6 +55,7 @@ public final class RailItems {
 							output.accept(STABLING_MARKER);
 							output.accept(DEPOT_MARKER);
 							output.accept(SIGNAL_MARKER);
+							output.accept(MARKER_EDIT_TOOL);
 							output.accept(DEPOT_TOOL);
 							output.accept(SCHEDULE_TOOL);
 						})

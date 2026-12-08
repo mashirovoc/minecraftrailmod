@@ -2,7 +2,6 @@ package msr3.railmod.sim;
 
 import msr3.railmod.schedule.Stop;
 import msr3.railmod.track.Marker;
-import msr3.railmod.track.MarkerDirection;
 import msr3.railmod.track.StationMarker;
 import msr3.railmod.track.TrackNetwork;
 import msr3.railmod.vehicle.VehicleSpec;
@@ -82,10 +81,11 @@ public final class TimetableCalculator {
 	private static Route firstLeg(TrackNetwork network, StationMarker from, List<Marker> targets, double margin) {
 		Route best = null;
 		for (boolean forward : new boolean[] {true, false}) {
-			if (from.direction() != MarkerDirection.BOTH && (from.direction() == MarkerDirection.FORWARD) != forward) {
+			RoutePoint start = RoutePlanner.stopPoint(network, from, forward, margin);
+			if (start == null) {
 				continue;
 			}
-			Route route = RoutePlanner.plan(network, new RoutePoint(from.segment(), from.s(), forward), targets, margin);
+			Route route = RoutePlanner.plan(network, start, targets, margin);
 			if (route != null && (best == null || route.length() < best.length())) {
 				best = route;
 			}

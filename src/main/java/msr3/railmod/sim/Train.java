@@ -88,11 +88,11 @@ public final class Train {
 		}
 		Route best = null;
 		for (boolean forward : new boolean[] {true, false}) {
-			if (depot.direction() != MarkerDirection.BOTH && (depot.direction() == MarkerDirection.FORWARD) != forward) {
+			RoutePoint from = RoutePlanner.stopPoint(network, depot, forward, formation.length() / 2);
+			if (from == null) {
 				continue;
 			}
-			Route route = RoutePlanner.plan(network, new RoutePoint(depot.segment(), depot.s(), forward), targets,
-					formation.length() / 2);
+			Route route = RoutePlanner.plan(network, from, targets, formation.length() / 2);
 			if (route != null && (best == null || route.length() < best.length())) {
 				best = route;
 			}
@@ -146,6 +146,19 @@ public final class Train {
 			return false;
 		}
 		RoutePoint here = route.point(route.length());
+		if (turnsInPlace(network, here, targets)) {
+			flipped = !flipped;
+			route = RoutePlanner.standing(network, here.reversed(), formation.length() / 2);
+			if (route == null) {
+				return false;
+			}
+			u = 0;
+			speed = 0;
+			profile = SpeedProfile.of(network, route, formation.length(), vehicle, settings.lateralAccel());
+			lookahead = RoutePlanner.lookahead(network, route, 2000);
+			arrive(network);
+			return true;
+		}
 		double margin = formation.length() / 2;
 		Route next = RoutePlanner.plan(network, here, targets, margin);
 		if (next == null) {
@@ -157,6 +170,27 @@ public final class Train {
 		}
 		start(network, next);
 		return true;
+	}
+
+	/**
+	 * Whether the next stop is a one-way marker facing back, within the platform the train
+	 * already stands at: then it only changes ends.
+	 */
+	private boolean turnsInPlace(TrackNetwork network, RoutePoint here, List<Marker> targets) {
+		Marker target = targets.get(targets.size() - 1);
+		if (targets.size() > 1 || !(target instanceof StationMarker) || target.direction() == MarkerDirection.BOTH) {
+			return false;
+		}
+		boolean forward = target.direction() == MarkerDirection.FORWARD;
+		RoutePoint stop = RoutePlanner.stopPoint(network, target, forward, formation.length() / 2);
+		if (stop == null) {
+			return false;
+		}
+		var current = network.curve(here.segment());
+		var other = network.curve(stop.segment());
+		Vec heading = current.tangent(here.s()).scale(here.forward() ? 1 : -1);
+		Vec wanted = other.tangent(stop.s()).scale(stop.forward() ? 1 : -1);
+		return heading.dot(wanted) < 0 && current.position(here.s()).distance(other.position(stop.s())) <= 15;
 	}
 
 	/** now is the current time in epoch seconds. */

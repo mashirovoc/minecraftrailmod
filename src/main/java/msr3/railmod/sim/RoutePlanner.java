@@ -1,6 +1,8 @@
 package msr3.railmod.sim;
 
 import msr3.railmod.track.Marker;
+import msr3.railmod.track.MarkerDirection;
+import msr3.railmod.track.RouteMarker;
 import msr3.railmod.track.TrackCurve;
 import msr3.railmod.track.TrackNetwork;
 import msr3.railmod.track.TrackSegment;
@@ -77,7 +79,18 @@ public final class RoutePlanner {
 		double length = 0;
 		RoutePoint here = start;
 		Edge last = null;
-		for (Marker target : targets) {
+		for (int index = 0; index < targets.size(); index++) {
+			Marker target = targets.get(index);
+			if (index == targets.size() - 1 && target.direction() != MarkerDirection.BOTH && margin > 0) {
+				// end with the front at the marker
+				boolean forward = target.direction() == MarkerDirection.FORWARD;
+				RoutePoint centre = stopPoint(network, target, forward, margin);
+				if (centre == null) {
+					return null;
+				}
+				target = new RouteMarker(target.id(), centre.segment(), centre.s(),
+						centre.forward() ? MarkerDirection.FORWARD : MarkerDirection.BACKWARD, target.creator(), 0);
+			}
 			if (network.segment(target.segment()) == null) {
 				return null;
 			}
@@ -120,6 +133,47 @@ public final class RoutePlanner {
 		Route start = new Route(List.of(new Route.Span(point.segment(), curve, point.s(),
 				point.forward() ? point.s() + 0.01 : point.s() - 0.01)), 0, 0);
 		return lookahead(network, start, distance);
+	}
+
+	/**
+	 * Where the centre of a train of half length 'half' stands at the marker, travelling
+	 * 'forward'. A one-way marker is where the front stops, so the centre is half a train
+	 * behind it; a two-way marker (older worlds) is where the centre stops. Null if the
+	 * track behind ends first, or the marker does not face that way.
+	 */
+	public static RoutePoint stopPoint(TrackNetwork network, Marker marker, boolean forward, double half) {
+		if (!RoutePoint.allows(marker, forward) || network.segment(marker.segment()) == null) {
+			return null;
+		}
+		if (marker.direction() == MarkerDirection.BOTH || half <= 0) {
+			return new RoutePoint(marker.segment(), marker.s(), forward);
+		}
+		List<Route.Span> behind = extend(network, new Edge(marker.segment(), !forward), marker.s(), half);
+		if (behind == null) {
+			return null;
+		}
+		Route.Span last = behind.get(behind.size() - 1);
+		boolean heading = !(behind.size() == 1 ? !forward : last.forward());
+		return new RoutePoint(last.segment(), last.to(), heading);
+	}
+
+	/** A route that goes nowhere: a train of half length 'half' standing at the point. */
+	static Route standing(TrackNetwork network, RoutePoint point, double half) {
+		Edge edge = new Edge(point.segment(), point.forward());
+		List<Route.Span> after = extend(network, edge, point.s(), half);
+		List<Route.Span> before = extend(network, new Edge(edge.segment(), !edge.forward()), point.s(), half);
+		if (after == null || before == null) {
+			return null;
+		}
+		List<Route.Span> spans = new ArrayList<>();
+		double offset = 0;
+		for (int i = before.size() - 1; i >= 0; i--) {
+			Route.Span span = before.get(i);
+			spans.add(new Route.Span(span.segment(), span.curve(), span.to(), span.from()));
+			offset += span.length();
+		}
+		spans.addAll(after);
+		return new Route(spans, offset, 0);
 	}
 
 	/** The route continued along the straightest track, as far as it goes up to 'distance'. */

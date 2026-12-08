@@ -47,6 +47,7 @@ final class MarkerCodec {
 			case DepotMarker m -> {
 				buf.writeUtf(m.name());
 				buf.writeVarInt(m.capacity());
+				buf.writeVarInt(m.length());
 			}
 		}
 	}
@@ -63,7 +64,8 @@ final class MarkerCodec {
 			case 0 -> new SpeedMarker(id, segment, s, direction, buf.readVarInt(), creator, createdAt, buf.readUtf());
 			case 1 -> new StationMarker(id, segment, s, direction, buf.readUtf(), buf.readUtf(), buf.readVarInt(),
 					buf.readEnum(DoorSide.class), creator, createdAt, buf.readBoolean());
-			case 2 -> new DepotMarker(id, segment, s, direction, buf.readUtf(), buf.readVarInt(), creator, createdAt);
+			case 2 -> new DepotMarker(id, segment, s, direction, buf.readUtf(), buf.readVarInt(), creator, createdAt,
+					buf.readVarInt());
 			case 3 -> new SignalMarker(id, segment, s, direction, creator, createdAt);
 			case 4 -> new RouteMarker(id, segment, s, direction, creator, createdAt);
 			default -> throw new IllegalArgumentException("Unknown marker type " + type);

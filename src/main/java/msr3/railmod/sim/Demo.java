@@ -153,10 +153,10 @@ public final class Demo {
 
 		UUID me = player.getUUID();
 		UUID depot = UUID.randomUUID();
-		network.putMarker(new DepotMarker(depot, first.id(), 50, MarkerDirection.BOTH, NAME, 4, me, 0));
-		station(network, first, 140, "はじまり", "1", me);
-		station(network, last, 80, "なかば", "2", me);
-		station(network, last, 260, "おわり", "3", me);
+		network.putMarker(new DepotMarker(depot, first.id(), 110, MarkerDirection.FORWARD, NAME, 4, me, 0, 100));
+		station(network, first, 210, "はじまり", "1", me);
+		station(network, last, 110, "なかば", "2", me);
+		station(network, last, 290, "おわり", "3", me);
 		for (var place : List.of(new Object[] {first, 260.0}, new Object[] {curve, 100.0}, new Object[] {last, 160.0})) {
 			network.putMarker(new SignalMarker(UUID.randomUUID(), ((TrackSegment) place[0]).id(), (double) place[1],
 					MarkerDirection.FORWARD, me, 0));
@@ -173,7 +173,7 @@ public final class Demo {
 
 	private static void station(TrackNetwork network, TrackSegment segment, double s, String name, String order,
 			UUID creator) {
-		network.putMarker(new StationMarker(UUID.randomUUID(), segment.id(), s, MarkerDirection.BOTH, name, order,
+		network.putMarker(new StationMarker(UUID.randomUUID(), segment.id(), s, MarkerDirection.FORWARD, name, order,
 				100, DoorSide.LEFT, creator, 0));
 	}
 }

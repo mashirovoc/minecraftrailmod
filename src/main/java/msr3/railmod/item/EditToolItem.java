@@ -38,16 +38,6 @@ public final class EditToolItem extends RailToolItem {
 		TrackNetwork network = data.network();
 		switch (session.editMode) {
 			case DELETE -> {
-				Marker marker = network.nearestMarker(aim, 1);
-				if (marker instanceof DepotMarker && hasFormations(data, marker)) {
-					message(player, "msr3railmod.tool.depot_in_use");
-					return false;
-				}
-				if (marker != null) {
-					network.removeMarker(marker.id());
-					message(player, "msr3railmod.tool.marker_removed");
-					return true;
-				}
 				TrackNetwork.Hit hit = network.nearestSegment(aim, 1.5);
 				if (hit != null) {
 					if (network.markers().stream().anyMatch(m -> m.segment().equals(hit.segment())

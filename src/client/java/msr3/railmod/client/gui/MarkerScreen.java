@@ -16,7 +16,6 @@ import java.util.function.Consumer;
 /** Settings of one marker item; remembered while the game runs. */
 public final class MarkerScreen extends Screen {
 	private static int kmh = 60;
-	private static boolean oneWay;
 	private static String station = "";
 	private static String stabling = "";
 	private static String depot = "";
@@ -35,12 +34,6 @@ public final class MarkerScreen extends Screen {
 	protected void init() {
 		int x = width / 2 - 102;
 		int y = height / 2 - 40;
-		if (kind != Kind.SIGNAL) {
-			button(x, y, 204, directionLabel(), b -> {
-				oneWay = !oneWay;
-				b.setMessage(directionLabel());
-			});
-		}
 		switch (kind) {
 			case SPEED -> {
 				int[] steps = {-10, -5, 5, 10};
@@ -62,7 +55,7 @@ public final class MarkerScreen extends Screen {
 						});
 				field(x + 156, y + 28, 48, platform, "msr3railmod.screen.platform", v -> platform = v);
 				button(x, y + 52, 100, lengthLabel(), b -> {
-					length = length >= 200 ? 40 : length + 20;
+					length = length >= 400 ? 40 : length + 20;
 					b.setMessage(lengthLabel());
 				});
 				button(x + 104, y + 52, 100, doorsLabel(), b -> {
@@ -70,7 +63,13 @@ public final class MarkerScreen extends Screen {
 					b.setMessage(doorsLabel());
 				});
 			}
-			case DEPOT -> field(x, y + 28, 204, depot, "msr3railmod.screen.depot_name", v -> depot = v);
+			case DEPOT -> {
+				field(x, y + 28, 204, depot, "msr3railmod.screen.depot_name", v -> depot = v);
+				button(x, y + 52, 204, lengthLabel(), b -> {
+					length = length >= 400 ? 40 : length + 20;
+					b.setMessage(lengthLabel());
+				});
+			}
 			case SIGNAL -> {
 			}
 		}
@@ -90,10 +89,6 @@ public final class MarkerScreen extends Screen {
 		addRenderableWidget(box);
 	}
 
-	private static Component directionLabel() {
-		return Component.translatable(oneWay ? "msr3railmod.screen.marker.one_way" : "msr3railmod.screen.marker.both");
-	}
-
 	private static Component lengthLabel() {
 		return Component.translatable("msr3railmod.screen.length", length);
 	}
@@ -106,6 +101,10 @@ public final class MarkerScreen extends Screen {
 	public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
 		super.render(graphics, mouseX, mouseY, partialTick);
 		graphics.drawCenteredString(font, title, width / 2, height / 2 - 62, 0xFFFFFF);
+		if (kind != Kind.SIGNAL) {
+			graphics.drawCenteredString(font, Component.translatable("msr3railmod.screen.front_here"), width / 2,
+					height / 2 + 70, 0xFFA0A0A0);
+		}
 		if (kind == Kind.SPEED) {
 			graphics.drawCenteredString(font, kmh + " km/h", width / 2, height / 2 - 14, 0xFFFF55);
 		} else if (kind == Kind.SIGNAL) {
@@ -117,7 +116,7 @@ public final class MarkerScreen extends Screen {
 	@Override
 	public void onClose() {
 		String name = kind == Kind.DEPOT ? depot : kind == Kind.STABLING ? stabling : station;
-		ClientPlayNetworking.send(new MarkerSettingsPayload(kind, kmh, oneWay, name, platform, length, doors));
+		ClientPlayNetworking.send(new MarkerSettingsPayload(kind, kmh, true, name, platform, length, doors));
 		super.onClose();
 	}
 

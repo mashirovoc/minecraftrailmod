@@ -256,6 +256,7 @@ final class WebData {
 				case DepotMarker m -> {
 					object.addProperty("kind", "depot");
 					object.addProperty("name", m.name());
+					object.addProperty("length", m.length());
 				}
 				case SpeedMarker m -> {
 					object.addProperty("kind", "speed");

@@ -93,6 +93,9 @@ public final class DepotService {
 			return "no_model";
 		}
 		Formation formation = new Formation(UUID.randomUUID(), name, units, depot.id(), 0);
+		if (formation.length() > depot.length() + 0.5) {
+			return "depot_short";
+		}
 		data.formations().put(formation.id(), formation);
 		data.setDirty();
 		return null;
@@ -110,6 +113,10 @@ public final class DepotService {
 				|| !(data.network().marker(action.to()) instanceof StationMarker to)
 				|| from.id().equals(to.id())) {
 			return "stations";
+		}
+		if (data.network().marker(formation.depot()) instanceof DepotMarker depot
+				&& formation.length() > depot.length() + 0.5) {
+			return "depot_short";
 		}
 		if (from.length() < formation.length() || to.length() < formation.length()) {
 			return "platform_short";

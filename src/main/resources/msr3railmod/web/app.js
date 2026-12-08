@@ -9,7 +9,7 @@ const ERRORS = {
   name: '名前が空か、同じ名前があります', cars: '両数が正しくありません', full: '車庫がいっぱいです', no_depot: '車庫がありません',
   no_model: 'その車両のパックがありません', train_out: '運行中です', stations: '別々の2駅を選んでください',
   platform_short: 'ホームが編成より短いです', no_route: '経路がありません', occupied: '車庫に別の列車がいます',
-  depot_in_use: '編成がある車庫は削除できません', not_found: '見つかりません'
+  depot_in_use: '編成がある車庫は削除できません', depot_short: '車庫の長さより長い編成です', not_found: '見つかりません'
 };
 const state = { me: { role: 'VISITOR', name: null }, map: null, ed: null, tab: 'map', station: null, service: 0,
   draft: null, formation: null, depot: null, build: [], buildPick: '', buildSel: -1, timer: null };
@@ -537,7 +537,7 @@ function vehiclesPage(root) {
   });
   page.append(h('div', { class: 'viewer' }, canvas, info), h('h3', {}, '組み立て中の編成'), strip, summary,
     h('div', { class: 'row' }, h('span', { class: 'dim' }, '車庫'),
-      h('select', { onchange: e => state.depot = e.target.value }, depots.map(d => h('option', { value: d.id, selected: d.id === state.depot }, d.name))),
+      h('select', { onchange: e => state.depot = e.target.value }, depots.map(d => h('option', { value: d.id, selected: d.id === state.depot }, d.name + '(' + d.length + 'm)'))),
       name, h('button', { class: 'primary', onclick: () => {
         if (!state.depot) { toast('先にゲーム内で車庫マーカーを置いてください', true); return; }
         if (!state.build.length) { toast('車両を追加してください', true); return; }
