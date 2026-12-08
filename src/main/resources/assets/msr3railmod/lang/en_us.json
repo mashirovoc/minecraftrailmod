@@ -1,4 +1,7 @@
 {
+  "msr3railmod.error.gauge": "Different gauges cannot be joined",
+  "msr3railmod.screen.rail": "Rail type",
+  "msr3railmod.screen.rail.builtin": "Built-in %smm",
   "msr3railmod.screen.sign": "Destination: %s ▶",
   "itemGroup.msr3railmod": "MSR3 Rail",
   "msr3railmod.command.reload.success": "Configuration reloaded",

@@ -119,6 +119,10 @@ public final class TrackNetwork {
 
 	/** Connects two anchors, splitting existing segments when needed. Nothing changes if it fails. */
 	public TrackSegment connect(Anchor start, Anchor end, TrackLimits limits) throws TrackException {
+		return connect(start, end, limits, RailStyle.NARROW);
+	}
+
+	public TrackSegment connect(Anchor start, Anchor end, TrackLimits limits, String rail) throws TrackException {
 		TrackPlanner.Plan plan = TrackPlanner.plan(start, end, limits);
 		if (plan.error() != null) {
 			throw new TrackException(plan.error());
@@ -132,13 +136,29 @@ public final class TrackNetwork {
 		}
 		requireExists(start);
 		requireExists(end);
+		requireGauge(start, rail);
+		requireGauge(end, rail);
 
 		TrackNode a = resolve(start);
 		TrackNode b = resolve(end);
 		TrackSegment segment = new TrackSegment(UUID.randomUUID(), a.id(), plan.sideA(), plan.handleA(),
-				b.id(), plan.sideB(), plan.handleB());
+				b.id(), plan.sideB(), plan.handleB(), rail);
 		putSegment(segment);
 		return segment;
+	}
+
+	/** Track of another gauge cannot be joined on. */
+	private void requireGauge(Anchor anchor, String rail) throws TrackException {
+		List<TrackSegment> joined = switch (anchor.kind()) {
+			case NODE -> segmentsAt(anchor.target());
+			case SEGMENT -> List.of(segments.get(nearestSegment(anchor.position(), 0.05).segment()));
+			case FREE -> List.of();
+		};
+		for (TrackSegment segment : joined) {
+			if (RailStyle.gaugeMm(segment.rail()) != RailStyle.gaugeMm(rail)) {
+				throw new TrackException(TrackError.GAUGE);
+			}
+		}
 	}
 
 	private void requireExists(Anchor anchor) throws TrackException {
@@ -190,9 +210,9 @@ public final class TrackNetwork {
 		TrackNode node = new TrackNode(UUID.randomUUID(), middle, p123.sub(p012).normalize());
 		putNode(node);
 		TrackSegment first = new TrackSegment(UUID.randomUUID(), old.a(), old.sideA(), old.handleA() * t,
-				node.id(), -1, middle.distance(p012));
+				node.id(), -1, middle.distance(p012), old.rail());
 		TrackSegment second = new TrackSegment(UUID.randomUUID(), node.id(), 1, middle.distance(p123),
-				old.b(), old.sideB(), old.handleB() * (1 - t));
+				old.b(), old.sideB(), old.handleB() * (1 - t), old.rail());
 		putSegment(first);
 		putSegment(second);
 
@@ -229,7 +249,7 @@ public final class TrackNetwork {
 			TrackNode newB = segment.b().equals(nodeId) ? moved : oldB;
 			double scale = newA.position().distance(newB.position()) / oldA.position().distance(oldB.position());
 			TrackSegment next = new TrackSegment(segment.id(), segment.a(), segment.sideA(), segment.handleA() * scale,
-					segment.b(), segment.sideB(), segment.handleB() * scale);
+					segment.b(), segment.sideB(), segment.handleB() * scale, segment.rail());
 			TrackCurve curve = next.curve(newA, newB);
 			if (newA.position().distance(newB.position()) < TrackPlanner.MIN_LENGTH) {
 				throw new TrackException(TrackError.TOO_SHORT);

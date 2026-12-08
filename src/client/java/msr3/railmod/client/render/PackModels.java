@@ -11,6 +11,11 @@ import msr3.railmod.rtm.PackFiles;
 import msr3.railmod.rtm.Rollsign;
 import msr3.railmod.rtm.RtmVehicle;
 import msr3.railmod.rtm.ScriptHost;
+import msr3.railmod.rtm.Wheels;
+import com.mojang.math.Axis;
+import java.util.Collections;
+import java.util.IdentityHashMap;
+import java.util.Set;
 import org.joml.Matrix4f;
 import msr3.railmod.track.Vec;
 import net.minecraft.client.Minecraft;
@@ -41,6 +46,7 @@ public final class PackModels {
 	private static final Map<Key, Optional<List<Batch>>> MODELS = new HashMap<>();
 	private static final List<ResourceLocation> TEXTURES = new ArrayList<>();
 	private static final Map<String, Optional<ResourceLocation>> SIGNS = new HashMap<>();
+	private static final Map<Batch, List<Wheels.Wheel>> WHEELS = new IdentityHashMap<>();
 	private static int next;
 
 	private PackModels() {
@@ -51,6 +57,7 @@ public final class PackModels {
 		TEXTURES.clear();
 		MODELS.clear();
 		SIGNS.clear();
+		WHEELS.clear();
 	}
 
 	/** Draws the part at the current pose; false if it cannot be loaded. */
@@ -116,6 +123,35 @@ public final class PackModels {
 					.setLight(light)
 					.setNormal(pose, (float) n.x(), (float) n.y(), (float) n.z());
 		}
+	}
+
+	/** A bogie: like render(), but its wheels have turned for 'rolled' metres. */
+	static boolean renderBogie(Path pack, RtmVehicle.Part part, double rolled, PoseStack matrices,
+			MultiBufferSource consumers, int light) {
+		var batches = MODELS.computeIfAbsent(new Key(pack, part), PackModels::load);
+		if (batches.isEmpty()) {
+			return false;
+		}
+		for (Batch batch : batches.get()) {
+			VertexConsumer solid = consumers.getBuffer(RenderType.entityCutoutNoCull(batch.solid()));
+			List<Wheels.Wheel> wheels = WHEELS.computeIfAbsent(batch, b -> Wheels.find(b.faces()));
+			Set<ModelData.Face> turning = Collections.newSetFromMap(new IdentityHashMap<>());
+			wheels.forEach(w -> turning.addAll(w.faces()));
+			for (ModelData.Face face : batch.faces()) {
+				if (!turning.contains(face)) {
+					vertices(solid, matrices.last(), face, light);
+				}
+			}
+			for (Wheels.Wheel wheel : wheels) {
+				matrices.pushPose();
+				matrices.translate(0, wheel.y(), wheel.z());
+				matrices.mulPose(Axis.XP.rotation((float) (rolled / wheel.radius() % (Math.PI * 2))));
+				matrices.translate(0, -wheel.y(), -wheel.z());
+				wheel.faces().forEach(face -> vertices(solid, matrices.last(), face, light));
+				matrices.popPose();
+			}
+		}
+		return true;
 	}
 
 	/** The selected row of the destination sign on each of its panels. */

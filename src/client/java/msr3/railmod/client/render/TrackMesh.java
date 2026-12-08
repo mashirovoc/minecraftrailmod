@@ -28,9 +28,9 @@ final class TrackMesh {
 	final AABB bounds;
 
 	private static final Vec UP = new Vec(0, 1, 0);
-	private static final double BED = 0.09;
-	private static final double SLEEPER_TOP = 0.18;
-	private static final double RAIL_HEIGHT = 0.33;
+	private static final double BED = 0.04;
+	private static final double SLEEPER_TOP = 0.11;
+	private static final double RAIL_HEIGHT = 0.25;
 	private static final double SLEEPER_SPACING = 0.5;
 
 	TrackMesh(TrackCurve curve, double gauge) {
@@ -40,6 +40,8 @@ final class TrackMesh {
 		double length = curve.length();
 		double railCentre = gauge / 2 + 0.033;
 		AABB box = null;
+		// ballast and sleepers are wider on standard gauge
+		double wider = Math.max(0, gauge - 1.067) / 2;
 
 		int pieces = Math.max(1, (int) Math.ceil(length));
 		for (int i = 0; i < pieces; i++) {
@@ -49,9 +51,9 @@ final class TrackMesh {
 			Frame f1 = Frame.at(curve, s1);
 			BlockPos light = lightAt(f0.position);
 
-			strip(BALLAST, f0, f1, -1.2, BED, 1.2, BED, 1, light);
-			strip(BALLAST, f0, f1, -1.6, 0.005, -1.2, BED, 0.4f, light);
-			strip(BALLAST, f0, f1, 1.2, BED, 1.6, 0.005, 0.4f, light);
+			strip(BALLAST, f0, f1, -1.2 - wider, BED, 1.2 + wider, BED, 1, light);
+			strip(BALLAST, f0, f1, -1.6 - wider, 0.005, -1.2 - wider, BED, 0.4f, light);
+			strip(BALLAST, f0, f1, 1.2 + wider, BED, 1.6 + wider, 0.005, 0.4f, light);
 			for (int sign : new int[] {-1, 1}) {
 				double c = sign * railCentre;
 				// foot, web and head
@@ -74,7 +76,7 @@ final class TrackMesh {
 		for (int i = 0; i < sleepers; i++) {
 			Frame f = Frame.at(curve, length * (i + 0.5) / sleepers);
 			BlockPos light = lightAt(f.position);
-			box(SLEEPER, f, -1.0, 1.0, BED, SLEEPER_TOP, 0.12, light);
+			box(SLEEPER, f, -1.0 - wider, 1.0 + wider, BED, SLEEPER_TOP, 0.12, light);
 			for (int sign : new int[] {-1, 1}) {
 				double c = sign * railCentre;
 				box(FASTENING, f, c - 0.12, c + 0.12, SLEEPER_TOP, SLEEPER_TOP + 0.015, 0.07, light);

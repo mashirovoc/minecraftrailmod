@@ -34,7 +34,7 @@ public final class CarEffects {
 	private static final Map<Integer, List<ScriptHost.Draw>> DRAWS = new HashMap<>();
 	private static final Map<String, CarSound> LOOPS = new HashMap<>();
 	private static final Set<Integer> KNOWN = new HashSet<>();
-	private static final double HEARING = 64;
+	private static final double HEARING = 96;
 	private static long tick;
 	private static int soundCar = -1;
 	private static int lastDoors;
@@ -62,6 +62,12 @@ public final class CarEffects {
 	public static List<String> audible() {
 		var manager = Minecraft.getInstance().getSoundManager();
 		return LOOPS.entrySet().stream().filter(e -> manager.isActive(e.getValue())).map(Map.Entry::getKey).toList();
+	}
+
+	/** The loudest of those sounds after distance fading, for the in-game test. */
+	public static float loudest() {
+		var manager = Minecraft.getInstance().getSoundManager();
+		return (float) LOOPS.values().stream().filter(manager::isActive).mapToDouble(CarSound::getVolume).max().orElse(0);
 	}
 
 	/** What the car's render script drew on the last tick, or null without a script. */
@@ -189,7 +195,7 @@ public final class CarEffects {
 		int doors = doors(car);
 		if (doors != lastDoors) {
 			var event = (doors & ~lastDoors) != 0 ? SoundEvents.IRON_DOOR_OPEN : SoundEvents.IRON_DOOR_CLOSE;
-			client.getSoundManager().play(new CarSound(car, event, false, 1, 0.9f));
+			client.getSoundManager().play(new CarSound(car, event, false, 1, 0.9f).heardUpTo(32));
 			PLAYED.add(event.location().toString());
 			lastDoors = doors;
 		}
@@ -212,6 +218,9 @@ public final class CarEffects {
 			loop(client, command.sound(), create, command.volume(), command.pitch());
 		} else if (command.volume() > 0.02f) {
 			CarSound sound = create.get();
+			if (sound != null && command.sound().contains("door")) {
+				sound.heardUpTo(32);
+			}
 			if (sound != null) {
 				client.getSoundManager().play(sound);
 				PLAYED.add(command.sound());
@@ -258,8 +267,8 @@ public final class CarEffects {
 		RtmVehicle vehicle = RtmPacks.vehicles().get(car.model());
 		byte[] data = vehicle == null || vehicle.horn().isEmpty() ? null
 				: PackSounds.bytes(vehicle.pack(), vehicle.horn());
-		client.getSoundManager().play(data != null ? CarSound.ofPack(car, data, false, 1, 1)
-				: new CarSound(car, SoundEvents.NOTE_BLOCK_DIDGERIDOO.value(), false, 1, 1.2f));
+		client.getSoundManager().play((data != null ? CarSound.ofPack(car, data, false, 1, 1)
+				: new CarSound(car, SoundEvents.NOTE_BLOCK_DIDGERIDOO.value(), false, 1, 1.2f)).heardUpTo(192));
 		PLAYED.add("horn");
 	}
 }

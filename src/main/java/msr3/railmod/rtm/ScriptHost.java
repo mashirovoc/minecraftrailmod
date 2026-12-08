@@ -109,6 +109,17 @@ public final class ScriptHost {
 		});
 	}
 
+	/** Which objects of a rail model the script wants on the piece at 'position' along the track. */
+	public List<String> railObjects(List<String> names, int position) {
+		return run(context -> {
+			if (!(scope.get("shouldRenderObject", scope) instanceof Function test)) {
+				return names;
+			}
+			return names.stream().filter(name -> Context.toBoolean(
+					test.call(context, scope, scope, new Object[] {null, name, 0, position}))).toList();
+		});
+	}
+
 	public void forget(int id) {
 		run(context -> ((Function) scope.get("__forget", scope)).call(context, scope, scope, new Object[] {id}));
 	}

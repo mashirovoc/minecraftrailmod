@@ -1,5 +1,6 @@
 package msr3.railmod.rtm;
 
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.CharacterCodingException;
@@ -10,6 +11,10 @@ import java.nio.ByteBuffer;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.zip.ZipInputStream;
 import java.util.List;
 import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
@@ -27,6 +32,9 @@ public final class PackFiles {
 
 	/** All file names in the pack, with forward slashes. */
 	public static List<String> list(Path pack) throws IOException {
+		if (inner(pack) != null) {
+			return new ArrayList<>(nested(pack).keySet());
+		}
 		List<String> names = new ArrayList<>();
 		if (Files.isDirectory(pack)) {
 			try (Stream<Path> files = Files.walk(pack, 12)) {
@@ -43,6 +51,14 @@ public final class PackFiles {
 
 	/** Reads the file whose name is 'path' or ends with "/path". */
 	public static byte[] read(Path pack, String path) throws IOException {
+		if (inner(pack) != null) {
+			for (var entry : nested(pack).entrySet()) {
+				if (entry.getKey().equals(path) || entry.getKey().endsWith("/" + path)) {
+					return entry.getValue();
+				}
+			}
+			throw new IOException("not in the pack: " + path);
+		}
 		String name = list(pack).stream()
 				.filter(n -> n.equals(path) || n.endsWith("/" + path))
 				.findFirst()
@@ -58,6 +74,50 @@ public final class PackFiles {
 				return limited(in, path);
 			}
 		}
+	}
+
+	/** A zip stored inside a pack zip, addressed as "outer.zip!inner.zip". */
+	public static Path nestedPack(Path pack, String entry) {
+		return pack.resolveSibling(pack.getFileName() + "!" + entry.replace('/', '!'));
+	}
+
+	private static String inner(Path pack) {
+		String name = pack.getFileName().toString();
+		int mark = name.indexOf('!');
+		return mark < 0 ? null : name.substring(mark + 1).replace('!', '/');
+	}
+
+	private static final Map<Path, Map<String, byte[]>> NESTED = new ConcurrentHashMap<>();
+
+	/** Forgets cached inner zips, for reloading. */
+	public static void forget() {
+		NESTED.clear();
+	}
+
+	/** The inner zip is held in memory; nothing is written to disk. */
+	private static Map<String, byte[]> nested(Path pack) throws IOException {
+		Map<String, byte[]> cached = NESTED.get(pack);
+		if (cached != null) {
+			return cached;
+		}
+		String name = pack.getFileName().toString();
+		byte[] zip = read(pack.resolveSibling(name.substring(0, name.indexOf('!'))), inner(pack));
+		Map<String, byte[]> files = new LinkedHashMap<>();
+		long total = 0;
+		try (ZipInputStream in = new ZipInputStream(new ByteArrayInputStream(zip), Charset.forName("windows-31j"))) {
+			for (ZipEntry entry = in.getNextEntry(); entry != null; entry = in.getNextEntry()) {
+				if (!entry.isDirectory()) {
+					byte[] bytes = limited(in, entry.getName());
+					total += bytes.length;
+					if (total > MAX_BYTES * 4L || files.size() > 5000) {
+						throw new IOException("inner zip too large");
+					}
+					files.put(entry.getName(), bytes);
+				}
+			}
+		}
+		NESTED.put(pack, files);
+		return files;
 	}
 
 	private static byte[] limited(InputStream in, String path) throws IOException {

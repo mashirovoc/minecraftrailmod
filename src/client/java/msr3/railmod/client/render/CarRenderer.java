@@ -31,6 +31,7 @@ public final class CarRenderer extends EntityRenderer<CarEntity, CarRenderer.Sta
 		boolean end;
 		boolean lead;
 		int sign;
+		double rolled;
 	}
 
 	private static final ResourceLocation TEXTURE =
@@ -65,6 +66,7 @@ public final class CarRenderer extends EntityRenderer<CarEntity, CarRenderer.Sta
 		state.end = car.end();
 		state.lead = car.lead();
 		state.sign = car.sign();
+		state.rolled = car.rolled(partialTick);
 	}
 
 	@Override
@@ -88,7 +90,10 @@ public final class CarRenderer extends EntityRenderer<CarEntity, CarRenderer.Sta
 		box(buffer, matrices, light, FLOOR, -1.45f, 0.95f, -half, 1.45f, 1.15f, half);
 		box(buffer, matrices, light, ROOF, -1.45f, 3.5f, -half, 1.45f, 3.7f, half);
 		for (float centre : new float[] {-state.length * 0.35f, state.length * 0.35f}) {
-			box(buffer, matrices, light, UNDER, -1.0f, 0.35f, centre - 1.5f, 1.0f, 0.95f, centre + 1.5f);
+			box(buffer, matrices, light, UNDER, -0.55f, 0.45f, centre - 1.5f, 0.55f, 0.95f, centre + 1.5f);
+			for (float axle : new float[] {centre - 1.0f, centre + 1.0f}) {
+				wheels(buffer, matrices, light, axle, state.rolled);
+			}
 		}
 		for (float end : new float[] {-half, half - 0.12f}) {
 			box(buffer, matrices, light, BODY, -1.45f, 1.15f, end, 1.45f, 2.0f, end + 0.12f);
@@ -133,6 +138,24 @@ public final class CarRenderer extends EntityRenderer<CarEntity, CarRenderer.Sta
 		super.render(state, matrices, consumers, light);
 	}
 
+	/** A pair of wheels: two crossed bars each, so that the turning shows. */
+	private static void wheels(VertexConsumer buffer, PoseStack matrices, int light, float z, double rolled) {
+		float radius = 0.43f;
+		matrices.pushPose();
+		matrices.translate(0, 0.25f + radius, z);
+		matrices.mulPose(Axis.XP.rotation((float) (rolled / radius % (Math.PI * 2))));
+		for (float x : new float[] {-0.8f, 0.68f}) {
+			for (int spoke = 0; spoke < 4; spoke++) {
+				matrices.pushPose();
+				matrices.mulPose(Axis.XP.rotationDegrees(45 * spoke));
+				box(buffer, matrices, light, spoke == 0 ? DOOR : ROOF, x, -radius * 0.92f, -radius * 0.38f,
+						x + 0.12f, radius * 0.92f, radius * 0.38f);
+				matrices.popPose();
+			}
+		}
+		matrices.popPose();
+	}
+
 	/** The pack vehicle, if the entity has one and this client has its pack. */
 	private static boolean renderPack(State state, PoseStack matrices, MultiBufferSource consumers, int light) {
 		RtmVehicle vehicle = RtmPacks.vehicles().get(state.model);
@@ -152,7 +175,8 @@ public final class CarRenderer extends EntityRenderer<CarEntity, CarRenderer.Sta
 			for (RtmVehicle.Bogie bogie : vehicle.bogies()) {
 				matrices.pushPose();
 				matrices.translate(bogie.position().x(), bogie.position().y(), bogie.position().z());
-				PackModels.render(vehicle.pack(), bogie.part(), matrices, consumers, light);
+				PackModels.renderBogie(vehicle.pack(), bogie.part(), state.reversed ? -state.rolled : state.rolled,
+						matrices, consumers, light);
 				matrices.popPose();
 			}
 		}

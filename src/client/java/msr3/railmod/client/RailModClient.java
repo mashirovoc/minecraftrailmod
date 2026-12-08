@@ -18,6 +18,8 @@ import msr3.railmod.vehicle.RailEntities;
 import net.fabricmc.fabric.api.client.rendering.v1.EntityRendererRegistry;
 import msr3.railmod.client.render.TrackRenderer;
 import msr3.railmod.item.MarkerToolItem;
+import msr3.railmod.item.TrackToolItem;
+import msr3.railmod.client.gui.RailScreen;
 import msr3.railmod.net.NetworkSyncPayload;
 import msr3.railmod.net.ServerTimePayload;
 import msr3.railmod.net.ToolStatePayload;
@@ -41,14 +43,21 @@ public final class RailModClient implements ClientModInitializer {
 			DriveHud.update(DriveStatePayload.OFF);
 		});
 
-		WorldRenderEvents.AFTER_ENTITIES.register(TrackRenderer::render);
+		WorldRenderEvents.BEFORE_ENTITIES.register(TrackRenderer::render);
 		DriveControls.register();
+		TrackToolItem.chooseRail = player -> {
+			if (ClientTrack.start() == null) {
+				Minecraft.getInstance().setScreen(new RailScreen());
+			}
+		};
 		CarEffects.register();
 		ClientPlayNetworking.registerGlobalReceiver(HornPayload.TYPE,
 				(payload, context) -> CarEffects.horn(payload.car()));
 		ClientPlayNetworking.registerGlobalReceiver(ReloadPayload.TYPE, (payload, context) -> {
 			RailMod.loadPacks();
 			PackModels.clear();
+			TrackRenderer.invalidate();
+			TrackRenderer.reloadRails();
 			CarEffects.clear();
 		});
 		HudRenderCallback.EVENT.register((graphics, tick) -> DriveHud.render(graphics));

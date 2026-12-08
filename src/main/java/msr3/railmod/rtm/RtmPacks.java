@@ -18,6 +18,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
 /**
@@ -29,6 +31,12 @@ public final class RtmPacks {
 	private static final Logger LOG = LoggerFactory.getLogger("msr3railmod/rtm");
 
 	private static volatile Map<String, RtmVehicle> vehicles = Map.of();
+	private static volatile Map<String, RtmRail> rails = Map.of();
+	private static final Pattern GAUGE = Pattern.compile("(\\d{3,4})mm");
+
+	public static Map<String, RtmRail> rails() {
+		return rails;
+	}
 
 	private RtmPacks() {
 	}
@@ -40,6 +48,8 @@ public final class RtmPacks {
 
 	public static void load(Path folder) {
 		Map<String, RtmVehicle> found = new TreeMap<>();
+		Map<String, RtmRail> foundRails = new TreeMap<>();
+		PackFiles.forget();
 		try {
 			Files.createDirectories(folder);
 			List<Path> packs;
@@ -48,20 +58,31 @@ public final class RtmPacks {
 						.sorted().toList();
 			}
 			for (Path pack : packs) {
-				loadPack(pack, found);
+				loadPack(pack, found, foundRails, true);
 			}
 		} catch (IOException e) {
 			LOG.warn("Cannot read the pack folder {}", folder, e);
 		}
 		vehicles = Collections.unmodifiableMap(new LinkedHashMap<>(found));
-		LOG.info("Loaded {} vehicle(s) from packs", found.size());
+		rails = Collections.unmodifiableMap(new LinkedHashMap<>(foundRails));
+		LOG.info("Loaded {} vehicle(s) and {} rail type(s) from packs", found.size(), foundRails.size());
 	}
 
-	private static void loadPack(Path pack, Map<String, RtmVehicle> found) {
+	private static void loadPack(Path pack, Map<String, RtmVehicle> found, Map<String, RtmRail> foundRails,
+			boolean lookInside) {
 		try {
 			for (String name : PackFiles.list(pack)) {
 				String file = name.substring(name.lastIndexOf('/') + 1);
-				if (file.startsWith("ModelTrain_") && file.endsWith(".json")) {
+				if (lookInside && file.toLowerCase().endsWith(".zip") && !Files.isDirectory(pack)) {
+					loadPack(PackFiles.nestedPack(pack, name), found, foundRails, false);
+				} else if (file.startsWith("ModelRail_") && file.endsWith(".json")) {
+					try {
+						RtmRail rail = parseRail(pack, PackFiles.text(PackFiles.read(pack, name)));
+						foundRails.put(rail.id(), rail);
+					} catch (IOException | RuntimeException e) {
+						LOG.warn("Skipping {} in {}: {}", name, pack.getFileName(), e.toString());
+					}
+				} else if (file.startsWith("ModelTrain_") && file.endsWith(".json")) {
 					try {
 						RtmVehicle vehicle = parse(pack, PackFiles.text(PackFiles.read(pack, name)));
 						found.put(vehicle.id(), vehicle);
@@ -73,6 +94,18 @@ public final class RtmPacks {
 		} catch (IOException e) {
 			LOG.warn("Cannot read pack {}: {}", pack.getFileName(), e.toString());
 		}
+	}
+
+	static RtmRail parseRail(Path pack, String json) throws IOException {
+		JsonObject root = JsonParser.parseString(json).getAsJsonObject();
+		String id = root.get("railName").getAsString();
+		if (id.isBlank() || id.length() > 64 || !root.has("model")) {
+			throw new IOException("not a rail definition");
+		}
+		JsonObject model = root.getAsJsonObject("model");
+		Matcher gauge = GAUGE.matcher(id + " " + string(root, "tags"));
+		return new RtmRail(id, pack, part(model), string(model, "rendererPath"),
+				gauge.find() ? Integer.parseInt(gauge.group(1)) : 1067);
 	}
 
 	static RtmVehicle parse(Path pack, String json) throws IOException {

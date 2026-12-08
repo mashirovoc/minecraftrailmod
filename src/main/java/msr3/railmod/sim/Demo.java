@@ -9,6 +9,7 @@ import msr3.railmod.track.DepotMarker;
 import msr3.railmod.track.DoorSide;
 import msr3.railmod.track.MarkerDirection;
 import msr3.railmod.track.NetworkData;
+import msr3.railmod.track.RailStyle;
 import msr3.railmod.track.SignalMarker;
 import msr3.railmod.track.SpeedMarker;
 import msr3.railmod.track.StationMarker;
@@ -141,12 +142,13 @@ public final class Demo {
 		Vec curveStart = new Vec(x + 400, y, z);
 		Vec curveEnd = curveStart.add(chord.scale(300));
 		Vec end = curveEnd.add(bent.scale(320));
+		String rail = RtmPacks.rails().containsKey("baru1435mm") ? "baru1435mm" : RailStyle.STANDARD;
 		TrackSegment first = network.connect(new Anchor(Anchor.Kind.FREE, start, east, null),
-				new Anchor(Anchor.Kind.FREE, curveStart, east, null), limits);
+				new Anchor(Anchor.Kind.FREE, curveStart, east, null), limits, rail);
 		TrackSegment curve = network.connect(new Anchor(Anchor.Kind.NODE, curveStart, east, first.b()),
-				new Anchor(Anchor.Kind.FREE, curveEnd, bent, null), limits);
+				new Anchor(Anchor.Kind.FREE, curveEnd, bent, null), limits, rail);
 		TrackSegment last = network.connect(new Anchor(Anchor.Kind.NODE, curveEnd, bent, curve.b()),
-				new Anchor(Anchor.Kind.FREE, end, bent, null), limits);
+				new Anchor(Anchor.Kind.FREE, end, bent, null), limits, rail);
 
 		UUID me = player.getUUID();
 		UUID depot = UUID.randomUUID();

@@ -46,7 +46,9 @@ Parts.prototype.render = function () {
 
 var renderer = {
 	registerParts: function (parts) { return parts; },
-	getTick: function () { return __state.tick; }
+	getTick: function () { return __state.tick; },
+	isSwitchRail: function () { return false; },
+	renderStaticParts: function () {}
 };
 var RTMCore = { VERSION: "1.7.10" };
 var TrainState = { getStateType: function (id) { return id; } };

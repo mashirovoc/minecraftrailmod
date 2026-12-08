@@ -7,7 +7,12 @@ import java.util.UUID;
  * segment leaves; handleA/handleB are the Bezier handle lengths. Several segments on
  * the same side of one node form a switch.
  */
-public record TrackSegment(UUID id, UUID a, int sideA, double handleA, UUID b, int sideB, double handleB) {
+public record TrackSegment(UUID id, UUID a, int sideA, double handleA, UUID b, int sideB, double handleB,
+		String rail) {
+	public TrackSegment(UUID id, UUID a, int sideA, double handleA, UUID b, int sideB, double handleB) {
+		this(id, a, sideA, handleA, b, sideB, handleB, RailStyle.NARROW);
+	}
+
 	public TrackCurve curve(TrackNode nodeA, TrackNode nodeB) {
 		return new TrackCurve(
 				nodeA.position(),

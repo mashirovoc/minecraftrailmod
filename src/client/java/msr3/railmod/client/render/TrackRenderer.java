@@ -5,6 +5,9 @@ import com.mojang.blaze3d.vertex.VertexConsumer;
 import msr3.railmod.client.ClientTrack;
 import msr3.railmod.item.RailItems;
 import msr3.railmod.item.RailToolItem;
+import msr3.railmod.rtm.RtmPacks;
+import msr3.railmod.rtm.RtmRail;
+import msr3.railmod.track.RailStyle;
 import msr3.railmod.track.Anchor;
 import msr3.railmod.track.DepotMarker;
 import msr3.railmod.track.Marker;
@@ -48,6 +51,7 @@ public final class TrackRenderer {
 	};
 	private static final int[] TINTS = {0xFFB4ACA4, 0xFFE8E4DC, 0xFF504840, 0xFF8A6A58, 0xFFE8ECF0};
 	private static final Map<UUID, TrackMesh> MESHES = new HashMap<>();
+	private static final Map<UUID, PackRailMesh> PACK_MESHES = new HashMap<>();
 	private static final ResourceLocation WHITE =
 			ResourceLocation.withDefaultNamespace("textures/block/white_concrete.png");
 	private static final int[] ASPECT_COLORS = {0xFFFF2020, 0xFFFFB000, 0xFFFFD820, 0xFFA8E830, 0xFF20F060};
@@ -55,8 +59,14 @@ public final class TrackRenderer {
 	private TrackRenderer() {
 	}
 
+	/** Reads pack rails again. */
+	public static void reloadRails() {
+		PackRailMesh.clear();
+	}
+
 	public static void invalidate() {
 		MESHES.clear();
+		PACK_MESHES.clear();
 	}
 
 	public static void render(WorldRenderContext context) {
@@ -65,7 +75,8 @@ public final class TrackRenderer {
 		if (consumers == null || client.player == null) {
 			return;
 		}
-		PoseStack matrices = context.matrixStack();
+		// not provided before the entities are drawn; the view rotation is already applied there
+		PoseStack matrices = context.matrixStack() != null ? context.matrixStack() : new PoseStack();
 		var camera = context.camera().getPosition();
 		double range = client.options.getEffectiveRenderDistance() * 16.0;
 
@@ -74,8 +85,17 @@ public final class TrackRenderer {
 
 		List<TrackMesh> visible = new ArrayList<>();
 		for (TrackSegment segment : ClientTrack.NETWORK.segments()) {
-			TrackMesh mesh = MESHES.computeIfAbsent(segment.id(),
-					id -> new TrackMesh(ClientTrack.NETWORK.curve(id), ClientTrack.gauge()));
+			RtmRail rail = RtmPacks.rails().get(segment.rail());
+			if (rail != null) {
+				PackRailMesh mesh = PACK_MESHES.computeIfAbsent(segment.id(),
+						id -> PackRailMesh.of(ClientTrack.NETWORK.curve(id), rail));
+				if (mesh != null) {
+					renderPackRail(context, matrices, consumers, mesh, camera, range);
+					continue;
+				}
+			}
+			TrackMesh mesh = MESHES.computeIfAbsent(segment.id(), id -> new TrackMesh(ClientTrack.NETWORK.curve(id),
+					RailStyle.gaugeMm(segment.rail()) / 1000.0));
 			if (mesh.bounds.distanceToSqr(camera) <= range * range && context.frustum().isVisible(mesh.bounds)) {
 				visible.add(mesh);
 			}
@@ -143,6 +163,24 @@ public final class TrackRenderer {
 		for (TrackNode node : ClientTrack.NETWORK.nodes()) {
 			boolean junction = ClientTrack.NETWORK.segmentsAt(node.id()).size() >= 3;
 			box(matrices, lines, node.position(), junction ? 1 : 0.2f, junction ? 0.6f : 0.8f, junction ? 0 : 1);
+		}
+	}
+
+	private static void renderPackRail(WorldRenderContext context, PoseStack matrices, MultiBufferSource consumers,
+			PackRailMesh mesh, net.minecraft.world.phys.Vec3 camera, double range) {
+		VertexConsumer buffer = consumers.getBuffer(RenderType.entityCutoutNoCull(mesh.texture));
+		for (PackRailMesh.Chunk chunk : mesh.chunks) {
+			if (chunk.bounds().distanceToSqr(camera) > range * range || !context.frustum().isVisible(chunk.bounds())) {
+				continue;
+			}
+			for (PackRailMesh.Quad quad : chunk.quads()) {
+				int light = LevelRenderer.getLightColor(context.world(), quad.light());
+				for (int i = 0; i < 4; i++) {
+					int corner = Math.min(i, quad.corners().length - 1);
+					vertex(buffer, matrices, quad.corners()[corner], quad.normal(), quad.uv()[corner * 2],
+							quad.uv()[corner * 2 + 1], light, 0xFFFFFFFF);
+				}
+			}
 		}
 	}
 

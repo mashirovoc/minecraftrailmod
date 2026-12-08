@@ -2,6 +2,7 @@ package msr3.railmod.client.audio;
 
 import msr3.railmod.RailMod;
 import msr3.railmod.vehicle.CarEntity;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.resources.sounds.AbstractTickableSoundInstance;
 import net.minecraft.client.resources.sounds.SoundInstance;
 import net.minecraft.client.sounds.AudioStream;
@@ -26,6 +27,8 @@ final class CarSound extends AbstractTickableSoundInstance {
 
 	private final CarEntity car;
 	private final byte[] data;
+	private float base;
+	private double range = 64;
 
 	CarSound(CarEntity car, SoundEvent event, boolean loop, float volume, float pitch) {
 		this(car, event, null, loop, volume, pitch);
@@ -41,13 +44,35 @@ final class CarSound extends AbstractTickableSoundInstance {
 		this.data = data;
 		this.looping = loop;
 		this.delay = 0;
+		this.attenuation = SoundInstance.Attenuation.NONE;
 		set(volume, pitch);
 		follow();
 	}
 
 	void set(float volume, float pitch) {
-		this.volume = Math.max(0, Math.min(1, volume));
+		this.base = Math.max(0, Math.min(1, volume));
 		this.pitch = pitch;
+	}
+
+	/** Full within a car length or so, silent at the range, falling off quickly at first. */
+	static double gain(double distance, double range) {
+		if (distance <= 6) {
+			return 1;
+		}
+		double rest = Math.max(0, 1 - (distance - 6) / (range - 6));
+		return rest * rest;
+	}
+
+	CarSound heardUpTo(double metres) {
+		range = metres;
+		follow();
+		return this;
+	}
+
+	/** A sound that is out of earshot still runs, so it is there when the train comes closer. */
+	@Override
+	public boolean canStartSilent() {
+		return true;
 	}
 
 	void end() {
@@ -58,6 +83,9 @@ final class CarSound extends AbstractTickableSoundInstance {
 		x = car.getX();
 		y = car.getY() + 1.5;
 		z = car.getZ();
+		var listener = Minecraft.getInstance().gameRenderer.getMainCamera().getPosition();
+		double distance = Math.sqrt(listener.distanceToSqr(x, y, z));
+		volume = base * (float) gain(distance, range);
 	}
 
 	@Override

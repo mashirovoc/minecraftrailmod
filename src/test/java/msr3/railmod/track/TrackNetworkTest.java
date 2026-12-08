@@ -113,4 +113,16 @@ class TrackNetworkTest {
 		assertEquals(100, network.curve(segment.id()).length(), 1e-6);
 		assertEquals(50, network.markers().iterator().next().s(), 1e-6);
 	}
+
+	@Test
+	void keepsTheGaugeOverSplitsAndRefusesToMixGauges() throws TrackException {
+		TrackNetwork network = new TrackNetwork();
+		TrackSegment wide = network.connect(free(0, 0, 0, EAST), free(100, 0, 0, EAST), LIMITS, RailStyle.STANDARD);
+		network.split(wide.id(), 50);
+		assertTrue(network.segments().stream().allMatch(s -> s.rail().equals(RailStyle.STANDARD)));
+		Anchor end = TrackPlanner.anchor(network, new Vec(100, 0, 0), -90);
+		assertEquals(TrackError.GAUGE, assertThrows(TrackException.class,
+				() -> network.connect(end, free(150, 0, 0, EAST), LIMITS, RailStyle.NARROW)).error());
+		network.connect(end, free(150, 0, 0, EAST), LIMITS, RailStyle.STANDARD);
+	}
 }

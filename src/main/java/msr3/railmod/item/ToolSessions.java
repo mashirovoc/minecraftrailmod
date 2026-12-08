@@ -19,6 +19,7 @@ public final class ToolSessions {
 
 	static final class Session {
 		Anchor start;
+		String rail = "";
 		MarkerSettingsPayload marker = MarkerSettingsPayload.DEFAULT;
 		EditMode editMode = EditMode.DELETE;
 		UUID movingNode;
@@ -41,6 +42,10 @@ public final class ToolSessions {
 	public static void clearStart(ServerPlayer player) {
 		get(player).movingNode = null;
 		setStart(player, null);
+	}
+
+	public static void setRail(ServerPlayer player, String style) {
+		get(player).rail = style;
 	}
 
 	public static void setMarker(ServerPlayer player, MarkerSettingsPayload settings) {

@@ -1,4 +1,7 @@
 {
+  "msr3railmod.error.gauge": "軌間(線路の幅)が違うので接続できません",
+  "msr3railmod.screen.rail": "レールの種類",
+  "msr3railmod.screen.rail.builtin": "内蔵 %smm",
   "msr3railmod.screen.sign": "行先: %s ▶",
   "itemGroup.msr3railmod": "MSR3 鉄道",
   "msr3railmod.command.reload.success": "設定を再読み込みしました",

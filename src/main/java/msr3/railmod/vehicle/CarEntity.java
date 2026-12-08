@@ -63,6 +63,9 @@ public final class CarEntity extends Entity {
 	private static final EntityDataAccessor<Integer> SIGN =
 			SynchedEntityData.defineId(CarEntity.class, EntityDataSerializers.INT);
 	private boolean turned;
+	// metres rolled along the car's heading, for the wheels (client only)
+	private double rolled;
+	private double rolledBefore;
 
 	// client-side smoothing of server positions
 	private int lerpSteps;
@@ -158,6 +161,10 @@ public final class CarEntity extends Entity {
 		return entityData.get(SIGN);
 	}
 
+	public double rolled(float partialTick) {
+		return Mth.lerp((double) partialTick, rolledBefore, rolled);
+	}
+
 	public float carLength() {
 		return entityData.get(LENGTH);
 	}
@@ -192,10 +199,17 @@ public final class CarEntity extends Entity {
 			setYRot(getYRot() + Mth.wrapDegrees(yaw - getYRot()) * part);
 			setXRot(getXRot() + (pitch - getXRot()) * part);
 		}
+		double fromX = getX();
+		double fromZ = getZ();
 		if (level().isClientSide && lerpSteps > 0) {
 			double t = 1.0 / lerpSteps;
 			setPos(getX() + (lerpX - getX()) * t, getY() + (lerpY - getY()) * t, getZ() + (lerpZ - getZ()) * t);
 			lerpSteps--;
+		}
+		if (level().isClientSide) {
+			float radians = getYRot() * Mth.DEG_TO_RAD;
+			rolledBefore = rolled;
+			rolled += -(getX() - fromX) * Mth.sin(radians) + (getZ() - fromZ) * Mth.cos(radians);
 		}
 	}
 
@@ -272,8 +286,17 @@ public final class CarEntity extends Entity {
 			z = place.z() * turn;
 		}
 		if (passenger.getId() == entityData.get(DRIVER)) {
-			x = 0;
-			z = entityData.get(CAB_END) * (carLength() / 2 - 0.9);
+			if (vehicle != null) {
+				// end cars face outwards, so the pack's first cab is the leading one
+				x = vehicle.cab().x() * turn;
+				y = MODEL_HEIGHT + vehicle.cab().y() + 0.05;
+				z = vehicle.cab().z() * turn;
+			} else {
+				int end = entityData.get(CAB_END);
+				x = 0.7 * end;
+				y = 1.55;
+				z = end * (carLength() / 2 - 1.1);
+			}
 		}
 		return new Vec3(x, y, z).yRot(-getYRot() * Mth.DEG_TO_RAD);
 	}
