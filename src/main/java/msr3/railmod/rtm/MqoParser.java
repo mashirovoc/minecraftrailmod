@@ -23,6 +23,7 @@ public final class MqoParser {
 		List<ModelData.Face> faces = new ArrayList<>();
 		List<Vec> vertices = new ArrayList<>();
 		String block = "";
+		String object = "";
 		// mirrored objects store one half; axis bits are 1 = x, 2 = y, 4 = z
 		boolean mirrored = false;
 		int axis = 1;
@@ -32,6 +33,8 @@ public final class MqoParser {
 				if (line.startsWith("Material ")) {
 					block = "material";
 				} else if (line.startsWith("Object ")) {
+					int quote = line.indexOf('"');
+					object = quote < 0 ? "" : line.substring(quote + 1, line.lastIndexOf('"'));
 					vertices = new ArrayList<>();
 					mirrored = false;
 					axis = 1;
@@ -55,7 +58,7 @@ public final class MqoParser {
 							Double.parseDouble(p[2]) * SCALE));
 				} else if (block.equals("face")) {
 					int before = faces.size();
-					face(line, materials, vertices, faces);
+					face(line, object, materials, vertices, faces);
 					if (mirrored && faces.size() > before) {
 						mirror(faces, faces.get(before), axis);
 					}
@@ -82,7 +85,7 @@ public final class MqoParser {
 				for (int i = 0; i < corners.length; i++) {
 					corners[i] = flip(face.corners()[i], bit);
 				}
-				ModelData.Face copy = new ModelData.Face(face.material(), corners, face.uv(), flip(face.normal(), bit));
+				ModelData.Face copy = new ModelData.Face(face.object(), face.material(), corners, face.uv(), flip(face.normal(), bit));
 				copies.add(copy);
 				faces.add(copy);
 			}
@@ -93,7 +96,7 @@ public final class MqoParser {
 		return new Vec(bit == 1 ? -v.x() : v.x(), bit == 2 ? -v.y() : v.y(), bit == 4 ? -v.z() : v.z());
 	}
 
-	private static void face(String line, List<String> materials, List<Vec> vertices, List<ModelData.Face> faces) {
+	private static void face(String line, String object, List<String> materials, List<Vec> vertices, List<ModelData.Face> faces) {
 		Matcher face = FACE.matcher(line);
 		if (!face.find()) {
 			return;
@@ -119,6 +122,6 @@ public final class MqoParser {
 		int index = material.find() ? Integer.parseInt(material.group(1)) : -1;
 		String name = index >= 0 && index < materials.size() ? materials.get(index) : "";
 		// mqo faces wind clockwise seen from the front
-		faces.add(new ModelData.Face(name, corners, uv, ModelData.normal(corners[0], corners[2], corners[1])));
+		faces.add(new ModelData.Face(object, name, corners, uv, ModelData.normal(corners[0], corners[2], corners[1])));
 	}
 }

@@ -37,7 +37,7 @@ public final class Train {
 	public record Settings(double dwellSeconds, double minDwellSeconds, double lateralAccel) {
 	}
 
-	private static final double CLOSING_SECONDS = 3;
+	private static final double CLOSING_SECONDS = 4.5;
 	private static final double STOP_WINDOW = 5;
 
 	private final Formation formation;

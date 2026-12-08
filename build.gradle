@@ -23,6 +23,7 @@ dependencies {
 	modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
 	modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
 	include modImplementation("me.lucko:fabric-permissions-api:${project.permissions_api_version}")
+	include implementation("org.mozilla:rhino:1.7.15")
 
 	testImplementation platform('org.junit:junit-bom:5.11.4')
 	testImplementation 'org.junit.jupiter:junit-jupiter'

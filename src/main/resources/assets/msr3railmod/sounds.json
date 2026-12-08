@@ -1,0 +1,5 @@
+{
+  "pack_sound": {
+    "sounds": [{"name": "minecraft:random/click", "stream": true}]
+  }
+}

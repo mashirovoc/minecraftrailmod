@@ -10,6 +10,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Map;
 import msr3.railmod.client.ClientTrack;
+import msr3.railmod.client.audio.CarEffects;
 import msr3.railmod.client.DriveControls;
 import msr3.railmod.client.DriveHud;
 import msr3.railmod.net.DepotActionPayload;
@@ -200,6 +201,7 @@ public final class RailClientTest implements FabricClientGameTest {
 		waitForPhase(Train.Phase.RUNNING, 20 * 40);
 		context.waitTicks(20 * 7);
 		context.takeScreenshot("09-riding");
+		check(context.computeOnClient(client -> CarEffects.audible().contains("rolling")), "rolling noise while riding");
 		waitForPhase(Train.Phase.DOORS_OPEN, 20 * 60);
 		context.waitTicks(20);
 		double arrived = playerX();
@@ -521,6 +523,8 @@ public final class RailClientTest implements FabricClientGameTest {
 		check(context.computeOnClient(client -> DriveHud.state().manual()), "took over the driving");
 		drive(Action.DOOR_LEFT, 1);
 		drive(Action.DOOR_RIGHT, 1);
+		drive(Action.HORN, 1);
+		check(context.computeOnClient(client -> CarEffects.PLAYED.contains("horn")), "the horn sounds");
 		look(-90, 8);
 		context.takeScreenshot("17-cab");
 		drive(Action.POWER, 12);
@@ -632,6 +636,16 @@ public final class RailClientTest implements FabricClientGameTest {
 			return found == 2;
 		});
 		check(models, "both cars use the pack model and its length");
+		check(context.computeOnClient(client -> {
+			for (var entity : client.level.entitiesForRendering()) {
+				if (entity instanceof CarEntity car) {
+					var draws = CarEffects.draws(car.getId());
+					return draws != null && draws.stream()
+							.anyMatch(d -> d.objects().contains("door") && Math.abs(d.matrix()[11] - 1.2f) < 0.01f);
+				}
+			}
+			return false;
+		}), "the pack script slid the door open");
 
 		give("marker_tool");
 		view(54, 4, 5, 64, 0, 0);
@@ -647,7 +661,7 @@ public final class RailClientTest implements FabricClientGameTest {
 			Files.createDirectories(pack.resolve("assets/minecraft/textures/test"));
 			Files.writeString(pack.resolve("mods/RTM/train/ModelTrain_msr3_test.json"), """
 					{"trainName":"msr3_test","trainDistance":9.0,"accelerateion":0.0022,"maxSpeed":[0.5,1.4],
-					 "trainModel2":{"modelFile":"test/body.mqo","textures":[
+					 "trainModel2":{"modelFile":"test/body.mqo","rendererPath":"scripts/test.js","textures":[
 					   ["body","textures/test/orange.png",""],["trim","textures/test/blue.png",""]]},
 					 "bogieModel2":{"modelFile":"test/bogie.mqo","textures":[["body","textures/test/blue.png",""]]},
 					 "bogiePos":[[0,-0.9,6],[0,-0.9,-6]],
@@ -656,9 +670,25 @@ public final class RailClientTest implements FabricClientGameTest {
 			Files.writeString(pack.resolve("assets/minecraft/models/test/body.mqo"), mqo(
 					box(0, -140, 0, -880, 140, 90, 880), box(1, -143, 90, -880, 143, 130, 880),
 					box(0, -140, 130, -880, 140, 260, 880), box(1, -100, 260, -800, 100, 285, 800),
-					box(1, -90, 120, 880, 90, 220, 884)));
+					box(1, -90, 120, 880, 90, 220, 884), box(1, 143, 5, -60, 146, 240, 60)));
 			Files.writeString(pack.resolve("assets/minecraft/models/test/bogie.mqo"),
 					mqo(box(0, -90, 0, -130, 90, 60, 130)));
+			Files.createDirectories(pack.resolve("assets/minecraft/scripts"));
+			Files.writeString(pack.resolve("assets/minecraft/scripts/test.js"), """
+					importPackage(Packages.org.lwjgl.opengl);
+					function init(a, b) {
+						body = renderer.registerParts(new Parts("box"));
+						door = renderer.registerParts(new Parts("door"));
+					}
+					function render(entity, pass, par3) {
+						if (pass != 0) return;
+						body.render(renderer);
+						GL11.glPushMatrix();
+						if (entity.getTrainStateData(4) > 0) GL11.glTranslatef(0, 0, 1.2);
+						door.render(renderer);
+						GL11.glPopMatrix();
+					}
+					""");
 			for (var entry : Map.of("orange", 0xFF2080F0, "blue", 0xFF804020).entrySet()) {
 				try (NativeImage image = new NativeImage(16, 16, false)) {
 					image.fillRect(0, 0, 16, 16, entry.getValue());
@@ -680,7 +710,9 @@ public final class RailClientTest implements FabricClientGameTest {
 				+ "Material 2 {\n\"body\" col(1 1 1 1)\n\"trim\" col(1 1 1 1)\n}\n");
 		int[][] faces = {{0, 1, 2, 3}, {7, 6, 5, 4}, {0, 4, 5, 1}, {1, 5, 6, 2}, {2, 6, 7, 3}, {3, 7, 4, 0}};
 		for (int[] b : boxes) {
-			out.append("Object \"box\" {\nvertex 8 {\n");
+			// the sixth box of the body is its door
+			String name = boxes.length == 6 && b == boxes[5] ? "door" : "box";
+			out.append("Object \"").append(name).append("\" {\nvertex 8 {\n");
 			for (int y : new int[] {b[2], b[5]}) {
 				for (int[] xz : new int[][] {{b[1], b[3]}, {b[4], b[3]}, {b[4], b[6]}, {b[1], b[6]}}) {
 					out.append(xz[0]).append(' ').append(y).append(' ').append(xz[1]).append('\n');

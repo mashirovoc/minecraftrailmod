@@ -7,7 +7,7 @@ import java.util.List;
 /** A parsed model: faces in metres, grouped by material name. */
 public record ModelData(List<Face> faces) {
 	/** Three or four corners; uv holds one pair per corner with v running downwards. */
-	public record Face(String material, Vec[] corners, float[] uv, Vec normal) {
+	public record Face(String object, String material, Vec[] corners, float[] uv, Vec normal) {
 	}
 
 	static final int MAX_FACES = 300_000;

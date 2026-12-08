@@ -123,8 +123,10 @@ public final class RtmPacks {
 		}
 		VehicleSpec spec = new VehicleSpec(length, max, acceleration, deceleration,
 				seats.isEmpty() ? base.seats() : seats.size());
-		return new RtmVehicle(id, pack, spec, part(root.getAsJsonObject("trainModel2")), List.copyOf(bogies),
-				List.copyOf(seats), cab);
+		JsonObject body = root.getAsJsonObject("trainModel2");
+		return new RtmVehicle(id, pack, spec, part(body), List.copyOf(bogies),
+				List.copyOf(seats), cab, string(body, "rendererPath"), string(root, "soundScriptPath"),
+				string(root, "sound_Horn"));
 	}
 
 	private static RtmVehicle.Part part(JsonObject model) {
@@ -135,6 +137,10 @@ public final class RtmPacks {
 					t.size() > 2 && t.get(2).getAsString().contains("AlphaBlend")));
 		}
 		return new RtmVehicle.Part(model.get("modelFile").getAsString(), textures);
+	}
+
+	private static String string(JsonObject object, String key) {
+		return object.has(key) ? object.get(key).getAsString() : "";
 	}
 
 	private static double number(JsonObject object, String key, double fallback) {

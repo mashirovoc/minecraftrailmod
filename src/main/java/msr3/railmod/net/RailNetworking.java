@@ -35,6 +35,7 @@ public final class RailNetworking {
 		PayloadTypeRegistry.playS2C().register(DriveStatePayload.TYPE, DriveStatePayload.CODEC);
 		PayloadTypeRegistry.playS2C().register(SignalPayload.TYPE, SignalPayload.CODEC);
 		PayloadTypeRegistry.playS2C().register(ReloadPayload.TYPE, ReloadPayload.CODEC);
+		PayloadTypeRegistry.playS2C().register(HornPayload.TYPE, HornPayload.CODEC);
 		ServerPlayNetworking.registerGlobalReceiver(DriveInputPayload.TYPE,
 				(payload, context) -> TrainManager.input(context.player(), payload.action()));
 		PayloadTypeRegistry.playS2C().register(ScheduleStatePayload.TYPE, ScheduleStatePayload.CODEC);

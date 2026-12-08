@@ -3,6 +3,7 @@ package msr3.railmod.client.render;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
+import msr3.railmod.client.audio.CarEffects;
 import msr3.railmod.rtm.RtmPacks;
 import msr3.railmod.rtm.RtmVehicle;
 import msr3.railmod.vehicle.CarEntity;
@@ -22,8 +23,9 @@ public final class CarRenderer extends EntityRenderer<CarEntity, CarRenderer.Sta
 		float yaw;
 		float pitch;
 		float length;
-		boolean leftOpen;
-		boolean rightOpen;
+		float leftOpen;
+		int entity;
+		float rightOpen;
 		String model = "";
 		boolean reversed;
 	}
@@ -52,8 +54,9 @@ public final class CarRenderer extends EntityRenderer<CarEntity, CarRenderer.Sta
 		state.yaw = Mth.rotLerp(partialTick, car.yRotO, car.getYRot());
 		state.pitch = Mth.lerp(partialTick, car.xRotO, car.getXRot());
 		state.length = car.carLength();
-		state.leftOpen = car.doorOpen(true);
-		state.rightOpen = car.doorOpen(false);
+		state.entity = car.getId();
+		state.leftOpen = car.doorProgress(true, partialTick);
+		state.rightOpen = car.doorProgress(false, partialTick);
 		state.model = car.model();
 		state.reversed = car.reversed();
 	}
@@ -90,7 +93,7 @@ public final class CarRenderer extends EntityRenderer<CarEntity, CarRenderer.Sta
 
 		// +x is the left side when looking along +z
 		for (int sign : new int[] {1, -1}) {
-			boolean open = sign > 0 ? state.leftOpen : state.rightOpen;
+			float open = sign > 0 ? state.leftOpen : state.rightOpen;
 			float outer = sign * 1.45f;
 			float inner = sign * 1.35f;
 			float x0 = Math.min(outer, inner);
@@ -102,7 +105,7 @@ public final class CarRenderer extends EntityRenderer<CarEntity, CarRenderer.Sta
 				wall(buffer, matrices, light, x0, x1, previous, centre - doorHalf);
 				previous = centre + doorHalf;
 				box(buffer, matrices, light, BODY, x0, 3.2f, centre - doorHalf, x1, 3.5f, centre + doorHalf);
-				float slide = open ? doorHalf - 0.05f : 0;
+				float slide = open * (doorHalf - 0.05f);
 				float dx = sign * -0.04f;
 				for (int leaf : new int[] {-1, 1}) {
 					float a = centre + leaf * slide;
@@ -127,7 +130,9 @@ public final class CarRenderer extends EntityRenderer<CarEntity, CarRenderer.Sta
 			matrices.mulPose(Axis.YP.rotationDegrees(180));
 		}
 		matrices.translate(0, CarEntity.MODEL_HEIGHT, 0);
-		boolean drawn = PackModels.render(vehicle.pack(), vehicle.body(), matrices, consumers, light);
+		var draws = CarEffects.draws(state.entity);
+		boolean drawn = draws == null ? PackModels.render(vehicle.pack(), vehicle.body(), matrices, consumers, light)
+				: PackModels.render(vehicle.pack(), vehicle.body(), draws, matrices, consumers, light);
 		if (drawn) {
 			for (RtmVehicle.Bogie bogie : vehicle.bogies()) {
 				matrices.pushPose();

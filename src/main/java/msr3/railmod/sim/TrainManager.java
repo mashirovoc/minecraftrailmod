@@ -3,6 +3,7 @@ package msr3.railmod.sim;
 import msr3.railmod.RailMod;
 import msr3.railmod.net.DriveInputPayload;
 import msr3.railmod.net.DriveStatePayload;
+import msr3.railmod.net.HornPayload;
 import msr3.railmod.net.SignalPayload;
 import msr3.railmod.schedule.ServiceTime;
 import msr3.railmod.track.MarkerDirection;
@@ -43,6 +44,8 @@ public final class TrainManager {
 	private static final class Running {
 		final Train train;
 		final CarEntity[] cars;
+		double lastSpeed;
+		int shownNotch;
 		UUID driver;
 		boolean deadlockLogged;
 		double heldAtStop;
@@ -187,6 +190,11 @@ public final class TrainManager {
 		Train train = running.train;
 		boolean left = train.doorsOpen(network, true);
 		boolean right = train.doorsOpen(network, false);
+		// automatic operation has no handle: show what it is doing
+		double change = train.speed() - running.lastSpeed;
+		running.lastSpeed = train.speed();
+		running.shownNotch = train.manual() ? train.notch()
+				: change > 0.005 ? 4 : change < -0.005 ? -4 : train.speed() == 0 ? -4 : 0;
 		for (int i = 0; i < running.cars.length; i++) {
 			Vec[] pose = train.carPose(i);
 			Vec p = pose[0];
@@ -218,6 +226,8 @@ public final class TrainManager {
 				car.setYRot(yaw);
 				car.setXRot(pitch);
 				car.setDoors(left, right);
+				car.setMotion((float) (train.speed() * 3.6), running.shownNotch,
+						i == (train.frontIsFirstCar() ? 0 : running.cars.length - 1));
 			}
 			running.cars[i] = car;
 		}
@@ -320,8 +330,12 @@ public final class TrainManager {
 			case EMERGENCY -> train.setNotch(Protection.EMERGENCY);
 			case DOOR_LEFT -> train.toggleDoor(!turned);
 			case DOOR_RIGHT -> train.toggleDoor(turned);
-			case HORN -> player.serverLevel().playSound(null, player.getX(), player.getY(), player.getZ(),
-					SoundEvents.NOTE_BLOCK_DIDGERIDOO.value(), SoundSource.BLOCKS, 4.0f, 1.2f);
+			case HORN -> {
+				if (player.getVehicle() instanceof CarEntity car) {
+					var horn = new HornPayload(car.getId());
+					player.serverLevel().players().forEach(p -> ServerPlayNetworking.send(p, horn));
+				}
+			}
 			case TOGGLE -> {
 			}
 		}

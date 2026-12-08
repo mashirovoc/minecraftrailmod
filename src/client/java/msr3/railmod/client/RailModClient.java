@@ -10,6 +10,8 @@ import msr3.railmod.net.DriveStatePayload;
 import msr3.railmod.net.SignalPayload;
 import msr3.railmod.RailMod;
 import msr3.railmod.net.ReloadPayload;
+import msr3.railmod.net.HornPayload;
+import msr3.railmod.client.audio.CarEffects;
 import msr3.railmod.client.render.PackModels;
 import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
 import msr3.railmod.vehicle.RailEntities;
@@ -41,9 +43,13 @@ public final class RailModClient implements ClientModInitializer {
 
 		WorldRenderEvents.AFTER_ENTITIES.register(TrackRenderer::render);
 		DriveControls.register();
+		CarEffects.register();
+		ClientPlayNetworking.registerGlobalReceiver(HornPayload.TYPE,
+				(payload, context) -> CarEffects.horn(payload.car()));
 		ClientPlayNetworking.registerGlobalReceiver(ReloadPayload.TYPE, (payload, context) -> {
 			RailMod.loadPacks();
 			PackModels.clear();
+			CarEffects.clear();
 		});
 		HudRenderCallback.EVENT.register((graphics, tick) -> DriveHud.render(graphics));
 		ClientPlayNetworking.registerGlobalReceiver(DriveStatePayload.TYPE,

@@ -16,6 +16,7 @@ public final class ObjParser {
 		List<float[]> uvs = new ArrayList<>();
 		List<ModelData.Face> faces = new ArrayList<>();
 		String material = "";
+		String object = "";
 		try {
 			for (String raw : text.split("\n")) {
 				String[] p = raw.strip().split("\\s+");
@@ -24,9 +25,10 @@ public final class ObjParser {
 							Double.parseDouble(p[3])));
 					case "vt" -> uvs.add(new float[] {Float.parseFloat(p[1]), 1 - Float.parseFloat(p[2])});
 					case "usemtl" -> material = p.length > 1 ? p[1] : "";
+					case "o", "g" -> object = p.length > 1 ? p[1] : "";
 					case "f" -> {
 						for (int i = 2; i + 1 < p.length; i++) {
-							faces.add(triangle(material, vertices, uvs, p[1], p[i], p[i + 1]));
+							faces.add(triangle(object, material, vertices, uvs, p[1], p[i], p[i + 1]));
 						}
 						if (faces.size() > ModelData.MAX_FACES) {
 							throw new IOException("model has too many faces");
@@ -42,7 +44,7 @@ public final class ObjParser {
 		return new ModelData(List.copyOf(faces));
 	}
 
-	private static ModelData.Face triangle(String material, List<Vec> vertices, List<float[]> uvs, String... refs) {
+	private static ModelData.Face triangle(String object, String material, List<Vec> vertices, List<float[]> uvs, String... refs) {
 		Vec[] corners = new Vec[3];
 		float[] uv = new float[6];
 		for (int i = 0; i < 3; i++) {
@@ -56,6 +58,6 @@ public final class ObjParser {
 				uv[i * 2 + 1] = pair[1];
 			}
 		}
-		return new ModelData.Face(material, corners, uv, ModelData.normal(corners[0], corners[1], corners[2]));
+		return new ModelData.Face(object, material, corners, uv, ModelData.normal(corners[0], corners[1], corners[2]));
 	}
 }

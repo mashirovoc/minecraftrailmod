@@ -9,6 +9,8 @@ import msr3.railmod.rtm.MqoParser;
 import msr3.railmod.rtm.ObjParser;
 import msr3.railmod.rtm.PackFiles;
 import msr3.railmod.rtm.RtmVehicle;
+import msr3.railmod.rtm.ScriptHost;
+import org.joml.Matrix4f;
 import msr3.railmod.track.Vec;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.MultiBufferSource;
@@ -28,7 +30,8 @@ import java.util.Optional;
 
 /** Models and textures of pack vehicles, loaded on first use and kept until reload. */
 public final class PackModels {
-	private record Batch(ResourceLocation texture, boolean translucent, List<ModelData.Face> faces) {
+	private record Batch(ResourceLocation texture, boolean translucent, List<ModelData.Face> faces,
+			Map<String, List<ModelData.Face>> objects) {
 	}
 
 	private record Key(Path pack, RtmVehicle.Part part) {
@@ -58,21 +61,57 @@ public final class PackModels {
 			VertexConsumer buffer = consumers.getBuffer(batch.translucent()
 					? RenderType.entityTranslucent(batch.texture()) : RenderType.entityCutoutNoCull(batch.texture()));
 			for (ModelData.Face face : batch.faces()) {
-				Vec n = face.normal();
-				// the render type draws quads: a triangle repeats its last corner
-				for (int i = 0; i < 4; i++) {
-					int corner = Math.min(i, face.corners().length - 1);
-					Vec p = face.corners()[corner];
-					buffer.addVertex(pose, (float) p.x(), (float) p.y(), (float) p.z())
-							.setColor(0xFFFFFFFF)
-							.setUv(face.uv()[corner * 2], face.uv()[corner * 2 + 1])
-							.setOverlay(OverlayTexture.NO_OVERLAY)
-							.setLight(light)
-							.setNormal(pose, (float) n.x(), (float) n.y(), (float) n.z());
+				vertices(buffer, pose, face, light);
+			}
+		}
+		return true;
+	}
+
+	/** Draws only what a render script asked for, each with its transform (door movement). */
+	static boolean render(Path pack, RtmVehicle.Part part, List<ScriptHost.Draw> draws, PoseStack matrices,
+			MultiBufferSource consumers, int light) {
+		var batches = MODELS.computeIfAbsent(new Key(pack, part), PackModels::load);
+		if (batches.isEmpty()) {
+			return false;
+		}
+		for (Batch batch : batches.get()) {
+			// pass 0 is the solid pass, pass 1 the see-through one
+			for (int pass = 0; pass <= (batch.translucent() ? 1 : 0); pass++) {
+				VertexConsumer buffer = consumers.getBuffer(pass == 0 ? RenderType.entityCutoutNoCull(batch.texture())
+						: RenderType.entityTranslucent(batch.texture()));
+				for (ScriptHost.Draw draw : draws) {
+					if (draw.pass() != pass) {
+						continue;
+					}
+					float[] m = draw.matrix();
+					matrices.pushPose();
+					matrices.mulPose(new Matrix4f(m[0], m[4], m[8], 0, m[1], m[5], m[9], 0, m[2], m[6], m[10], 0,
+							m[3], m[7], m[11], 1));
+					for (String object : draw.objects()) {
+						for (ModelData.Face face : batch.objects().getOrDefault(object, List.of())) {
+							vertices(buffer, matrices.last(), face, draw.fullBright() ? 0xF000F0 : light);
+						}
+					}
+					matrices.popPose();
 				}
 			}
 		}
 		return true;
+	}
+
+	private static void vertices(VertexConsumer buffer, PoseStack.Pose pose, ModelData.Face face, int light) {
+		Vec n = face.normal();
+		// the render type draws quads: a triangle repeats its last corner
+		for (int i = 0; i < 4; i++) {
+			int corner = Math.min(i, face.corners().length - 1);
+			Vec p = face.corners()[corner];
+			buffer.addVertex(pose, (float) p.x(), (float) p.y(), (float) p.z())
+					.setColor(0xFFFFFFFF)
+					.setUv(face.uv()[corner * 2], face.uv()[corner * 2 + 1])
+					.setOverlay(OverlayTexture.NO_OVERLAY)
+					.setLight(light)
+					.setNormal(pose, (float) n.x(), (float) n.y(), (float) n.z());
+		}
 	}
 
 	/** A failure is remembered, so a broken model is reported once and not retried. */
@@ -92,7 +131,10 @@ public final class PackModels {
 					RailMod.LOGGER.warn("{}: no texture for material {}", part.modelFile(), entry.getKey());
 					continue;
 				}
-				batches.add(new Batch(texture(key.pack(), texture.file()), texture.translucent(), entry.getValue()));
+				Map<String, List<ModelData.Face>> objects = new HashMap<>();
+				entry.getValue().forEach(f -> objects.computeIfAbsent(f.object(), o -> new ArrayList<>()).add(f));
+				batches.add(new Batch(texture(key.pack(), texture.file()), texture.translucent(), entry.getValue(),
+						objects));
 			}
 			return Optional.of(batches);
 		} catch (IOException | RuntimeException e) {

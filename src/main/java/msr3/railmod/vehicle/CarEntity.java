@@ -40,6 +40,19 @@ public final class CarEntity extends Entity {
 	/** Height of an RTM model's origin above the track. */
 	public static final double MODEL_HEIGHT = 1.25;
 
+	private static final EntityDataAccessor<Float> SPEED =
+			SynchedEntityData.defineId(CarEntity.class, EntityDataSerializers.FLOAT);
+	private static final EntityDataAccessor<Integer> NOTCH =
+			SynchedEntityData.defineId(CarEntity.class, EntityDataSerializers.INT);
+	private static final EntityDataAccessor<Boolean> LEAD =
+			SynchedEntityData.defineId(CarEntity.class, EntityDataSerializers.BOOLEAN);
+
+	// client-side door animation for the built-in car, 0 shut to 1 open
+	private float leftDoor;
+	private float leftDoorBefore;
+	private float rightDoor;
+	private float rightDoorBefore;
+
 	// client-side smoothing of server positions
 	private int lerpSteps;
 	private double lerpX;
@@ -63,6 +76,9 @@ public final class CarEntity extends Entity {
 		builder.define(CAB_END, 1);
 		builder.define(MODEL, "");
 		builder.define(REVERSED, false);
+		builder.define(SPEED, 0f);
+		builder.define(NOTCH, 0);
+		builder.define(LEAD, false);
 	}
 
 	/** The rider sitting in the cab (entity id or -1), and which end the cab is at (1 or -1). */
@@ -85,6 +101,29 @@ public final class CarEntity extends Entity {
 		return entityData.get(REVERSED);
 	}
 
+	/** Speed in km/h, notch and whether this car leads, for sounds and animation. */
+	public void setMotion(float speed, int notch, boolean lead) {
+		entityData.set(SPEED, speed);
+		entityData.set(NOTCH, notch);
+		entityData.set(LEAD, lead);
+	}
+
+	public float speed() {
+		return entityData.get(SPEED);
+	}
+
+	public int notch() {
+		return entityData.get(NOTCH);
+	}
+
+	public boolean lead() {
+		return entityData.get(LEAD);
+	}
+
+	public float doorProgress(boolean left, float partialTick) {
+		return left ? Mth.lerp(partialTick, leftDoorBefore, leftDoor) : Mth.lerp(partialTick, rightDoorBefore, rightDoor);
+	}
+
 	public float carLength() {
 		return entityData.get(LENGTH);
 	}
@@ -105,6 +144,12 @@ public final class CarEntity extends Entity {
 	@Override
 	public void tick() {
 		super.tick();
+		if (level().isClientSide) {
+			leftDoorBefore = leftDoor;
+			rightDoorBefore = rightDoor;
+			leftDoor = Mth.approach(leftDoor, doorOpen(true) ? 1 : 0, 1 / 24f);
+			rightDoor = Mth.approach(rightDoor, doorOpen(false) ? 1 : 0, 1 / 24f);
+		}
 		if (level().isClientSide && lerpSteps > 0) {
 			double t = 1.0 / lerpSteps;
 			setPos(getX() + (lerpX - getX()) * t, getY() + (lerpY - getY()) * t, getZ() + (lerpZ - getZ()) * t);
