@@ -358,8 +358,11 @@ public final class Train {
 	}
 
 	public SignalSystem.Occupant occupant() {
+		// a train that is not about to move claims no block ahead, so others can use the switches
+		boolean standing = phase == Phase.WAITING || phase == Phase.DOORS_OPEN;
 		return new SignalSystem.Occupant(formation.id(), lookahead, u, formation.length() / 2,
-				vehicle.maxSpeed() * vehicle.maxSpeed() / (2 * vehicle.deceleration()));
+				standing ? Double.NEGATIVE_INFINITY
+						: vehicle.maxSpeed() * vehicle.maxSpeed() / (2 * vehicle.deceleration()));
 	}
 
 	public SignalSystem.Authority authority() {

@@ -79,6 +79,10 @@ public final class RailCommand {
 								.then(Commands.literal("visitor").executes(context -> setRole(context, false)))))
 				.then(Commands.literal("demo")
 						.requires(RailPermissions.require(RailPermissions.ADMIN))
+						.then(Commands.literal("keikyu").executes(context -> {
+							Demo.keikyu(context.getSource().getPlayerOrException());
+							return 1;
+						}))
 						.executes(context -> {
 							Demo.start(context.getSource().getPlayerOrException());
 							return 1;

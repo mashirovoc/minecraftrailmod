@@ -4,6 +4,14 @@ import msr3.railmod.RailMod;
 import msr3.railmod.net.DriveInputPayload;
 import msr3.railmod.net.RailNetworking;
 import msr3.railmod.rtm.RtmPacks;
+import msr3.railmod.schedule.ServiceTime;
+import net.minecraft.ChatFormatting;
+import net.minecraft.core.BlockPos;
+import net.minecraft.network.chat.ClickEvent;
+import net.minecraft.world.level.block.StandingSignBlock;
+import net.minecraft.world.level.block.entity.SignBlockEntity;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
 import msr3.railmod.track.Anchor;
 import msr3.railmod.track.DepotMarker;
 import msr3.railmod.track.DoorSide;
@@ -29,8 +37,10 @@ import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.level.GameType;
 
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -47,9 +57,15 @@ public final class Demo {
 	}
 
 	public static void register() {
-		if (Boolean.getBoolean("msr3.demo")) {
-			ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> server.execute(
-					() -> start(handler.getPlayer())));
+		String demo = System.getProperty("msr3.demo", "");
+		if (demo.equals("true") || demo.equals("keikyu")) {
+			ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> server.execute(() -> {
+				if (demo.equals("keikyu")) {
+					keikyu(handler.getPlayer());
+				} else {
+					start(handler.getPlayer());
+				}
+			}));
 		}
 		ServerTickEvents.END_SERVER_TICK.register(server -> {
 			if (pending != null) {
@@ -105,6 +121,95 @@ public final class Demo {
 		player.addEffect(new MobEffectInstance(MobEffects.NIGHT_VISION, -1, 0, false, false));
 		pending = player.getUUID();
 		waited = 0;
+	}
+
+	/**
+	 * The Keikyu demo: lays the line once, then writes its timetable around the present
+	 * time, so the trains are already out and running. Also /rail demo keikyu.
+	 */
+	public static void keikyu(ServerPlayer player) {
+		ServerLevel level = player.serverLevel();
+		NetworkData data = NetworkData.get(level);
+		if (data.network().segments().isEmpty()) {
+			// the player arrives on the platform at Shinagawa
+			int x = player.getBlockX() - 90;
+			int y = player.getBlockY();
+			int z = player.getBlockZ() - 8;
+			try {
+				KeikyuLayout.build(data.network(), data.formations(), data.lines(), data.services(),
+						new Vec(x, y, z + 0.5), player.getUUID(),
+						RtmPacks.rails().containsKey("baru1435mm") ? "baru1435mm" : RailStyle.STANDARD,
+						RtmPacks.vehicles().containsKey(KeikyuLayout.TRAINS.get(0).head()));
+			} catch (TrackException e) {
+				RailMod.LOGGER.error("Keikyu demo track could not be laid", e);
+				return;
+			}
+			for (KeikyuLayout.Platform p : KeikyuLayout.PLATFORMS) {
+				platform(level, p, x, y, z);
+			}
+			data.setDirty();
+		}
+		StationMarker home = data.network().markers().stream()
+				.filter(StationMarker.class::isInstance).map(StationMarker.class::cast)
+				.filter(s -> s.station().equals("品川") && s.platform().equals("1")
+						&& s.direction() == MarkerDirection.FORWARD)
+				.findFirst().orElse(null);
+		if (home == null || data.lines().values().stream().noneMatch(l -> l.name().equals("京急線"))) {
+			player.sendSystemMessage(Component.literal("このワールドには別の線路があります。新しいワールドで使ってください"));
+			return;
+		}
+		data.formations().keySet().forEach(id -> TrainManager.recall(level, id));
+		ServiceTime clock = TrainManager.clock();
+		// started 40 minutes ago: the schedule runner puts every train where it would be now
+		int first = (int) clock.at(Instant.now()).seconds() - 2400;
+		KeikyuLayout.timetable(data.network(), data.formations(), data.services(), first, first + 10 * 3600,
+				ScheduleRunner.calculation());
+		// nothing outside the service day
+		data.services().replaceAll((id, service) -> service.withDepartures(service.departures().stream()
+				.filter(d -> clock.normalize(d.time()) == d.time()).toList()));
+		data.setDirty();
+		RailNetworking.sync(player);
+
+		// the origin of the line, found from the platform: its front is 130 m east of it
+		Vec front = data.network().curve(home.segment()).position(home.s());
+		double x = front.x() - 130;
+		double y = front.y() + 1;
+		double z = front.z();
+		player.setGameMode(GameType.CREATIVE);
+		player.teleportTo(level, x + 90, y, z + 8, Set.of(), -90, 10, true);
+		player.addEffect(new MobEffectInstance(MobEffects.NIGHT_VISION, -1, 0, false, false));
+		player.sendSystemMessage(Component.literal(
+				"【京急デモ】普通は10分間隔、快特は20分間隔。横浜で普通が快特を待ちます。車両を右クリックで乗車"));
+		var links = Component.literal("駅へ移動(クリック): ");
+		for (var place : List.of(new Object[] {"[品川]", 90.0, 8.0}, new Object[] {"[横浜]", 3110.0, -4.0},
+				new Object[] {"[三崎口]", KeikyuLayout.END - 90.0, 8.0})) {
+			String command = String.format(java.util.Locale.ROOT, "/tp @s %.1f %.1f %.1f",
+					x + (double) place[1], y, z + (double) place[2]);
+			links.append(Component.literal((String) place[0] + " ").withStyle(style -> style
+					.withColor(ChatFormatting.AQUA)
+					.withClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND, command))));
+		}
+		player.sendSystemMessage(links);
+		player.sendSystemMessage(Component.literal("Webマップ: http://127.0.0.1:" + RailMod.config().web.port
+				+ "  編集画面のログインは /rail web  /  ダイヤの作り直しは /rail demo keikyu"));
+		RailMod.LOGGER.info("Keikyu demo ready");
+	}
+
+	/** A stone platform with signs naming the station. */
+	private static void platform(ServerLevel level, KeikyuLayout.Platform p, int x, int y, int z) {
+		for (BlockPos pos : BlockPos.betweenClosed(x + p.x0(), y, z + p.z0(), x + p.x1(), y, z + p.z1())) {
+			level.setBlock(pos, Blocks.SMOOTH_STONE.defaultBlockState(), Block.UPDATE_ALL);
+		}
+		for (int third = 1; third <= 2; third++) {
+			BlockPos pos = new BlockPos(x + p.x0() + (p.x1() - p.x0()) * third / 3, y + 1, z + (p.z0() + p.z1()) / 2);
+			level.setBlock(pos, Blocks.OAK_SIGN.defaultBlockState().setValue(StandingSignBlock.ROTATION, 4),
+					Block.UPDATE_ALL);
+			if (level.getBlockEntity(pos) instanceof SignBlockEntity sign) {
+				for (boolean front : new boolean[] {true, false}) {
+					sign.updateText(text -> text.setMessage(1, Component.literal(p.station())), front);
+				}
+			}
+		}
 	}
 
 	/** Seats the player in the cab as soon as the cars exist. */

@@ -81,5 +81,11 @@ loom {
 			programArgs '--quickPlaySingleplayer', 'msr3demo'
 			vmArg '-Dmsr3.demo=true'
 		}
+		// "gradlew runKeikyu": the Keikyu timetable demo
+		keikyu {
+			client()
+			programArgs '--quickPlaySingleplayer', 'msr3keikyu'
+			vmArg '-Dmsr3.demo=keikyu'
+		}
 	}
 }

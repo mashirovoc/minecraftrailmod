@@ -65,6 +65,19 @@ public final class SignalSystem {
 					train.u() - train.halfLength(), train.u() + train.halfLength()));
 		}
 		reservations.keySet().retainAll(occupied.keySet());
+		// a moving train also holds the rest of the section it has entered, up to the next
+		// signal: otherwise one coming the other way could be let into it
+		Map<UUID, Footprint> held = new HashMap<>(occupied);
+		for (Occupant train : trains) {
+			if (train.brakingDistance() < 0) {
+				continue;
+			}
+			var ahead = signals(network, train.lookahead(), train.u() + train.halfLength());
+			if (!ahead.isEmpty()) {
+				held.put(train.id(), footprint(network, train.lookahead(), train.u() - train.halfLength(),
+						Math.max(ahead.get(0).u(), train.u() + train.halfLength())));
+			}
+		}
 
 		Map<UUID, Authority> result = new HashMap<>();
 		for (Occupant train : trains) {
@@ -82,7 +95,7 @@ public final class SignalSystem {
 				double to = clear + 1 < signals.size() ? signals.get(clear + 1).u()
 						: Math.min(from + MAX_BLOCK, train.lookahead().end());
 				Footprint block = footprint(network, train.lookahead(), from, to);
-				if (taken(train.id(), block, occupied)) {
+				if (taken(train.id(), block, held)) {
 					break;
 				}
 				if (clear == 0) {
@@ -93,10 +106,11 @@ public final class SignalSystem {
 			int aspect = clear == signals.size() ? CLEAR : clear;
 			Ahead next = signals.get(0);
 			double distance = next.u() - head;
-			Reservation held = reservations.get(train.id());
+			Reservation reserved = reservations.get(train.id());
 			if (aspect > 0 && distance <= train.brakingDistance() + RESERVE_MARGIN) {
 				reservations.put(train.id(), new Reservation(next.signal(), first));
-			} else if (held != null && (aspect == 0 || !held.signal().equals(next.signal()))) {
+			} else if (reserved != null
+					&& (aspect == 0 || train.brakingDistance() < 0 || !reserved.signal().equals(next.signal()))) {
 				reservations.remove(train.id());
 			}
 			result.put(train.id(), new Authority(next.signal(), distance, aspect));
