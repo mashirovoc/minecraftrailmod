@@ -28,7 +28,7 @@ public final class CarRenderer extends EntityRenderer<CarEntity, CarRenderer.Sta
 		float rightOpen;
 		String model = "";
 		boolean reversed;
-		boolean end;
+		int end;
 		boolean lead;
 		int sign;
 		double rolled;
@@ -84,6 +84,23 @@ public final class CarRenderer extends EntityRenderer<CarEntity, CarRenderer.Sta
 			super.render(state, matrices, consumers, light);
 			return;
 		}
+		drawBox(state, matrices, consumers, light);
+		matrices.popPose();
+		super.render(state, matrices, consumers, light);
+	}
+
+	/** A still picture of a car for the formation builder: model coordinates, +z forward. */
+	public static void preview(String model, PoseStack matrices, MultiBufferSource consumers) {
+		State state = new State();
+		state.model = model;
+		var vehicle = RtmPacks.vehicles().get(model);
+		state.length = (float) (vehicle == null ? 20 : vehicle.spec().carLength());
+		if (!renderPack(state, matrices, consumers, 0xF000F0)) {
+			drawBox(state, matrices, consumers, 0xF000F0);
+		}
+	}
+
+	private static void drawBox(State state, PoseStack matrices, MultiBufferSource consumers, int light) {
 		VertexConsumer buffer = consumers.getBuffer(RenderType.entityCutoutNoCull(TEXTURE));
 		float half = state.length / 2 - 0.25f;
 
@@ -127,15 +144,13 @@ public final class CarRenderer extends EntityRenderer<CarEntity, CarRenderer.Sta
 			wall(buffer, matrices, light, x0, x1, previous, half);
 		}
 		// end cars show white lamps when leading and red ones when trailing
-		if (state.end) {
-			float face = (state.reversed ? -1 : 1) * (half + 0.01f);
+		if (state.end != 0) {
+			float face = state.end * (half + 0.01f);
 			for (float x : new float[] {-0.95f, 0.75f}) {
 				box(buffer, matrices, 0xF000F0, state.lead ? 0xFFFFF6D0 : 0xFFFF2020, x, 1.4f, face - 0.03f,
 						x + 0.2f, 1.6f, face + 0.03f);
 			}
 		}
-		matrices.popPose();
-		super.render(state, matrices, consumers, light);
 	}
 
 	/** A pair of wheels: two crossed bars each, so that the turning shows. */

@@ -58,8 +58,8 @@ public final class CarEntity extends Entity {
 			SynchedEntityData.defineId(CarEntity.class, EntityDataSerializers.FLOAT);
 	private static final EntityDataAccessor<Float> PITCH =
 			SynchedEntityData.defineId(CarEntity.class, EntityDataSerializers.FLOAT);
-	private static final EntityDataAccessor<Boolean> END =
-			SynchedEntityData.defineId(CarEntity.class, EntityDataSerializers.BOOLEAN);
+	private static final EntityDataAccessor<Integer> END =
+			SynchedEntityData.defineId(CarEntity.class, EntityDataSerializers.INT);
 	private static final EntityDataAccessor<Integer> SIGN =
 			SynchedEntityData.defineId(CarEntity.class, EntityDataSerializers.INT);
 	private boolean turned;
@@ -95,7 +95,7 @@ public final class CarEntity extends Entity {
 		builder.define(LEAD, false);
 		builder.define(YAW, 0f);
 		builder.define(PITCH, 0f);
-		builder.define(END, false);
+		builder.define(END, 0);
 		builder.define(SIGN, 0);
 	}
 
@@ -147,13 +147,13 @@ public final class CarEntity extends Entity {
 		entityData.set(PITCH, pitch);
 	}
 
-	/** Whether this is an end car of the train, and the destination shown. */
-	public void setFront(boolean end, int sign) {
+	/** end: 1 for the first car, -1 for the last, 0 between; sign is the destination shown. */
+	public void setFront(int end, int sign) {
 		entityData.set(END, end);
 		entityData.set(SIGN, sign);
 	}
 
-	public boolean end() {
+	public int end() {
 		return entityData.get(END);
 	}
 

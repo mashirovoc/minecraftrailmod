@@ -228,8 +228,8 @@ public final class TrainManager {
 			if (car == null) {
 				if (near && ticking) {
 					car = new CarEntity(RailEntities.CAR, level);
-					car.setCarLength((float) train.formation().spec().carLength());
-					car.setModel(train.formation().model(i), i > 0 && i == running.cars.length - 1);
+					car.setCarLength((float) train.formation().units().get(i).spec().carLength());
+					car.setModel(train.formation().units().get(i).model(), train.formation().units().get(i).reversed());
 					car.moveTo(p.x(), p.y(), p.z(), yaw, pitch);
 					level.addFreshEntity(car);
 				}
@@ -243,7 +243,7 @@ public final class TrainManager {
 				car.setYRot(yaw);
 				car.setXRot(pitch);
 				car.setDoors(left, right);
-				car.setFront(i == 0 || i == running.cars.length - 1, sign);
+				car.setFront(i == 0 ? 1 : i == running.cars.length - 1 ? -1 : 0, sign);
 				car.setMotion((float) (train.speed() * 3.6), running.shownNotch,
 						i == (train.frontIsFirstCar() ? 0 : running.cars.length - 1));
 			}

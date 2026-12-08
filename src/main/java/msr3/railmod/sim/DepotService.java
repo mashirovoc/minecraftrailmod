@@ -74,19 +74,19 @@ public final class DepotService {
 		if (name.isEmpty() || data.formations().values().stream().anyMatch(f -> f.name().equals(name))) {
 			return "name";
 		}
-		if (action.cars() < 1 || action.cars() > Formation.MAX_CARS) {
+		// an explicit car list, or that many built-in cars
+		List<Formation.Car> units = action.units().isEmpty() ? Formation.arrange(action.cars(), "", "")
+				: Formation.decode(action.units());
+		if (units.isEmpty() || units.size() > Formation.MAX_CARS) {
 			return "cars";
 		}
 		if (data.formations().values().stream().filter(f -> f.depot().equals(depot.id())).count() >= depot.capacity()) {
 			return "full";
 		}
-		for (String model : new String[] {action.head(), action.middle()}) {
-			if (!model.isEmpty() && !RtmPacks.vehicles().containsKey(model)) {
-				return "no_model";
-			}
+		if (units.stream().anyMatch(c -> !c.model().isEmpty() && !RtmPacks.vehicles().containsKey(c.model()))) {
+			return "no_model";
 		}
-		Formation formation = new Formation(UUID.randomUUID(), name, action.cars(), depot.id(), action.head(),
-				action.middle());
+		Formation formation = new Formation(UUID.randomUUID(), name, units, depot.id(), 0);
 		data.formations().put(formation.id(), formation);
 		data.setDirty();
 		return null;

@@ -414,14 +414,18 @@ public final class Train {
 	}
 
 	private double carCentre(int car) {
-		double offset = formation.length() / 2 - (car + 0.5) * vehicle.carLength();
+		double offset = formation.length() / 2;
+		for (int i = 0; i < car; i++) {
+			offset -= formation.units().get(i).spec().carLength();
+		}
+		offset -= formation.units().get(car).spec().carLength() / 2;
 		return u + (flipped ? -offset : offset);
 	}
 
 	/** Centre of the car and its heading (from car end to car front), following both bogies. */
 	public Vec[] carPose(int car) {
 		double centre = carCentre(car);
-		double bogie = vehicle.carLength() * 0.35;
+		double bogie = formation.units().get(car).spec().carLength() * 0.35;
 		Vec ahead = route.position(centre + bogie);
 		Vec behind = route.position(centre - bogie);
 		Vec heading = ahead.sub(behind).normalize();

@@ -1,4 +1,12 @@
 {
+  "msr3railmod.screen.build": "編成を組み立てる",
+  "msr3railmod.screen.car_add": "+ 追加",
+  "msr3railmod.screen.car_left": "←",
+  "msr3railmod.screen.car_right": "→",
+  "msr3railmod.screen.car_turn": "反転",
+  "msr3railmod.screen.back": "戻る",
+  "msr3railmod.screen.spec": "長さ %sm・最高 %skm/h・座席 %s",
+  "msr3railmod.screen.train_size": "%s両・%sm(左が先頭)",
   "item.msr3railmod.speed_marker": "制限速度マーカー",
   "item.msr3railmod.station_marker": "駅マーカー",
   "item.msr3railmod.stabling_marker": "留置線マーカー",
@@ -77,7 +85,6 @@
   "msr3railmod.screen.depot.select": "車庫: %s",
   "msr3railmod.screen.no_depot": "車庫マーカーがありません",
   "msr3railmod.screen.formation_name": "編成名",
-  "msr3railmod.screen.cars": "%s両",
   "msr3railmod.screen.register": "登録",
   "msr3railmod.screen.no_formation": "編成がありません",
   "msr3railmod.screen.formation_in": "編成: %s(%s両・車庫内)",
@@ -170,8 +177,6 @@
   "msr3railmod.hud.ats_warning": "ATS 警報! ブレーキを",
   "msr3railmod.hud.ats_emergency": "ATS 非常ブレーキ",
   "msr3railmod.hud.atc": "ATC 作動中",
-  "msr3railmod.screen.head_model": "先頭車: %s",
-  "msr3railmod.screen.middle_model": "中間車: %s",
   "msr3railmod.screen.built_in": "内蔵",
   "msr3railmod.depot.error.no_model": "その車両のパックがサーバーにありません"
 }

@@ -1,4 +1,12 @@
 {
+  "msr3railmod.screen.build": "Build a train",
+  "msr3railmod.screen.car_add": "+ Add",
+  "msr3railmod.screen.car_left": "<-",
+  "msr3railmod.screen.car_right": "->",
+  "msr3railmod.screen.car_turn": "Turn",
+  "msr3railmod.screen.back": "Back",
+  "msr3railmod.screen.spec": "%sm, %skm/h, %s seats",
+  "msr3railmod.screen.train_size": "%s cars, %sm (front on the left)",
   "item.msr3railmod.speed_marker": "Speed Limit Marker",
   "item.msr3railmod.station_marker": "Station Marker",
   "item.msr3railmod.stabling_marker": "Stabling Track Marker",
@@ -77,7 +85,6 @@
   "msr3railmod.screen.depot.select": "Depot: %s",
   "msr3railmod.screen.no_depot": "No depot marker",
   "msr3railmod.screen.formation_name": "Train name",
-  "msr3railmod.screen.cars": "%s cars",
   "msr3railmod.screen.register": "Register",
   "msr3railmod.screen.no_formation": "No formation",
   "msr3railmod.screen.formation_in": "Train: %s (%s cars, in depot)",
@@ -170,8 +177,6 @@
   "msr3railmod.hud.ats_warning": "ATS warning: brake!",
   "msr3railmod.hud.ats_emergency": "ATS emergency brake",
   "msr3railmod.hud.atc": "ATC active",
-  "msr3railmod.screen.head_model": "Head: %s",
-  "msr3railmod.screen.middle_model": "Middle: %s",
   "msr3railmod.screen.built_in": "built-in",
   "msr3railmod.depot.error.no_model": "The server does not have that vehicle's pack"
 }

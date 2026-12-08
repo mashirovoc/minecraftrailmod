@@ -185,7 +185,7 @@ public final class FeatureClientTest implements FabricClientGameTest {
 		context.waitTicks(10);
 		check(context.computeOnClient(client -> {
 			for (var entity : client.level.entitiesForRendering()) {
-				if (entity instanceof CarEntity car && car.end()) {
+				if (entity instanceof CarEntity car && car.end() != 0) {
 					return car.sign() == 1;
 				}
 			}

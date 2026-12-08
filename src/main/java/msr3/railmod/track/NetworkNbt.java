@@ -54,8 +54,11 @@ final class NetworkNbt {
 		}
 		for (Tag entry : tag.getList("formations", Tag.TAG_COMPOUND)) {
 			CompoundTag t = (CompoundTag) entry;
-			Formation formation = new Formation(t.getUUID("id"), t.getString("name"), t.getInt("cars"),
-					t.getUUID("depot"), t.getString("head"), t.getString("middle"), t.getInt("sign"));
+			// worlds saved before free assembly stored a car count with head and middle models
+			var units = t.contains("units") ? Formation.decode(t.getString("units"))
+					: Formation.arrange(t.getInt("cars"), t.getString("head"), t.getString("middle"));
+			Formation formation = new Formation(t.getUUID("id"), t.getString("name"), units, t.getUUID("depot"),
+					t.getInt("sign"));
 			formations.put(formation.id(), formation);
 		}
 	}
@@ -132,11 +135,9 @@ final class NetworkNbt {
 			CompoundTag t = new CompoundTag();
 			t.putUUID("id", formation.id());
 			t.putString("name", formation.name());
-			t.putInt("cars", formation.cars());
 			t.putUUID("depot", formation.depot());
-			t.putString("head", formation.head());
-			t.putString("middle", formation.middle());
 			t.putInt("sign", formation.sign());
+			t.putString("units", Formation.encode(formation.units()));
 			list.add(t);
 		}
 		tag.put("formations", list);

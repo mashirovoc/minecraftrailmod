@@ -8,11 +8,9 @@ import msr3.railmod.rtm.RtmPacks;
 import msr3.railmod.rtm.RtmVehicle;
 import msr3.railmod.track.DepotMarker;
 import msr3.railmod.track.StationMarker;
-import msr3.railmod.vehicle.Formation;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
-import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 
@@ -28,10 +26,6 @@ public final class DepotScreen extends Screen {
 	private static int fromIndex;
 	private static int toIndex = 1;
 	private static int trips = 1;
-	private static int cars = 4;
-	private static String name = "";
-	private static int headIndex;
-	private static int middleIndex;
 
 	private List<DepotStatePayload.Entry> entries;
 
@@ -55,19 +49,6 @@ public final class DepotScreen extends Screen {
 		return ClientTrack.NETWORK.markers().stream()
 				.filter(StationMarker.class::isInstance).map(StationMarker.class::cast)
 				.sorted(Comparator.comparing(StationMarker::station).thenComparing(StationMarker::platform)).toList();
-	}
-
-	/** 0 is the built-in car, then the pack vehicles. */
-	private static String model(int index) {
-		List<String> ids = new ArrayList<>();
-		ids.add("");
-		ids.addAll(RtmPacks.vehicles().keySet());
-		return ids.get(Math.floorMod(index, ids.size()));
-	}
-
-	private static Component modelName(int index) {
-		String id = model(index);
-		return id.isEmpty() ? Component.translatable("msr3railmod.screen.built_in") : Component.literal(id);
 	}
 
 	private static <T> T pick(List<T> list, int index) {
@@ -98,18 +79,8 @@ public final class DepotScreen extends Screen {
 			rebuildWidgets();
 		});
 
-		EditBox box = new EditBox(font, x, y + 40, 110, 20, Component.translatable("msr3railmod.screen.formation_name"));
-		box.setMaxLength(32);
-		box.setHint(Component.translatable("msr3railmod.screen.formation_name"));
-		box.setValue(name);
-		box.setResponder(v -> name = v);
-		addRenderableWidget(box);
-		button(x + 114, y + 40, 60, Component.translatable("msr3railmod.screen.cars", cars), true, b -> {
-			cars = cars % Formation.MAX_CARS + 1;
-			rebuildWidgets();
-		});
-		button(x + 178, y + 40, 66, Component.translatable("msr3railmod.screen.register"), true,
-				b -> send(Action.REGISTER, depot.id(), DepotActionPayload.NONE, from, to));
+		button(x, y + 40, 244, Component.translatable("msr3railmod.screen.build"), true,
+				b -> minecraft.setScreen(new FormationScreen(this, depot.id())));
 
 		Component selected = formation == null ? Component.translatable("msr3railmod.screen.no_formation")
 				: Component.translatable(formation.out() ? "msr3railmod.screen.formation_out"
@@ -141,20 +112,11 @@ public final class DepotScreen extends Screen {
 		RtmVehicle vehicle = formation == null ? null : RtmPacks.vehicles().get(formation.head());
 		if (vehicle != null && !vehicle.rollsign().names().isEmpty()) {
 			List<String> names = vehicle.rollsign().names();
-			button(x, y + 220, 244, Component.translatable("msr3railmod.screen.sign",
+			button(x, y + 196, 244, Component.translatable("msr3railmod.screen.sign",
 					names.get(Math.floorMod(formation.sign(), names.size()))), true, b -> ClientPlayNetworking.send(
 					new DepotActionPayload(Action.SIGN, depot.id(), formation.id(), "", formation.sign() + 1,
 							DepotActionPayload.NONE, DepotActionPayload.NONE, 0)));
 		}
-		button(x, y + 196, 120, Component.translatable("msr3railmod.screen.head_model", modelName(headIndex)), true, b -> {
-			headIndex++;
-			rebuildWidgets();
-		});
-		button(x + 124, y + 196, 120, Component.translatable("msr3railmod.screen.middle_model", modelName(middleIndex)),
-				true, b -> {
-					middleIndex++;
-					rebuildWidgets();
-				});
 	}
 
 	private static Component platformLabel(String key, StationMarker platform) {
@@ -163,9 +125,9 @@ public final class DepotScreen extends Screen {
 	}
 
 	private void send(Action action, UUID depot, UUID formation, StationMarker from, StationMarker to) {
-		ClientPlayNetworking.send(new DepotActionPayload(action, depot, formation, name, cars,
+		ClientPlayNetworking.send(new DepotActionPayload(action, depot, formation, "", 0,
 				from == null ? DepotActionPayload.NONE : from.id(),
-				to == null ? DepotActionPayload.NONE : to.id(), trips, model(headIndex), model(middleIndex)));
+				to == null ? DepotActionPayload.NONE : to.id(), trips));
 	}
 
 	private void button(int x, int y, int w, Component label, boolean active, Button.OnPress press) {

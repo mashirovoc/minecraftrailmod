@@ -10,7 +10,7 @@ import java.util.UUID;
 
 /** Client to server: a depot screen button. Unused ids are NONE. */
 public record DepotActionPayload(Action action, UUID depot, UUID formation, String name, int cars,
-		UUID from, UUID to, int trips, String head, String middle) implements CustomPacketPayload {
+		UUID from, UUID to, int trips, String units) implements CustomPacketPayload {
 	public enum Action {
 		/** SIGN sets the destination sign; its index travels in 'cars'. */
 		REGISTER, DELETE, DISPATCH, RECALL, SIGN
@@ -18,10 +18,17 @@ public record DepotActionPayload(Action action, UUID depot, UUID formation, Stri
 
 	public static final UUID NONE = new UUID(0, 0);
 
+	/** Head cars at both ends and middle cars between, as in Formation.arrange. */
+	public DepotActionPayload(Action action, UUID depot, UUID formation, String name, int cars, UUID from, UUID to,
+			int trips, String head, String middle) {
+		this(action, depot, formation, name, cars, from, to, trips,
+				msr3.railmod.vehicle.Formation.encode(msr3.railmod.vehicle.Formation.arrange(cars, head, middle)));
+	}
+
 	/** With the built-in car. */
 	public DepotActionPayload(Action action, UUID depot, UUID formation, String name, int cars, UUID from, UUID to,
 			int trips) {
-		this(action, depot, formation, name, cars, from, to, trips, "", "");
+		this(action, depot, formation, name, cars, from, to, trips, "");
 	}
 
 	public static final Type<DepotActionPayload> TYPE =
@@ -31,7 +38,7 @@ public record DepotActionPayload(Action action, UUID depot, UUID formation, Stri
 
 	private DepotActionPayload(RegistryFriendlyByteBuf buf) {
 		this(buf.readEnum(Action.class), buf.readUUID(), buf.readUUID(), buf.readUtf(32), buf.readVarInt(),
-				buf.readUUID(), buf.readUUID(), buf.readVarInt(), buf.readUtf(64), buf.readUtf(64));
+				buf.readUUID(), buf.readUUID(), buf.readVarInt(), buf.readUtf(2000));
 	}
 
 	private void write(RegistryFriendlyByteBuf buf) {
@@ -43,8 +50,7 @@ public record DepotActionPayload(Action action, UUID depot, UUID formation, Stri
 		buf.writeUUID(from);
 		buf.writeUUID(to);
 		buf.writeVarInt(trips);
-		buf.writeUtf(head, 64);
-		buf.writeUtf(middle, 64);
+		buf.writeUtf(units, 2000);
 	}
 
 	@Override
