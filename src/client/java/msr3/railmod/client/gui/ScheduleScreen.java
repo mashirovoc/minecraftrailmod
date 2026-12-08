@@ -27,17 +27,16 @@ import java.util.function.Consumer;
 /** Line, service and timetable editor (SPEC §14.1). */
 public final class ScheduleScreen extends Screen {
 	private enum Tab {
-		LINE, SERVICE, TIMETABLE, DUTY
+		SERVICE, TIMETABLE, DUTY, LINE
 	}
 
 	private static final int[] COLORS = {0xE04040, 0xF08020, 0xE0C020, 0x30A050, 0x20A0C0, 0x3060E0, 0x9050C0,
 			0xB0B0B0};
 	private static final int[] DWELLS = {-1, 10, 20, 30, 45, 60, 90, 120};
-	private static final int ROWS = 5;
 	private static final int CELLS = 12;
 	private static final int DUTY_ROWS = 5;
 
-	private static Tab tab = Tab.LINE;
+	private static Tab tab = Tab.SERVICE;
 	private static int lineIndex;
 	private static int serviceIndex;
 	private static String fromText = "";
@@ -98,7 +97,7 @@ public final class ScheduleScreen extends Screen {
 		Tab[] tabs = Tab.values();
 		for (int i = 0; i < tabs.length; i++) {
 			Tab target = tabs[i];
-			Button button = button(x + i * 62, y, 60, "msr3railmod.screen.tab." + target.ordinal(), () -> {
+			Button button = button(x + i * 62, y, 60, "msr3railmod.screen.tab." + target.name().toLowerCase(java.util.Locale.ROOT), () -> {
 				tab = target;
 				page = 0;
 				rebuildWidgets();
@@ -166,84 +165,230 @@ public final class ScheduleScreen extends Screen {
 		rebuildWidgets();
 	}
 
+	private static final int LIST = 156;
+	private static final int ROW = 13;
+
+	private final RouteMap map = new RouteMap();
+	private int selected = -1;
+	private int scroll;
+
+	/** The route screen: stop list on the left, map on the right. */
 	private void initService(int x, int y) {
-		selector(x, y + 24, service == null ? null : service.name(), () -> {
+		int left = Math.max(4, width / 2 - 210);
+		int right = Math.min(width - 4, width / 2 + 210);
+		int bottom = height - 36;
+		map.bounds(left + LIST + 4, y + 70, right, bottom);
+
+		button(left, y + 24, 170, Component.translatable("msr3railmod.screen.selected",
+				service == null ? "-" : service.name()), () -> {
 			serviceIndex++;
-			page = 0;
+			selected = -1;
+			scroll = 0;
 			select();
+			rebuildWidgets();
 		});
-		button(x + 204, y + 24, 56, "msr3railmod.screen.new", () -> {
+		button(left + 174, y + 24, 44, "msr3railmod.screen.new", () -> {
 			service = new Service(UUID.randomUUID(), 0, "Service " + (data.services().size() + 1), "Local",
-					COLORS[7], List.of(), List.of());
+					COLORS[5], List.of(), List.of());
 			serviceIndex = data.services().size();
-			page = 0;
+			selected = -1;
+			scroll = 0;
 			dirty = true;
 			rebuildWidgets();
 		});
+		button(left + 222, y + 24, 44, "msr3railmod.screen.fit", map::fit);
 		if (service == null) {
 			return;
 		}
-		button(x + 264, y + 24, 56, "msr3railmod.screen.remove", () -> delete("deleteService", service.id()));
-		field(x, y + 48, 150, service.name(), "msr3railmod.screen.service_name", v -> edit(
+		button(right - 92, y + 24, 44, "msr3railmod.screen.remove", () -> delete("deleteService", service.id()));
+		button(right - 44, y + 24, 44, saveLabel(), () -> send("putService", "service", ScheduleNbt.write(service)));
+		field(left, y + 48, 170, service.name(), "msr3railmod.screen.service_name", v -> edit(
 				copy(v, service.type(), service.typeColor(), service.stops())));
-		field(x + 154, y + 48, 90, service.type(), "msr3railmod.screen.type_name", v -> edit(
+		field(left + 174, y + 48, 92, service.type(), "msr3railmod.screen.type_name", v -> edit(
 				copy(service.name(), v, service.typeColor(), service.stops())));
-		button(x + 248, y + 48, 72, colored("msr3railmod.screen.color", service.typeColor()), () -> {
+		button(left + 270, y + 48, 52, colored("msr3railmod.screen.color", service.typeColor()), () -> {
 			edit(copy(service.name(), service.type(), next(service.typeColor()), service.stops()));
 			rebuildWidgets();
 		});
 
-		List<StationMarker> platforms = platforms();
-		page = Math.max(0, Math.min(page, (service.stops().size() - 1) / ROWS));
-		for (int row = 0; row < ROWS && page * ROWS + row < service.stops().size(); row++) {
-			int index = page * ROWS + row;
-			Stop stop = service.stops().get(index);
-			int rowY = y + 86 + row * 22;
-			StationMarker marker = platforms.stream().filter(p -> p.id().equals(stop.platform()))
-					.findFirst().orElse(null);
-			button(x, rowY, 100, Component.literal(marker == null ? "?" : marker.station() + " " + marker.platform()),
-					() -> {
-						if (!platforms.isEmpty()) {
-							StationMarker following = pick(platforms, platforms.indexOf(marker) + 1);
-							stop(index, new Stop(following.id(), stop.pass(), stop.dwellSec(), stop.runSec()));
-						}
-					});
-			button(x + 102, rowY, 40, Component.translatable(
-					stop.pass() ? "msr3railmod.screen.pass" : "msr3railmod.screen.stop"),
-					() -> stop(index, new Stop(stop.platform(), !stop.pass(), stop.dwellSec(), stop.runSec())));
-			button(x + 144, rowY, 40, stop.dwellSec() < 0 ? Component.translatable("msr3railmod.screen.auto")
-					: Component.literal(stop.dwellSec() + "s"), () -> {
-				int at = 0;
-				while (at < DWELLS.length - 1 && DWELLS[at] != stop.dwellSec()) {
-					at++;
-				}
-				stop(index, new Stop(stop.platform(), stop.pass(), DWELLS[(at + 1) % DWELLS.length], stop.runSec()));
-			});
-			field(x + 186, rowY, 40, stop.runSec() < 0 ? "" : Integer.toString(stop.runSec()),
-					"msr3railmod.screen.auto", v -> {
-						Stop current = service.stops().get(index);
-						replace(index, new Stop(current.platform(), current.pass(), current.dwellSec(), seconds(v)));
-					});
+		// controls for the selected stop
+		int controls = height - 33;
+		Stop stop = selected >= 0 && selected < service.stops().size() ? service.stops().get(selected) : null;
+		button(left, controls, 30, "msr3railmod.screen.add_stop", () -> {
+			List<StationMarker> platforms = platforms();
+			if (!platforms.isEmpty()) {
+				addStop(pick(platforms, service.stops().size()));
+			}
+		});
+		if (stop == null) {
+			return;
 		}
-		button(x, y + 198, 52, "msr3railmod.screen.add_stop", () -> {
-			if (!platforms.isEmpty() && service.stops().size() < Service.MAX_STOPS) {
-				List<Stop> stops = new ArrayList<>(service.stops());
-				stops.add(new Stop(pick(platforms, stops.size()).id(), false, -1, -1));
-				edit(copy(service.name(), service.type(), service.typeColor(), List.copyOf(stops)));
-				page = (stops.size() - 1) / ROWS;
-				rebuildWidgets();
-			}
+		button(left + 32, controls, 18, Component.literal("↑"), () -> move(-1));
+		button(left + 52, controls, 18, Component.literal("↓"), () -> move(1));
+		button(left + 72, controls, 18, Component.literal("×"), () -> {
+			List<Stop> stops = new ArrayList<>(service.stops());
+			stops.remove(selected);
+			selected = Math.min(selected, stops.size() - 1);
+			stops(stops);
 		});
-		button(x + 54, y + 198, 52, "msr3railmod.screen.remove_stop", () -> {
-			if (!service.stops().isEmpty()) {
-				edit(copy(service.name(), service.type(), service.typeColor(),
-						List.copyOf(service.stops().subList(0, service.stops().size() - 1))));
-				rebuildWidgets();
+		button(left + 94, controls, 40, Component.translatable(
+				stop.pass() ? "msr3railmod.screen.pass" : "msr3railmod.screen.stop"),
+				() -> stop(selected, new Stop(stop.platform(), !stop.pass(), stop.dwellSec(), stop.runSec())));
+		button(left + 136, controls, 40, stop.dwellSec() < 0 ? Component.translatable("msr3railmod.screen.auto")
+				: Component.literal(stop.dwellSec() + "s"), () -> {
+			int at = 0;
+			while (at < DWELLS.length - 1 && DWELLS[at] != stop.dwellSec()) {
+				at++;
 			}
+			stop(selected, new Stop(stop.platform(), stop.pass(), DWELLS[(at + 1) % DWELLS.length], stop.runSec()));
 		});
-		pager(x + 108, y + 198, (service.stops().size() - 1) / ROWS);
-		button(x + 168, y + 198, 152, saveLabel(),
-				() -> send("putService", "service", ScheduleNbt.write(service)));
+		field(left + 178, controls, 56, stop.runSec() < 0 ? "" : Integer.toString(stop.runSec()),
+				"msr3railmod.screen.run_seconds", v -> {
+					Stop current = service.stops().get(selected);
+					replace(selected, new Stop(current.platform(), current.pass(), current.dwellSec(), seconds(v)));
+				});
+	}
+
+	private void addStop(StationMarker platform) {
+		boolean repeated = !service.stops().isEmpty()
+				&& service.stops().get(service.stops().size() - 1).platform().equals(platform.id());
+		if (service.stops().size() < Service.MAX_STOPS && !repeated) {
+			List<Stop> stops = new ArrayList<>(service.stops());
+			stops.add(new Stop(platform.id(), false, -1, -1));
+			selected = stops.size() - 1;
+			scroll = Math.max(0, stops.size() - visibleRows());
+			stops(stops);
+		}
+	}
+
+	private void move(int by) {
+		int to = selected + by;
+		if (to >= 0 && to < service.stops().size()) {
+			List<Stop> stops = new ArrayList<>(service.stops());
+			java.util.Collections.swap(stops, selected, to);
+			selected = to;
+			stops(stops);
+		}
+	}
+
+	private void stops(List<Stop> stops) {
+		edit(copy(service.name(), service.type(), service.typeColor(), List.copyOf(stops)));
+		rebuildWidgets();
+	}
+
+	private int listTop() {
+		return top() + 70;
+	}
+
+	private int visibleRows() {
+		return Math.max(1, (height - 36 - listTop() - 13) / ROW);
+	}
+
+	/** The stop list with minutes from the start, drawn like a line diagram. */
+	private void renderRoute(GuiGraphics graphics, int mouseX, int mouseY) {
+		List<Stop> stops = service == null ? List.of() : service.stops();
+		int colour = service == null ? 0 : service.typeColor();
+		map.render(graphics, font, stops, colour, mouseX, mouseY);
+
+		int left = Math.max(4, width / 2 - 210);
+		int y = listTop();
+		graphics.fill(left, y, left + LIST, height - 36, 0xD0182430);
+		graphics.fill(left, y, left + 3, height - 36, colour | 0xFF000000);
+		graphics.drawString(font, Component.translatable("msr3railmod.screen.stops"), left + 8, y + 3, 0xFFFFFFFF);
+		if (service == null) {
+			return;
+		}
+		if (stops.isEmpty()) {
+			graphics.drawWordWrap(font, Component.translatable("msr3railmod.screen.click_map"), left + 8, y + 18,
+					LIST - 14, 0xFFA0A8B0);
+			return;
+		}
+		List<ScheduleData.Time> times = dirty ? null : data.times().get(service.id());
+		List<StationMarker> platforms = platforms();
+		int timed = 0;
+		for (int index = 0; index < stops.size(); index++) {
+			Stop stop = stops.get(index);
+			String time = "";
+			if (!stop.pass()) {
+				if (times != null && timed < times.size()) {
+					int arrive = times.get(timed).arrive();
+					time = String.format("%d:%02d", arrive / 60, arrive % 60);
+				}
+				timed++;
+			}
+			int row = index - scroll;
+			if (row < 0 || row >= visibleRows()) {
+				continue;
+			}
+			int rowY = y + 14 + row * ROW;
+			if (index == selected) {
+				graphics.fill(left + 4, rowY, left + LIST, rowY + ROW, 0x604090FF);
+			}
+			// the line through the stops, with a dot per stop (hollow when passing)
+			graphics.fill(left + 11, index == 0 ? rowY + 6 : rowY, left + 13,
+					index == stops.size() - 1 ? rowY + 6 : rowY + ROW, 0xFFB0B8C0);
+			graphics.fill(left + 9, rowY + 4, left + 15, rowY + 10, stop.pass() ? 0xFF50585F : 0xFFFFFFFF);
+			String name = platforms.stream().filter(p -> p.id().equals(stop.platform()))
+					.map(p -> p.station() + " " + p.platform()).findFirst().orElse("?");
+			graphics.drawString(font, font.plainSubstrByWidth(name, LIST - 56), left + 19, rowY + 3,
+					stop.pass() ? 0xFF8890A0 : 0xFFFFFFFF);
+			graphics.drawString(font, time, left + LIST - 4 - font.width(time), rowY + 3, 0xFFE0E4E8);
+		}
+		if (!dirty && times == null && stops.size() > 1) {
+			Component none = Component.translatable("msr3railmod.screen.no_times");
+			graphics.drawString(font, none, left + LIST - 4 - font.width(none), y + 3, 0xFFFF8080);
+		}
+		if (dirty) {
+			graphics.drawString(font, Component.translatable("msr3railmod.screen.unsaved"),
+					left + LIST - 4 - font.width(Component.translatable("msr3railmod.screen.unsaved")), y + 3, 0xFFFF8080);
+		}
+	}
+
+	@Override
+	public boolean mouseClicked(double mouseX, double mouseY, int button) {
+		if (super.mouseClicked(mouseX, mouseY, button)) {
+			return true;
+		}
+		if (tab != Tab.SERVICE || service == null) {
+			return false;
+		}
+		StationMarker platform = map.contains(mouseX, mouseY) ? map.platformAt(mouseX, mouseY) : null;
+		if (platform != null) {
+			addStop(platform);
+			return true;
+		}
+		int left = Math.max(4, width / 2 - 210);
+		int row = (int) Math.floor((mouseY - listTop() - 14) / ROW);
+		if (mouseX >= left && mouseX < left + LIST && row >= 0 && row < visibleRows()
+				&& row + scroll < service.stops().size()) {
+			selected = row + scroll;
+			rebuildWidgets();
+			return true;
+		}
+		return false;
+	}
+
+	@Override
+	public boolean mouseDragged(double mouseX, double mouseY, int button, double dx, double dy) {
+		if (tab == Tab.SERVICE && map.contains(mouseX, mouseY)) {
+			map.drag(dx, dy);
+			return true;
+		}
+		return super.mouseDragged(mouseX, mouseY, button, dx, dy);
+	}
+
+	@Override
+	public boolean mouseScrolled(double mouseX, double mouseY, double horizontal, double vertical) {
+		if (tab == Tab.SERVICE && map.contains(mouseX, mouseY)) {
+			map.zoom(vertical, mouseX, mouseY);
+			return true;
+		}
+		if (tab == Tab.SERVICE && service != null) {
+			scroll = Math.max(0, Math.min(Math.max(0, service.stops().size() - visibleRows()),
+					scroll - (int) Math.signum(vertical)));
+			return true;
+		}
+		return super.mouseScrolled(mouseX, mouseY, horizontal, vertical);
 	}
 
 	private void initTimetable(int x, int y) {
@@ -522,9 +667,8 @@ public final class ScheduleScreen extends Screen {
 				graphics.drawString(font, part, x, rowY, line.color() | 0xFF000000);
 				rowY += 11;
 			}
-		} else if (tab == Tab.SERVICE && service != null) {
-			graphics.drawString(font, Component.translatable("msr3railmod.screen.columns"), x, y + 74, 0xFFAAAAAA);
-			renderTimes(graphics, x, y);
+		} else if (tab == Tab.SERVICE) {
+			renderRoute(graphics, mouseX, mouseY);
 		} else if (tab == Tab.DUTY) {
 			renderDuty(graphics, x, y);
 		} else if (tab == Tab.TIMETABLE) {
@@ -532,30 +676,7 @@ public final class ScheduleScreen extends Screen {
 					clock()), x + 210, y + 30, 0xFFFFFF55);
 		}
 		if (!data.message().isEmpty()) {
-			graphics.drawCenteredString(font, Component.translatable(data.message()), width / 2, y + 222, 0xFFFFFF55);
-		}
-	}
-
-	/** Calculated arrival offset and top speed beside each stopping station. */
-	private void renderTimes(GuiGraphics graphics, int x, int y) {
-		List<ScheduleData.Time> times = data.times().get(service.id());
-		if (dirty || times == null) {
-			graphics.drawString(font, Component.translatable(dirty ? "msr3railmod.screen.unsaved"
-					: "msr3railmod.screen.no_times"), x + 230, y + 92, 0xFFFF8080);
-			return;
-		}
-		int next = 0;
-		for (int index = 0; index < service.stops().size(); index++) {
-			if (service.stops().get(index).pass() || next >= times.size()) {
-				continue;
-			}
-			ScheduleData.Time time = times.get(next++);
-			int row = index - page * ROWS;
-			if (row >= 0 && row < ROWS) {
-				String text = index == 0 ? "0:00"
-						: String.format("%d:%02d %.0fkm/h", time.arrive() / 60, time.arrive() % 60, time.max());
-				graphics.drawString(font, text, x + 230, y + 92 + row * 22, 0xFFFFFFFF);
-			}
+			graphics.drawCenteredString(font, Component.translatable(data.message()), width / 2, height - 11, 0xFFFFFF55);
 		}
 	}
 

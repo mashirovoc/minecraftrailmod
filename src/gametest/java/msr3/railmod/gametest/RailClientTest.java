@@ -342,6 +342,7 @@ public final class RailClientTest implements FabricClientGameTest {
 		give("schedule_tool");
 		context.getInput().pressMouse(1);
 		context.waitForScreen(ScheduleScreen.class);
+		press("msr3railmod.screen.tab.line");
 
 		press("msr3railmod.screen.new");
 		type("msr3railmod.screen.line_name", "本線");
@@ -352,7 +353,7 @@ public final class RailClientTest implements FabricClientGameTest {
 		context.waitTicks(10);
 		context.takeScreenshot("12-line-editor");
 
-		press("msr3railmod.screen.tab.1");
+		press("msr3railmod.screen.tab.service");
 		press("msr3railmod.screen.new");
 		press("msr3railmod.screen.add_stop");
 		press("msr3railmod.screen.add_stop");
@@ -360,7 +361,7 @@ public final class RailClientTest implements FabricClientGameTest {
 		context.waitTicks(10);
 		context.takeScreenshot("13-service-editor");
 
-		press("msr3railmod.screen.tab.2");
+		press("msr3railmod.screen.tab.timetable");
 		int departure = serviceSeconds() + 40;
 		type("msr3railmod.screen.time", ServiceTime.format(departure));
 		press("msr3railmod.screen.add");
@@ -443,7 +444,8 @@ public final class RailClientTest implements FabricClientGameTest {
 		give("schedule_tool");
 		context.getInput().pressMouse(1);
 		context.waitForScreen(ScheduleScreen.class);
-		press("msr3railmod.screen.tab.3");
+		press("msr3railmod.screen.tab.line");
+		press("msr3railmod.screen.tab.duty");
 		press("msr3railmod.screen.assign");
 		context.waitTicks(10);
 		context.takeScreenshot("15-duty-editor");
