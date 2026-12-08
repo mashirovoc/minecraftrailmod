@@ -18,6 +18,7 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 
 import java.time.LocalTime;
@@ -46,19 +47,25 @@ public final class ScheduleEditor {
 		if (!allowed(player)) {
 			return;
 		}
-		NetworkData data = NetworkData.get(player.serverLevel());
+		String error = execute(player.serverLevel(), edit, player.getUUID());
+		send(player, false, error == null ? "msr3railmod.schedule.done" : "msr3railmod.schedule.error." + error);
+	}
+
+	/** Performs one editor operation; returns null or the key of what went wrong. */
+	public static String execute(ServerLevel level, CompoundTag edit, UUID creator) {
+		NetworkData data = NetworkData.get(level);
 		String error;
 		try {
-			error = apply(data, edit, player.getUUID());
+			error = apply(data, edit, creator);
 		} catch (RuntimeException e) {
 			error = "invalid";
 		}
 		if (error == null) {
 			data.setDirty();
 			// route points are track markers: the client map needs them
-			RailNetworking.syncAll(player.serverLevel());
+			RailNetworking.syncAll(level);
 		}
-		send(player, false, error == null ? "msr3railmod.schedule.done" : "msr3railmod.schedule.error." + error);
+		return error;
 	}
 
 	private static String apply(NetworkData data, CompoundTag edit, UUID creator) {

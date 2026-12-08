@@ -34,8 +34,16 @@ public final class DepotService {
 			return;
 		}
 		ServerLevel level = player.serverLevel();
+		String error = execute(level, action);
+		player.displayClientMessage(Component.translatable(
+				error == null ? "msr3railmod.depot.done" : "msr3railmod.depot.error." + error), false);
+		send(player, false);
+	}
+
+	/** Performs the action; returns null or the key of what went wrong. */
+	public static String execute(ServerLevel level, DepotActionPayload action) {
 		NetworkData data = NetworkData.get(level);
-		String error = switch (action.action()) {
+		return switch (action.action()) {
 			case REGISTER -> register(data, action);
 			case DELETE -> {
 				if (TrainManager.isOut(level, action.formation())) {
@@ -61,9 +69,6 @@ public final class DepotService {
 				yield null;
 			}
 		};
-		player.displayClientMessage(Component.translatable(
-				error == null ? "msr3railmod.depot.done" : "msr3railmod.depot.error." + error), false);
-		send(player, false);
 	}
 
 	private static String register(NetworkData data, DepotActionPayload action) {

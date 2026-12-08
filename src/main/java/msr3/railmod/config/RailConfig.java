@@ -67,7 +67,9 @@ public final class RailConfig {
 	}
 
 	public static final class Web {
-		public boolean enabled = false;
+		public boolean enabled = true;
+		/** Whether the passenger map can be seen without logging in. */
+		public boolean publicMap = true;
 		public int port = 8123;
 		public String bind = "127.0.0.1";
 	}

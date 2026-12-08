@@ -118,7 +118,8 @@ public final class Demo {
 				for (String line : new String[] {
 						"【手動運転】 ← と → を1回ずつ押してドアを閉める → ↑ を何回か押して発車",
 						"↑ 加速側  ↓ ブレーキ側  B 非常ブレーキ  H 警笛  G 自動運転に戻す",
-						"駅は画面左上の「あと○m」が0付近で停める。やり直しは /rail demo"}) {
+						"駅は画面左上の「あと○m」が0付近で停める。やり直しは /rail demo",
+						"Webマップと編集画面は /rail web"}) {
 					player.sendSystemMessage(Component.literal(line));
 				}
 				RailMod.LOGGER.info("Demo ready: player is driving");

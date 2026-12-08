@@ -1,4 +1,7 @@
 {
+  "msr3railmod.web.off": "The web server is not running (check web.enabled in the config)",
+  "msr3railmod.web.code": "Web login: name %s, code %s (valid once, for 5 minutes)",
+  "msr3railmod.web.open": "Click here to log in: %s",
   "msr3railmod.screen.build": "Build a train",
   "msr3railmod.screen.car_add": "+ Add",
   "msr3railmod.screen.car_left": "<-",

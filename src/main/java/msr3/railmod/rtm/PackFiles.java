@@ -31,7 +31,8 @@ public final class PackFiles {
 	}
 
 	/** All file names in the pack, with forward slashes. */
-	public static List<String> list(Path pack) throws IOException {
+	// synchronized: ZipFile with a custom charset is not safe to use from several threads at once
+	public static synchronized List<String> list(Path pack) throws IOException {
 		if (inner(pack) != null) {
 			return new ArrayList<>(nested(pack).keySet());
 		}
@@ -50,7 +51,7 @@ public final class PackFiles {
 	}
 
 	/** Reads the file whose name is 'path' or ends with "/path". */
-	public static byte[] read(Path pack, String path) throws IOException {
+	public static synchronized byte[] read(Path pack, String path) throws IOException {
 		if (inner(pack) != null) {
 			for (var entry : nested(pack).entrySet()) {
 				if (entry.getKey().equals(path) || entry.getKey().endsWith("/" + path)) {

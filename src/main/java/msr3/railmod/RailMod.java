@@ -7,6 +7,7 @@ import msr3.railmod.net.RailNetworking;
 import msr3.railmod.rtm.RtmPacks;
 import msr3.railmod.sim.Daylight;
 import msr3.railmod.sim.Demo;
+import msr3.railmod.web.WebServer;
 import msr3.railmod.sim.ScheduleRunner;
 import msr3.railmod.sim.TrainManager;
 import msr3.railmod.track.NetworkData;
@@ -58,6 +59,7 @@ public final class RailMod implements ModInitializer {
 		ScheduleRunner.register();
 		Daylight.register();
 		Demo.register();
+		WebServer.register();
 		RailItems.register();
 		RailNetworking.register();
 		CommandRegistrationCallback.EVENT.register((dispatcher, registries, environment) -> RailCommand.register(dispatcher));

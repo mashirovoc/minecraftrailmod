@@ -18,6 +18,8 @@ import msr3.railmod.sim.TrainManager;
 import msr3.railmod.track.NetworkData;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
+import msr3.railmod.web.WebServer;
+import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
 
 import java.io.IOException;
@@ -42,6 +44,8 @@ public final class RailCommand {
 								.then(Commands.argument("name", StringArgumentType.greedyString())
 										.executes(context -> stop(context.getSource(),
 												StringArgumentType.getString(context, "name"))))))
+				.then(Commands.literal("web")
+						.executes(context -> webCode(context.getSource())))
 				.then(Commands.literal("role")
 						.executes(context -> {
 							var player = context.getSource().getPlayerOrException();
@@ -122,6 +126,25 @@ public final class RailCommand {
 			Roles.setBuilder(context.getSource().getServer(), profile.getId(), builder);
 			showRole(context.getSource(), profile);
 		}
+		return 1;
+	}
+
+	/** Gives the player their own one-time web login code, with a link that logs in directly. */
+	private static int webCode(CommandSourceStack source) throws CommandSyntaxException {
+		var player = source.getPlayerOrException();
+		String url = WebServer.url();
+		if (url == null) {
+			source.sendFailure(Component.translatable("msr3railmod.web.off"));
+			return 0;
+		}
+		String name = player.getGameProfile().getName();
+		String code = WebServer.AUTH.issue(player.getUUID(), name);
+		String link = url + "#login=" + java.net.URLEncoder.encode(name, java.nio.charset.StandardCharsets.UTF_8)
+				+ ":" + code;
+		source.sendSuccess(() -> Component.translatable("msr3railmod.web.code", name, code), false);
+		source.sendSuccess(() -> Component.translatable("msr3railmod.web.open", url)
+				.withStyle(style -> style.withClickEvent(new ClickEvent(ClickEvent.Action.OPEN_URL, link))
+						.withUnderlined(true).withColor(0x55CCFF)), false);
 		return 1;
 	}
 }
