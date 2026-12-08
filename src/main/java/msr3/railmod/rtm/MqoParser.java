@@ -85,7 +85,8 @@ public final class MqoParser {
 				for (int i = 0; i < corners.length; i++) {
 					corners[i] = flip(face.corners()[i], bit);
 				}
-				ModelData.Face copy = new ModelData.Face(face.object(), face.material(), corners, face.uv(), flip(face.normal(), bit));
+				// a reflection turns the winding round, so turn it back
+				ModelData.Face copy = reversed(face.object(), face.material(), corners, face.uv(), flip(face.normal(), bit));
 				copies.add(copy);
 				faces.add(copy);
 			}
@@ -121,7 +122,21 @@ public final class MqoParser {
 		Matcher material = MATERIAL.matcher(line);
 		int index = material.find() ? Integer.parseInt(material.group(1)) : -1;
 		String name = index >= 0 && index < materials.size() ? materials.get(index) : "";
-		// mqo faces wind clockwise seen from the front
-		faces.add(new ModelData.Face(object, name, corners, uv, ModelData.normal(corners[0], corners[2], corners[1])));
+		// mqo faces wind clockwise seen from the front; ModelData wants them anticlockwise
+		faces.add(reversed(object, name, corners, uv, ModelData.normal(corners[0], corners[2], corners[1])));
+	}
+
+	/** The face with its corners (and their texture points) taken the other way round. */
+	private static ModelData.Face reversed(String object, String material, Vec[] corners, float[] uv, Vec normal) {
+		int n = corners.length;
+		Vec[] turned = new Vec[n];
+		float[] points = new float[n * 2];
+		for (int i = 0; i < n; i++) {
+			int from = (n - i) % n;
+			turned[i] = corners[from];
+			points[i * 2] = uv[from * 2];
+			points[i * 2 + 1] = uv[from * 2 + 1];
+		}
+		return new ModelData.Face(object, material, turned, points, normal);
 	}
 }

@@ -10,6 +10,10 @@
     "main": ["msr3.railmod.RailMod"],
     "client": ["msr3.railmod.client.RailModClient"]
   },
+  "mixins": [
+    "msr3railmod.mixins.json",
+    {"config": "msr3railmod.client.mixins.json", "environment": "client"}
+  ],
   "depends": {
     "fabricloader": ">=0.16.0",
     "minecraft": "~1.21.4",

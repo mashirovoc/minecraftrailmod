@@ -19,6 +19,9 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 
+import java.util.ArrayList;
+import java.util.List;
+
 /** The visible, rideable form of one car. The server's train simulation moves it. */
 public final class CarEntity extends Entity {
 	private static final EntityDataAccessor<Float> LENGTH =
@@ -46,6 +49,20 @@ public final class CarEntity extends Entity {
 			SynchedEntityData.defineId(CarEntity.class, EntityDataSerializers.INT);
 	private static final EntityDataAccessor<Boolean> LEAD =
 			SynchedEntityData.defineId(CarEntity.class, EntityDataSerializers.BOOLEAN);
+
+	/** Where each rider is in the car, by entity id: {x, z, seated}. */
+	private static final EntityDataAccessor<CompoundTag> RIDERS =
+			SynchedEntityData.defineId(CarEntity.class, EntityDataSerializers.COMPOUND_TAG);
+	/** Half the width a rider can walk in. */
+	public static final double AISLE = 1.15;
+
+	/** A rider's place in car coordinates (+z towards the first car, +x its left). */
+	public record Rider(float x, float z, boolean seated) {
+	}
+
+	// on a client, the local player's own place: it moves at once, without waiting for the server
+	private int ownRider = -1;
+	private Rider ownPlace;
 
 	// client-side door animation for the built-in car, 0 shut to 1 open
 	private float leftDoor;
@@ -97,6 +114,7 @@ public final class CarEntity extends Entity {
 		builder.define(PITCH, 0f);
 		builder.define(END, 0);
 		builder.define(SIGN, 0);
+		builder.define(RIDERS, new CompoundTag());
 	}
 
 	/** The rider sitting in the cab (entity id or -1), and which end the cab is at (1 or -1). */
@@ -254,6 +272,9 @@ public final class CarEntity extends Entity {
 			return InteractionResult.PASS;
 		}
 		if (!level().isClientSide) {
+			// get on standing, at the nearest place to where the player was
+			Vec3 near = toLocal(player.position());
+			setRider(player.getId(), (float) near.x, (float) near.z, false);
 			player.startRiding(this);
 		}
 		return InteractionResult.SUCCESS;
@@ -270,22 +291,114 @@ public final class CarEntity extends Entity {
 		return getPassengers().size() < (vehicle == null ? VehicleSpec.BUILT_IN : vehicle.spec()).seats();
 	}
 
-	/** Two rows of seats along the car. */
+	/** World position to car coordinates. */
+	public Vec3 toLocal(Vec3 world) {
+		return world.subtract(position()).yRot(getYRot() * Mth.DEG_TO_RAD);
+	}
+
+	public Vec3 toWorld(double x, double y, double z) {
+		return position().add(new Vec3(x, y, z).yRot(-getYRot() * Mth.DEG_TO_RAD));
+	}
+
+	private RtmVehicle vehicle() {
+		return RtmPacks.vehicles().get(model());
+	}
+
+	/** Height of the floor above the track. */
+	public double floorHeight() {
+		RtmVehicle vehicle = vehicle();
+		if (vehicle == null) {
+			return 1.15;
+		}
+		double seat = vehicle.seats().isEmpty() ? 0.2 : vehicle.seats().get(0).y();
+		return MODEL_HEIGHT + Math.max(0, Math.min(0.6, seat)) + 0.04;
+	}
+
+	/** How far a rider can walk towards each end: {back, front}. A cab is not walked into. */
+	public double[] walkRange() {
+		double half = carLength() / 2 - 0.3;
+		double back = -half;
+		double front = half;
+		RtmVehicle vehicle = vehicle();
+		if (end() != 0) {
+			double cab = vehicle == null ? end() * (half - 1.5)
+					: vehicle.cab().z() * (reversed() ? -1 : 1);
+			if (cab > 0) {
+				front = Math.min(front, cab - 0.9);
+			} else {
+				back = Math.max(back, cab + 0.9);
+			}
+		}
+		return new double[] {back, front};
+	}
+
+	/** The passenger seats, in car coordinates. */
+	public List<Vec3> seatPlaces() {
+		List<Vec3> places = new ArrayList<>();
+		RtmVehicle vehicle = vehicle();
+		int turn = reversed() ? -1 : 1;
+		if (vehicle != null && !vehicle.seats().isEmpty()) {
+			vehicle.seats().forEach(s -> places.add(new Vec3(s.x() * turn, 0, s.z() * turn)));
+		} else {
+			for (int i = 0; i < 16; i++) {
+				places.add(new Vec3(i % 2 == 0 ? 0.85 : -0.85, 0, (i / 2) * 1.8 - 6.3));
+			}
+		}
+		return places;
+	}
+
+	public boolean isDriver(Entity entity) {
+		return entity.getId() == entityData.get(DRIVER);
+	}
+
+	public Rider rider(int entity) {
+		if (entity == ownRider && ownPlace != null) {
+			return ownPlace;
+		}
+		CompoundTag all = entityData.get(RIDERS);
+		String key = Integer.toString(entity);
+		if (!all.contains(key)) {
+			return new Rider(0, 0, false);
+		}
+		CompoundTag tag = all.getCompound(key);
+		return new Rider(tag.getFloat("x"), tag.getFloat("z"), tag.getBoolean("s"));
+	}
+
+	/** Server side; the place is kept inside the car. */
+	public void setRider(int entity, float x, float z, boolean seated) {
+		double[] range = walkRange();
+		CompoundTag all = entityData.get(RIDERS).copy();
+		// drop those who have left, so the list cannot grow
+		for (String key : List.copyOf(all.getAllKeys())) {
+			if (getPassengers().stream().noneMatch(p -> Integer.toString(p.getId()).equals(key))) {
+				all.remove(key);
+			}
+		}
+		CompoundTag tag = new CompoundTag();
+		tag.putFloat("x", Float.isFinite(x) ? (float) Mth.clamp(x, -AISLE, AISLE) : 0);
+		tag.putFloat("z", Float.isFinite(z) ? (float) Mth.clamp(z, range[0], range[1]) : 0);
+		tag.putBoolean("s", seated);
+		all.put(Integer.toString(entity), tag);
+		entityData.set(RIDERS, all);
+	}
+
+	/** Client side: the local player's place, or null to use what the server says. */
+	public void setOwnRider(int entity, Rider place) {
+		ownRider = entity;
+		ownPlace = place;
+	}
+
+	/** Riders stand where they walked to (or sit); the driver sits in the cab. */
 	@Override
 	protected Vec3 getPassengerAttachmentPoint(Entity passenger, EntityDimensions dimensions, float scale) {
-		int seat = Math.max(0, getPassengers().indexOf(passenger));
-		RtmVehicle vehicle = RtmPacks.vehicles().get(model());
+		RtmVehicle vehicle = vehicle();
 		int turn = reversed() ? -1 : 1;
-		double x = seat % 2 == 0 ? 0.85 : -0.85;
-		double y = 1.25;
-		double z = (seat / 2) * 1.8 - 6.3;
-		if (vehicle != null && !vehicle.seats().isEmpty()) {
-			var place = vehicle.seats().get(seat % vehicle.seats().size());
-			x = place.x() * turn;
-			y = MODEL_HEIGHT + place.y() - 0.2;
-			z = place.z() * turn;
-		}
-		if (passenger.getId() == entityData.get(DRIVER)) {
+		Rider rider = rider(passenger.getId());
+		// a player hangs 0.6 below the attachment point: standing, the feet are on the floor
+		double x = rider.x();
+		double y = floorHeight() + (rider.seated() ? 0.35 : 0.6);
+		double z = rider.z();
+		if (isDriver(passenger)) {
 			if (vehicle != null) {
 				// end cars face outwards, so the pack's first cab is the leading one
 				x = vehicle.cab().x() * turn;
@@ -301,11 +414,13 @@ public final class CarEntity extends Entity {
 		return new Vec3(x, y, z).yRot(-getYRot() * Mth.DEG_TO_RAD);
 	}
 
-	/** Beside the car, on an open door side if there is one. */
+	/** Beside the car where the rider was, on an open door side if there is one. */
 	@Override
 	public Vec3 getDismountLocationForPassenger(LivingEntity passenger) {
-		double side = !doorOpen(true) && doorOpen(false) ? -2.4 : 2.4;
-		return position().add(new Vec3(side, 1.2, 0).yRot(-getYRot() * Mth.DEG_TO_RAD));
+		boolean left = doorOpen(true);
+		boolean right = doorOpen(false);
+		double side = left == right ? (rider(passenger.getId()).x() < 0 ? -2.3 : 2.3) : left ? 2.3 : -2.3;
+		return toWorld(side, 1.2, rider(passenger.getId()).z());
 	}
 
 	@Override

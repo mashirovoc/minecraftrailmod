@@ -1,0 +1,12 @@
+{
+  "required": true,
+  "package": "msr3.railmod.client.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "client": [
+    "PlayerRendererMixin",
+    "WeatherEffectRendererMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

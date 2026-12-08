@@ -69,7 +69,7 @@ public final class PackModels {
 		}
 		var pose = matrices.last();
 		for (Batch batch : batches.get()) {
-			VertexConsumer solid = consumers.getBuffer(RenderType.entityCutoutNoCull(batch.solid()));
+			VertexConsumer solid = consumers.getBuffer(RenderType.entityCutout(batch.solid()));
 			batch.faces().forEach(face -> vertices(solid, pose, face, light));
 			if (batch.glass() != null) {
 				VertexConsumer glass = consumers.getBuffer(RenderType.entityTranslucent(batch.glass()));
@@ -89,7 +89,7 @@ public final class PackModels {
 		for (Batch batch : batches.get()) {
 			// pass 0 is the solid pass, pass 1 the see-through one
 			for (int pass = 0; pass <= (batch.glass() != null ? 1 : 0); pass++) {
-				VertexConsumer buffer = consumers.getBuffer(pass == 0 ? RenderType.entityCutoutNoCull(batch.solid())
+				VertexConsumer buffer = consumers.getBuffer(pass == 0 ? RenderType.entityCutout(batch.solid())
 						: RenderType.entityTranslucent(batch.glass()));
 				for (ScriptHost.Draw draw : draws) {
 					if (draw.pass() != pass) {

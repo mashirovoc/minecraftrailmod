@@ -39,6 +39,8 @@ public final class CarEffects {
 	private static int soundCar = -1;
 	private static int lastDoors;
 	private static int soundDoors;
+	/** Ticks left in which one-off sounds are dropped, after turning to another car. */
+	private static int settling;
 	/** Names of the sounds started so far, for the in-game test. */
 	public static final Set<String> PLAYED = new HashSet<>();
 
@@ -116,11 +118,14 @@ public final class CarEffects {
 		if (next != soundCar) {
 			stopSounds();
 			soundCar = next;
+			// a script remembers each car's doors from before: let it catch up in silence
+			settling = 10;
 			lastDoors = nearest == null ? 0 : doors(nearest);
 			soundDoors = lastDoors;
 		}
 		if (nearest != null) {
 			sound(client, nearest);
+			settling = Math.max(0, settling - 1);
 		}
 	}
 
@@ -193,6 +198,9 @@ public final class CarEffects {
 		loop(client, "rolling", () -> new CarSound(car, SoundEvents.MINECART_RIDING, true, 0.1f, 1),
 				speed < 1 ? 0 : Math.min(0.6f, speed / 100), 0.7f + Math.min(1, speed / 100));
 		int doors = doors(car);
+		if (settling > 0) {
+			lastDoors = doors;
+		}
 		if (doors != lastDoors) {
 			var event = (doors & ~lastDoors) != 0 ? SoundEvents.IRON_DOOR_OPEN : SoundEvents.IRON_DOOR_CLOSE;
 			client.getSoundManager().play(new CarSound(car, event, false, 1, 0.9f).heardUpTo(Falloff.DOORS));
@@ -216,7 +224,7 @@ public final class CarEffects {
 		};
 		if (command.loop()) {
 			loop(client, command.sound(), create, command.volume(), command.pitch());
-		} else if (command.volume() > 0.02f) {
+		} else if (command.volume() > 0.02f && settling == 0) {
 			CarSound sound = create.get();
 			if (sound != null && command.sound().contains("door")) {
 				sound.heardUpTo(Falloff.DOORS);

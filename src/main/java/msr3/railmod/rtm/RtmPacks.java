@@ -177,7 +177,13 @@ public final class RtmPacks {
 		double deceleration = clamp(number(root, "deceleration", base.deceleration() / 400) * 400, 0.3, 2.5);
 
 		List<Vec> seats = new ArrayList<>();
-		if (root.has("seatPos")) {
+		if (root.has("slotPos")) {
+			for (JsonElement seat : root.getAsJsonArray("slotPos")) {
+				if (seats.size() < 64) {
+					seats.add(vec(seat.getAsJsonArray()));
+				}
+			}
+		} else if (root.has("seatPos")) {
 			for (JsonElement seat : root.getAsJsonArray("seatPos")) {
 				if (seats.size() < 64) {
 					seats.add(vec(seat.getAsJsonArray()).scale(1 / 16.0));

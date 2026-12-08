@@ -297,6 +297,8 @@ public final class TrainManager {
 					car.setCarLength((float) train.formation().units().get(i).spec().carLength());
 					car.setModel(train.formation().units().get(i).model(), train.formation().units().get(i).reversed());
 					car.moveTo(p.x(), p.y(), p.z(), yaw, pitch);
+					// doors already as they are, or the client would hear them move on appearing
+					car.setDoors(left, right);
 					level.addFreshEntity(car);
 				}
 			} else if ((!near || !ticking) && car.getPassengers().isEmpty()) {

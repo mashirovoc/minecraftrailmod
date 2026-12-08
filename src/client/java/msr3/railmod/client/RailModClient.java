@@ -79,6 +79,8 @@ public final class RailModClient implements ClientModInitializer {
 			}
 		};
 		CarEffects.register();
+		msr3.railmod.client.ClientWalking.register();
+		WorldRenderEvents.AFTER_ENTITIES.register(msr3.railmod.client.render.Headlights::render);
 		ClientPlayNetworking.registerGlobalReceiver(HornPayload.TYPE,
 				(payload, context) -> CarEffects.horn(payload.car()));
 		ClientPlayNetworking.registerGlobalReceiver(ReloadPayload.TYPE, (payload, context) -> {
