@@ -68,6 +68,10 @@ public final class RailConfig {
 
 	public static final class Web {
 		public boolean enabled = true;
+		/** The address people use when a reverse proxy publishes the site, e.g. "https://rail.example.com/". */
+		public String publicUrl = "";
+		/** Proxies whose X-Forwarded-For is believed. */
+		public java.util.List<String> trustedProxies = java.util.List.of("127.0.0.1", "0:0:0:0:0:0:0:1");
 		/** Whether the passenger map can be seen without logging in. */
 		public boolean publicMap = true;
 		public int port = 8123;
@@ -111,6 +115,10 @@ public final class RailConfig {
 		LocalTime.parse(serviceDayStart);
 		if (fare.blocksPerKm <= 0) {
 			throw new IOException("fare.blocksPerKm must be positive");
+		}
+		if (web.publicUrl == null || web.trustedProxies == null
+				|| !web.publicUrl.isBlank() && !web.publicUrl.matches("https?://[^/\\s]+(/.*)?")) {
+			throw new IOException("web.publicUrl must be empty or an http(s) address");
 		}
 		if (web.port < 1 || web.port > 65535) {
 			throw new IOException("web.port must be 1-65535");

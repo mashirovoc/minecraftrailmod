@@ -1,4 +1,5 @@
 {
+  "msr3railmod.web.revoked": "Ended the web sessions of %s (%s)",
   "msr3railmod.web.off": "The web server is not running (check web.enabled in the config)",
   "msr3railmod.web.code": "Web login: name %s, code %s (valid once, for 5 minutes)",
   "msr3railmod.web.open": "Click here to log in: %s",

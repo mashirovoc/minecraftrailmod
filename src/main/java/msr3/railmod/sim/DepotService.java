@@ -76,7 +76,8 @@ public final class DepotService {
 			return "no_depot";
 		}
 		String name = action.name().strip();
-		if (name.isEmpty() || data.formations().values().stream().anyMatch(f -> f.name().equals(name))) {
+		if (name.isEmpty() || name.length() > 32
+				|| data.formations().values().stream().anyMatch(f -> f.name().equals(name))) {
 			return "name";
 		}
 		// an explicit car list, or that many built-in cars

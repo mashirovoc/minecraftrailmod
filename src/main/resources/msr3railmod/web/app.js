@@ -3,6 +3,7 @@
 const NONE = '00000000-0000-0000-0000-000000000000';
 const ERRORS = {
   bad_code: 'ユーザー名かコードが違います(ゲーム内で /rail web を実行して新しいコードを発行してください)',
+  slow_down: 'アクセスが多すぎます。少し待ってください', login: 'ログインしてください',
   forbidden: '権限がありません', invalid: '入力が正しくありません', conflict: '他の人が先に変更しました。読み直しました',
   time: '時刻の形式が正しくありません', no_service: '路線がありません', no_formation: '編成がありません',
   name: '名前が空か、同じ名前があります', cars: '両数が正しくありません', full: '車庫がいっぱいです', no_depot: '車庫がありません',
@@ -42,7 +43,7 @@ function toast(text, bad) {
   t.timer = setTimeout(() => t.className = '', 3500);
 }
 async function api(path, body) {
-  const res = await fetch('/api/' + path, body === undefined ? {} :
+  const res = await fetch('api/' + path, body === undefined ? {} :
     { method: 'POST', headers: { 'X-Rail': '1', 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error || res.status);
@@ -451,7 +452,7 @@ class Viewer {
     if (this.model !== model) return;
     const textures = {};
     this.parts = data.parts.map(p => ({ ...this.buffer(p.data),
-      texture: textures[p.texture] || (textures[p.texture] = this.texture('/api/texture?id=' + encodeURIComponent(model) + '&file=' + encodeURIComponent(p.texture))) }));
+      texture: textures[p.texture] || (textures[p.texture] = this.texture('api/texture?id=' + encodeURIComponent(model) + '&file=' + encodeURIComponent(p.texture))) }));
   }
   draw() {
     const gl = this.gl, c = this.canvas;
@@ -599,7 +600,7 @@ async function reload() {
 }
 function loginDialog() {
   const name = h('input', { placeholder: 'ユーザー名(Minecraftの名前)', autocomplete: 'username' });
-  const code = h('input', { placeholder: 'ワンタイムコード', autocomplete: 'one-time-code', maxLength: 8, style: 'text-transform:uppercase;letter-spacing:3px' });
+  const code = h('input', { placeholder: 'ワンタイムコード', autocomplete: 'one-time-code', maxLength: 11, style: 'text-transform:uppercase;letter-spacing:3px' });
   const dialog = h('div', { class: 'modal', onclick: e => { if (e.target === dialog) dialog.remove(); } },
     h('form', { class: 'card', onsubmit: async e => { e.preventDefault(); if (await login(name.value, code.value)) dialog.remove(); } },
       h('h2', {}, 'ログイン'), h('div', { class: 'dim' }, 'ゲーム内のチャットで /rail web と入力すると、コードが表示されます(5分間有効)。'),
@@ -625,11 +626,14 @@ async function start() {
 }
 (async () => {
   // a link from the game logs in directly: #login=name:code (kept out of server logs)
-  const m = /^#login=([^:]+):([A-Za-z0-9]+)$/.exec(location.hash);
+  const m = /^#login=([^:]+):([A-Za-z0-9-]+)$/.exec(location.hash);
   const page = location.hash.slice(1);
   if (m) {
     history.replaceState(null, '', location.pathname);
-    try { await api('login', { name: decodeURIComponent(m[1]), code: m[2] }); } catch (e) { toast(ERRORS[e.message] || e.message, true); }
+    // a link never replaces an existing login: nobody can be switched into another account by a link
+    try {
+      if (!(await api("me")).name) await api("login", { name: decodeURIComponent(m[1]), code: m[2] });
+    } catch (e) { toast(ERRORS[e.message] || e.message, true); }
   } else if (page.startsWith("vehicles/")) {
     // a link to one vehicle
     state.tab = "vehicles";

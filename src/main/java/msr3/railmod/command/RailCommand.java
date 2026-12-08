@@ -23,6 +23,8 @@ import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
 
 import java.io.IOException;
+import java.util.Collection;
+import java.util.List;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 
@@ -45,7 +47,14 @@ public final class RailCommand {
 										.executes(context -> stop(context.getSource(),
 												StringArgumentType.getString(context, "name"))))))
 				.then(Commands.literal("web")
-						.executes(context -> webCode(context.getSource())))
+						.executes(context -> webCode(context.getSource()))
+						.then(Commands.literal("logout").executes(context -> revoke(context.getSource(),
+								List.of(context.getSource().getPlayerOrException().getGameProfile()))))
+						.then(Commands.literal("revoke")
+								.requires(RailPermissions.require(RailPermissions.ADMIN))
+								.then(Commands.argument("player", GameProfileArgument.gameProfile())
+										.executes(context -> revoke(context.getSource(),
+												GameProfileArgument.getGameProfiles(context, "player"))))))
 				.then(Commands.literal("role")
 						.executes(context -> {
 							var player = context.getSource().getPlayerOrException();
@@ -77,6 +86,7 @@ public final class RailCommand {
 			return 0;
 		}
 		RailMod.loadPacks();
+		WebServer.forgetModels();
 		source.getServer().getPlayerList().getPlayers()
 				.forEach(player -> ServerPlayNetworking.send(player, new ReloadPayload()));
 		source.getServer().getAllLevels().forEach(RailNetworking::syncAll);
@@ -145,6 +155,15 @@ public final class RailCommand {
 		source.sendSuccess(() -> Component.translatable("msr3railmod.web.open", url)
 				.withStyle(style -> style.withClickEvent(new ClickEvent(ClickEvent.Action.OPEN_URL, link))
 						.withUnderlined(true).withColor(0x55CCFF)), false);
+		return 1;
+	}
+
+	/** Ends the web sessions of the players, e.g. after a lost phone or a shared screen. */
+	private static int revoke(CommandSourceStack source, Collection<GameProfile> players) {
+		for (GameProfile profile : players) {
+			int ended = WebServer.AUTH.revoke(profile.getId());
+			source.sendSuccess(() -> Component.translatable("msr3railmod.web.revoked", profile.getName(), ended), false);
+		}
 		return 1;
 	}
 }
