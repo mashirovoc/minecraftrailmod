@@ -1,3 +1,0 @@
-[21:22:30] [Test worker/WARN]: Skipping mods/RTM/train/ModelTrain_broken.json in pack.zip: com.google.gson.JsonSyntaxException: java.io.EOFException: End of input at line 1 column 2 path $.
-[21:22:30] [Test worker/INFO]: Loaded 1 vehicle(s) from packs
-[21:22:30] [Test worker/INFO]: Loaded 0 vehicle(s) from packs

@@ -6,3 +6,4 @@ out/
 *.iml
 # third-party model packs must not be redistributed
 *.zip
+logs/
