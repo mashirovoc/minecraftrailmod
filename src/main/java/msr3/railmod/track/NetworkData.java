@@ -52,6 +52,19 @@ public final class NetworkData extends SavedData {
 		return formations;
 	}
 
+	private long revision;
+
+	/** Grows with every change, for caches. */
+	public long revision() {
+		return revision;
+	}
+
+	@Override
+	public void setDirty() {
+		revision++;
+		super.setDirty();
+	}
+
 	public TrackNetwork network() {
 		return network;
 	}

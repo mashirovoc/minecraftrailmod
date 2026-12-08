@@ -20,8 +20,15 @@ public final class Train {
 		RUNNING, DOORS_OPEN, DOORS_CLOSING, HALTED, DONE
 	}
 
-	/** A place to stop. departure is service-day seconds, or NaN to leave after the dwell time. */
-	public record Call(UUID target, List<UUID> via, double departure) {
+	/**
+	 * A place to stop. departure is epoch seconds, or NaN to leave after the dwell time.
+	 * minWait overrides the minimum stop of a timetabled call (used for turnarounds).
+	 */
+	public record Call(UUID target, List<UUID> via, double departure, double minWait) {
+		public Call(UUID target, List<UUID> via, double departure) {
+			this(target, via, departure, Double.NaN);
+		}
+
 		public static Call at(UUID target) {
 			return new Call(target, List.of(), Double.NaN);
 		}
@@ -33,7 +40,7 @@ public final class Train {
 	private static final double CLOSING_SECONDS = 3;
 
 	private final Formation formation;
-	private final List<Call> calls;
+	private List<Call> calls;
 	private final Settings settings;
 	private final VehicleSpec vehicle = VehicleSpec.BUILT_IN;
 
@@ -45,6 +52,7 @@ public final class Train {
 	private double timer;
 	private double waited;
 	private boolean flipped;
+	private double delay;
 	private Phase phase = Phase.RUNNING;
 
 	private Train(Formation formation, List<Call> calls, Settings settings) {
@@ -134,7 +142,7 @@ public final class Train {
 		return true;
 	}
 
-	/** now is the current service-day time in seconds. */
+	/** now is the current time in epoch seconds. */
 	public void tick(TrackNetwork network, double dt, double now) {
 		switch (phase) {
 			case RUNNING -> run(network, dt, now);
@@ -148,7 +156,14 @@ public final class Train {
 			case DOORS_CLOSING -> {
 				timer -= dt;
 				waited += dt;
-				if (timer <= 0 && due(now, 0) && !planNext(network)) {
+				if (timer <= 0 && due(now, 0)) {
+					double planned = index == 0 ? Double.NaN : calls.get(index - 1).departure();
+					if (!Double.isNaN(planned)) {
+						delay = Math.max(0, now - planned);
+					}
+					if (planNext(network)) {
+						return;
+					}
 					phase = Phase.HALTED;
 				}
 			}
@@ -179,7 +194,9 @@ public final class Train {
 			waited = 0;
 			// a timetabled stop only needs the minimum time when the train is late
 			boolean timetabled = !Double.isNaN(calls.get(index - 1).departure());
-			timer = timetabled ? settings.minDwellSeconds() : settings.dwellSeconds() + CLOSING_SECONDS;
+			double minWait = calls.get(index - 1).minWait();
+			timer = !timetabled ? settings.dwellSeconds() + CLOSING_SECONDS
+					: Double.isNaN(minWait) ? settings.minDwellSeconds() : minWait;
 		} else {
 			phase = Phase.DOORS_CLOSING;
 			timer = 0;
@@ -251,5 +268,48 @@ public final class Train {
 		}
 		boolean carFacesSegmentForward = route.point(u).forward() != flipped;
 		return (station.doors() == DoorSide.LEFT) == (left == carFacesSegmentForward);
+	}
+
+	/**
+	 * Takes over a changed duty. Refused if it differs in the stops already made, or in
+	 * the one being driven to.
+	 */
+	public boolean replaceCalls(List<Call> next) {
+		int fixed = phase == Phase.RUNNING ? index + 1 : index;
+		if (phase == Phase.HALTED || phase == Phase.DONE || next.size() < fixed || next.size() <= index) {
+			return false;
+		}
+		for (int i = 0; i < fixed; i++) {
+			if (!next.get(i).target().equals(calls.get(i).target()) || !next.get(i).via().equals(calls.get(i).via())) {
+				return false;
+			}
+		}
+		calls = List.copyOf(next);
+		return true;
+	}
+
+	/** How late the last timetabled departure was, in seconds (SPEC §8.4). */
+	public double delay() {
+		return delay;
+	}
+
+	/**
+	 * Plays the time from 'from' to 'to' at once, so that a train restored after a restart
+	 * stands where the timetable puts it (SPEC §8.5). Waits at platforms are skipped over.
+	 */
+	public void fastForward(TrackNetwork network, double from, double to) {
+		double time = from;
+		while (time < to - 1e-6 && phase != Phase.DONE && phase != Phase.HALTED) {
+			double step = 0.1;
+			if (phase != Phase.RUNNING) {
+				double lead = phase == Phase.DOORS_OPEN ? CLOSING_SECONDS : 0;
+				double departure = index == 0 ? Double.NaN : calls.get(index - 1).departure();
+				double wait = Math.max(timer - lead, Double.isNaN(departure) ? 0 : departure - lead - time);
+				step = Math.max(0.05, wait);
+			}
+			step = Math.min(step, to - time);
+			time += step;
+			tick(network, step, time);
+		}
 	}
 }

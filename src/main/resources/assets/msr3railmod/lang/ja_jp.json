@@ -113,5 +113,17 @@
   "msr3railmod.schedule.error.invalid": "入力が不正です(名前が空など)",
   "msr3railmod.schedule.error.no_service": "運行航路がありません",
   "msr3railmod.schedule.error.no_formation": "編成がありません。車庫管理端末で登録してください",
-  "msr3railmod.schedule.error.time": "時刻の形式が不正です"
+  "msr3railmod.schedule.error.time": "時刻の形式が不正です",
+  "msr3railmod.screen.tab.3": "運用",
+  "msr3railmod.screen.unassigned": "未割当",
+  "msr3railmod.screen.free_departure": "未割当: %s ▶",
+  "msr3railmod.screen.assign": "運用に追加",
+  "msr3railmod.screen.to_depot": "→ 入庫",
+  "msr3railmod.screen.overlap": "時間が重複",
+  "msr3railmod.screen.turn": "折返し %s",
+  "msr3railmod.screen.short_turn": "折返し不足 %s",
+  "msr3railmod.train.at": "%s 停車中 / %s",
+  "msr3railmod.train.next": "次は %s / %s",
+  "msr3railmod.train.on_time": "定刻",
+  "msr3railmod.train.late": "遅れ %s秒"
 }

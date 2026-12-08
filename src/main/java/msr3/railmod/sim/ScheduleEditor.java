@@ -87,7 +87,7 @@ public final class ScheduleEditor {
 			}
 			case "deleteLine" -> data.lines().remove(edit.getUUID("id"));
 			case "deleteService" -> data.services().remove(edit.getUUID("id"));
-			case "addDepartures", "copyDepartures", "deleteDeparture" -> {
+			case "addDepartures", "copyDepartures", "deleteDeparture", "assignDeparture" -> {
 				return timetable(data, edit);
 			}
 			default -> {
@@ -109,8 +109,15 @@ public final class ScheduleEditor {
 			return null;
 		}
 		UUID formation = edit.getUUID("formation");
-		if (!data.formations().containsKey(formation)) {
+		if (!formation.equals(Departure.UNASSIGNED) && !data.formations().containsKey(formation)) {
 			return "no_formation";
+		}
+		if (edit.getString("op").equals("assignDeparture")) {
+			UUID departure = edit.getUUID("departure");
+			ScheduleRunner.forget(departure);
+			data.services().put(service.id(), service.withDepartures(service.departures().stream()
+					.map(d -> d.id().equals(departure) ? new Departure(d.id(), d.time(), formation) : d).toList()));
+			return null;
 		}
 		List<Departure> added;
 		if (edit.getString("op").equals("copyDepartures")) {
@@ -146,6 +153,8 @@ public final class ScheduleEditor {
 		CompoundTag state = new CompoundTag();
 		state.putString("message", message);
 		state.putInt("dayStart", LocalTime.parse(RailMod.config().serviceDayStart).toSecondOfDay());
+		state.putInt("minTurnaround", RailMod.config().schedule.minTurnaroundSec);
+		state.putInt("stayOut", RailMod.config().schedule.stayOutMin * 60);
 		ListTag lines = new ListTag();
 		data.lines().values().forEach(line -> lines.add(ScheduleNbt.write(line)));
 		state.put("lines", lines);

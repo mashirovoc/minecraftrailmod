@@ -37,6 +37,11 @@ public final class ServiceTime {
 		return new Now(date, seconds);
 	}
 
+	/** The instant of a service-day time on an operating date, as epoch seconds. */
+	public double epochSeconds(LocalDate date, double seconds) {
+		return date.atStartOfDay(zone).toEpochSecond() + seconds;
+	}
+
 	/** Times before the start of the service day are taken to be after midnight. */
 	public int normalize(int seconds) {
 		return seconds < dayStart ? seconds + 86400 : seconds;

@@ -27,7 +27,7 @@ import java.util.function.Consumer;
 /** Line, service and timetable editor (SPEC §14.1). */
 public final class ScheduleScreen extends Screen {
 	private enum Tab {
-		LINE, SERVICE, TIMETABLE
+		LINE, SERVICE, TIMETABLE, DUTY
 	}
 
 	private static final int[] COLORS = {0xE04040, 0xF08020, 0xE0C020, 0x30A050, 0x20A0C0, 0x3060E0, 0x9050C0,
@@ -35,6 +35,7 @@ public final class ScheduleScreen extends Screen {
 	private static final int[] DWELLS = {-1, 10, 20, 30, 45, 60, 90, 120};
 	private static final int ROWS = 5;
 	private static final int CELLS = 12;
+	private static final int DUTY_ROWS = 5;
 
 	private static Tab tab = Tab.LINE;
 	private static int lineIndex;
@@ -97,18 +98,19 @@ public final class ScheduleScreen extends Screen {
 		Tab[] tabs = Tab.values();
 		for (int i = 0; i < tabs.length; i++) {
 			Tab target = tabs[i];
-			Button button = button(x + i * 82, y, 80, "msr3railmod.screen.tab." + target.ordinal(), () -> {
+			Button button = button(x + i * 62, y, 60, "msr3railmod.screen.tab." + target.ordinal(), () -> {
 				tab = target;
 				page = 0;
 				rebuildWidgets();
 			});
 			button.active = tab != target;
 		}
-		button(x + 246, y, 74, "msr3railmod.screen.done", this::onClose);
+		button(x + 248, y, 72, "msr3railmod.screen.done", this::onClose);
 		switch (tab) {
 			case LINE -> initLine(x, y);
 			case SERVICE -> initService(x, y);
 			case TIMETABLE -> initTimetable(x, y);
+			case DUTY -> initDuty(x, y);
 		}
 	}
 
@@ -253,7 +255,10 @@ public final class ScheduleScreen extends Screen {
 		if (service == null || service.version() == 0) {
 			return;
 		}
-		ScheduleData.Train train = pick(data.formations(), formationPick);
+		List<ScheduleData.Train> choices = new ArrayList<>(data.formations());
+		choices.add(new ScheduleData.Train(Departure.UNASSIGNED,
+				Component.translatable("msr3railmod.screen.unassigned").getString(), 0));
+		ScheduleData.Train train = pick(choices, formationPick);
 		button(x, y + 48, 150, Component.translatable("msr3railmod.screen.formation_pick",
 				train == null ? "-" : train.name()), () -> {
 			formationPick++;
@@ -288,7 +293,7 @@ public final class ScheduleScreen extends Screen {
 		page = Math.max(0, Math.min(page, (departures.size() - 1) / CELLS));
 		for (int cell = 0; cell < CELLS && page * CELLS + cell < departures.size(); cell++) {
 			Departure departure = departures.get(page * CELLS + cell);
-			String name = data.formations().stream().filter(f -> f.id().equals(departure.formation()))
+			String name = choices.stream().filter(f -> f.id().equals(departure.formation()))
 					.map(ScheduleData.Train::name).findFirst().orElse("?");
 			button(x + cell % 3 * 107, y + 118 + cell / 3 * 20, 105,
 					Component.literal(ServiceTime.format(departure.time()) + " " + name + " ×"), () -> {
@@ -307,7 +312,7 @@ public final class ScheduleScreen extends Screen {
 		if (train == null || start == null || end == null) {
 			data = new ScheduleData(data.lines(), data.services(), data.times(), data.formations(),
 					train == null ? "msr3railmod.schedule.error.no_formation" : "msr3railmod.schedule.error.time",
-					data.dayStart());
+					data.dayStart(), data.minTurnaround(), data.stayOut());
 			return;
 		}
 		CompoundTag tag = operation("addDepartures");
@@ -317,6 +322,86 @@ public final class ScheduleScreen extends Screen {
 		tag.putInt("to", end);
 		tag.putInt("interval", Math.max(0, seconds(intervalText)) * 60);
 		ClientPlayNetworking.send(new ScheduleEditPayload(tag));
+	}
+
+	/** One departure of some service, as shown on the duty tab. */
+	private record Work(Service service, Departure departure, int time, int arrival) {
+	}
+
+	private List<Work> work(UUID formation) {
+		List<Work> result = new ArrayList<>();
+		for (Service each : data.services()) {
+			List<ScheduleData.Time> times = data.times().get(each.id());
+			for (Departure departure : each.departures()) {
+				if (departure.formation().equals(formation)) {
+					int time = departure.time() < data.dayStart() ? departure.time() + 86400 : departure.time();
+					int arrival = times == null ? time : time + times.get(times.size() - 1).arrive();
+					result.add(new Work(each, departure, time, arrival));
+				}
+			}
+		}
+		result.sort(Comparator.comparingInt(Work::time));
+		return result;
+	}
+
+	private void initDuty(int x, int y) {
+		ScheduleData.Train train = pick(data.formations(), formationPick);
+		selector(x, y + 24, train == null ? null : train.name(), () -> {
+			formationPick++;
+			page = 0;
+		});
+		if (train == null) {
+			return;
+		}
+		List<Work> duty = work(train.id());
+		page = Math.max(0, Math.min(page, (duty.size() - 1) / DUTY_ROWS));
+		for (int row = 0; row < DUTY_ROWS && page * DUTY_ROWS + row < duty.size(); row++) {
+			Work item = duty.get(page * DUTY_ROWS + row);
+			button(x + 300, y + 48 + row * 22, 20, Component.literal("×"), () -> assign(item, Departure.UNASSIGNED));
+		}
+		List<Work> free = work(Departure.UNASSIGNED);
+		Work next = pick(free, sourcePick);
+		button(x, y + 176, 240, Component.translatable("msr3railmod.screen.free_departure",
+				next == null ? "-" : ServiceTime.format(next.time()) + " " + next.service().name()), () -> {
+			sourcePick++;
+			rebuildWidgets();
+		});
+		button(x + 244, y + 176, 76, "msr3railmod.screen.assign", () -> {
+			if (next != null) {
+				assign(next, train.id());
+			}
+		});
+		pager(x + 108, y + 198, (duty.size() - 1) / DUTY_ROWS);
+	}
+
+	private void assign(Work item, UUID formation) {
+		CompoundTag tag = operation("assignDeparture");
+		tag.putUUID("id", item.service().id());
+		tag.putUUID("departure", item.departure().id());
+		tag.putUUID("formation", formation);
+		ClientPlayNetworking.send(new ScheduleEditPayload(tag));
+	}
+
+	/** Each trip with what follows it: turnaround time, depot, or a problem. */
+	private void renderDuty(GuiGraphics graphics, int x, int y) {
+		ScheduleData.Train train = pick(data.formations(), formationPick);
+		if (train == null) {
+			return;
+		}
+		List<Work> duty = work(train.id());
+		for (int row = 0; row < DUTY_ROWS && page * DUTY_ROWS + row < duty.size(); row++) {
+			int index = page * DUTY_ROWS + row;
+			Work item = duty.get(index);
+			graphics.drawString(font, ServiceTime.format(item.time()) + " " + item.service().name(),
+					x, y + 54 + row * 22, 0xFFFFFFFF);
+			int gap = index + 1 < duty.size() ? duty.get(index + 1).time() - item.arrival() : Integer.MAX_VALUE;
+			Component after = gap > data.stayOut() ? Component.translatable("msr3railmod.screen.to_depot")
+					: gap < 0 ? Component.translatable("msr3railmod.screen.overlap")
+					: Component.translatable(gap < data.minTurnaround() ? "msr3railmod.screen.short_turn"
+							: "msr3railmod.screen.turn", String.format("%d:%02d", gap / 60, gap % 60));
+			boolean problem = gap < data.minTurnaround();
+			graphics.drawString(font, after, x + 180, y + 54 + row * 22, problem ? 0xFFFF8080 : 0xFFAAAAAA);
+		}
 	}
 
 	/** Server time in the same notation as departures (24:30 after midnight). */
@@ -440,6 +525,8 @@ public final class ScheduleScreen extends Screen {
 		} else if (tab == Tab.SERVICE && service != null) {
 			graphics.drawString(font, Component.translatable("msr3railmod.screen.columns"), x, y + 74, 0xFFAAAAAA);
 			renderTimes(graphics, x, y);
+		} else if (tab == Tab.DUTY) {
+			renderDuty(graphics, x, y);
 		} else if (tab == Tab.TIMETABLE) {
 			graphics.drawString(font, Component.translatable("msr3railmod.screen.now",
 					clock()), x + 210, y + 30, 0xFFFFFF55);

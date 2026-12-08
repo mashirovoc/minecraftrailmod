@@ -166,4 +166,93 @@ class TrainTest {
 		assertEquals(99, entries.get(1).arrive());
 		assertTrue(entries.get(1).maxSpeed() > 20);
 	}
+
+	private List<Train.Call> shuttleDay(int roundTrips, double start, double every) {
+		var settings = new TimetableCalculator.Settings(20, 0.05, 1.0);
+		var out = TimetableCalculator.calculate(network, List.of(new Stop(a, false, -1, -1),
+				new Stop(b, false, -1, -1)), 80, settings);
+		var back = TimetableCalculator.calculate(network, List.of(new Stop(b, false, -1, -1),
+				new Stop(a, false, -1, -1)), 80, settings);
+		List<DutyPlanner.Leg> legs = new ArrayList<>();
+		for (int i = 0; i < roundTrips; i++) {
+			legs.add(new DutyPlanner.Leg(start + i * every, out));
+			legs.add(new DutyPlanner.Leg(start + i * every + every / 2, back));
+		}
+		return DutyPlanner.calls(legs, depot, 120);
+	}
+
+	@Test
+	void turnsBackAtTheSamePlatformWithoutADepotRun() {
+		var calls = shuttleDay(2, 1000, 600);
+		// A, B, A, B, A and the depot: turnarounds are single calls
+		assertEquals(List.of(a, b, a, b, a, depot), calls.stream().map(Train.Call::target).toList());
+		assertEquals(1300, calls.get(1).departure(), 1e-9);
+		assertEquals(120, calls.get(1).minWait(), 1e-9);
+	}
+
+	@Test
+	void keepsAWholeDayOfDeparturesOnTime() {
+		// 18 hours of a round trip every ten minutes
+		var calls = shuttleDay(108, 1000, 600);
+		Train train = Train.dispatch(network, formation(4), calls, SETTINGS);
+		double time = 700;
+		int checked = 0;
+		for (int i = 1; i < calls.size() - 2; i += 7) {
+			double departure = calls.get(i - 1).departure();
+			train.fastForward(network, time, departure + 2);
+			time = departure + 2;
+			assertEquals(Train.Phase.RUNNING, train.phase(), "departure " + i);
+			assertEquals(i, train.reached());
+			assertTrue(train.delay() < 0.5, "delay " + train.delay());
+			checked++;
+		}
+		assertTrue(checked > 25);
+		train.fastForward(network, time, 1000 + 109 * 600);
+		assertEquals(Train.Phase.DONE, train.phase());
+	}
+
+	@Test
+	void catchingUpEndsWhereRunningLiveWould() {
+		var calls = shuttleDay(3, 1000, 600);
+		Train live = Train.dispatch(network, formation(4), calls, SETTINGS);
+		for (double now = 700; now < 1913; now += 0.05) {
+			live.tick(network, 0.05, now);
+		}
+		Train restored = Train.dispatch(network, formation(4), calls, SETTINGS);
+		restored.fastForward(network, 700, 1913);
+		assertEquals(live.phase(), restored.phase());
+		assertEquals(live.reached(), restored.reached());
+		assertEquals(live.carPose(0)[0].x(), restored.carPose(0)[0].x(), 3);
+	}
+
+	@Test
+	void aLateTrainOnlyStopsForTheMinimumTimeAndReportsTheDelay() {
+		Train train = Train.dispatch(network, formation(4), List.of(new Train.Call(a, List.of(), 10),
+				new Train.Call(b, List.of(), 20), Train.Call.at(depot)), SETTINGS);
+		double now = 100;
+		double arrived = Double.NaN;
+		while (!(train.phase() == Train.Phase.RUNNING && train.reached() == 1)) {
+			train.tick(network, 0.05, now += 0.05);
+			if (train.reached() == 1 && Double.isNaN(arrived)) {
+				arrived = now;
+			}
+		}
+		assertEquals(10, now - arrived, 0.2);
+		assertEquals(now - 10, train.delay(), 0.2);
+	}
+
+	@Test
+	void takesOverTripsAddedWhileItIsOut() {
+		var one = shuttleDay(1, 1000, 600).subList(0, 2);
+		Train train = Train.dispatch(network, formation(4),
+				List.of(one.get(0), new Train.Call(b, List.of(), Double.NaN), Train.Call.at(depot)), SETTINGS);
+		train.fastForward(network, 700, 990);
+		assertTrue(train.replaceCalls(shuttleDay(1, 1000, 600)));
+		train.fastForward(network, 990, 1302);
+		assertEquals(2, train.reached());
+		assertEquals(Train.Phase.RUNNING, train.phase());
+		assertTrue(train.delay() < 0.5);
+		// the leg being driven cannot be swapped away
+		assertFalse(train.replaceCalls(List.of(Train.Call.at(a), Train.Call.at(b), Train.Call.at(depot))));
+	}
 }

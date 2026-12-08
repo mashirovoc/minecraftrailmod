@@ -1,14 +1,19 @@
 package msr3.railmod.gametest;
 
+import msr3.railmod.RailMod;
 import msr3.railmod.client.ClientTrack;
 import msr3.railmod.client.gui.DepotScreen;
 import msr3.railmod.client.gui.MarkerScreen;
 import msr3.railmod.client.gui.ScheduleScreen;
+import msr3.railmod.schedule.Departure;
+import msr3.railmod.schedule.Service;
 import msr3.railmod.schedule.ServiceTime;
+import msr3.railmod.schedule.Timetable;
 import msr3.railmod.sim.TimetableCalculator;
 import msr3.railmod.sim.Train;
 import msr3.railmod.sim.TrainManager;
 import msr3.railmod.track.NetworkData;
+import msr3.railmod.track.StationMarker;
 import msr3.railmod.vehicle.CarEntity;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
@@ -20,7 +25,12 @@ import net.minecraft.network.chat.contents.TranslatableContents;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
 import java.util.Locale;
+import java.util.UUID;
 import java.util.function.BooleanSupplier;
 
 /** Plays through Phase 2 with the real tools and screens, taking screenshots. */
@@ -54,11 +64,13 @@ public final class RailClientTest implements FabricClientGameTest {
 			placeMarkers();
 			runTrain();
 			runTimetable();
+			startDuty();
 		}
 		try (TestSingleplayerContext reopened = save.open()) {
 			world = reopened;
 			reopened.getClientWorld().waitForChunksRender();
 			context.waitTicks(20);
+			finishDutyAfterRestart();
 			int[] counts = reopened.getServer().computeOnServer(server -> {
 				NetworkData data = NetworkData.get(server.overworld());
 				return new int[] {data.network().segments().size(), data.network().markers().size(),
@@ -67,9 +79,9 @@ public final class RailClientTest implements FabricClientGameTest {
 			int[] schedule = reopened.getServer().computeOnServer(server -> {
 				NetworkData data = NetworkData.get(server.overworld());
 				return new int[] {data.lines().size(), data.services().size(),
-						data.services().values().iterator().next().departures().size()};
+						data.services().values().stream().mapToInt(s -> s.departures().size()).sum()};
 			});
-			check(schedule[0] == 1 && schedule[1] == 1 && schedule[2] == 1, "timetable survives a reload");
+			check(schedule[0] == 1 && schedule[1] == 2 && schedule[2] == 3, "timetable survives a reload");
 			check(counts[0] == 4 && counts[1] == 4 && counts[2] == 1,
 					"after reload: segments/markers/formations = " + counts[0] + "/" + counts[1] + "/" + counts[2]);
 		}
@@ -324,7 +336,7 @@ public final class RailClientTest implements FabricClientGameTest {
 		context.takeScreenshot("13-service-editor");
 
 		press("msr3railmod.screen.tab.2");
-		int departure = (int) TrainManager.now() + 40;
+		int departure = serviceSeconds() + 40;
 		type("msr3railmod.screen.time", ServiceTime.format(departure));
 		press("msr3railmod.screen.add");
 		context.waitTicks(10);
@@ -342,14 +354,14 @@ public final class RailClientTest implements FabricClientGameTest {
 
 		waitUntil(() -> trainCount() == 1, 20 * 30, "timetabled train leaving the depot");
 		waitUntil(() -> reached() == 1 && phase() == Train.Phase.RUNNING, 20 * 90, "departure from A");
-		double departed = TrainManager.now();
+		double departed = serviceNow();
 		check(Math.abs(departed - departure) <= 1, String.format(Locale.ROOT,
 				"departed on time: %+.2f s from %s", departed - departure, ServiceTime.format(departure)));
 		// a server stall must not cost the trains any time
 		context.waitTicks(40);
 		world.getServer().runOnServer(server -> java.util.concurrent.locks.LockSupport.parkNanos(1_500_000_000L));
 		waitUntil(() -> reached() == 2, 20 * 60, "arrival at B");
-		double actual = TrainManager.now() - departed;
+		double actual = serviceNow() - departed;
 		check(Math.abs(actual - run) <= run * 0.03, String.format(Locale.ROOT,
 				"running time A-B: calculated %.2f s, actual %.2f s", run, actual));
 		waitUntil(() -> trainCount() == 0, 20 * 120, "timetabled train returning to the depot");
@@ -373,5 +385,75 @@ public final class RailClientTest implements FabricClientGameTest {
 				.filter(box -> box.getMessage().getContents() instanceof TranslatableContents t && t.getKey().equals(key))
 				.findFirst().orElseThrow().setValue(text));
 		context.waitTicks(2);
+	}
+
+	private int returnDeparture;
+
+	private static int serviceSeconds() {
+		return (int) serviceNow();
+	}
+
+	private static double serviceNow() {
+		return TrainManager.clock().at(Instant.now()).seconds();
+	}
+
+	/** A to B, turn round, B to A: assigned on the duty tab, then interrupted by closing the world. */
+	private void startDuty() {
+		int out = serviceSeconds() + 40;
+		returnDeparture = out + 60;
+		world.getServer().runOnServer(server -> {
+			RailMod.config().schedule.minTurnaroundSec = 15;
+			NetworkData data = NetworkData.get(server.overworld());
+			var service = data.services().values().iterator().next();
+			var formation = data.formations().keySet().iterator().next();
+			data.services().put(service.id(), service.withDepartures(Timetable.merge(service.departures(),
+					List.of(new Departure(UUID.randomUUID(), out, formation)))));
+			var stops = new ArrayList<>(service.stops());
+			Collections.reverse(stops);
+			UUID back = UUID.randomUUID();
+			data.services().put(back, new Service(back, 1, "Return", "Local", 0xFFFFFF, stops,
+					List.of(new Departure(UUID.randomUUID(), returnDeparture, Departure.UNASSIGNED))));
+			data.setDirty();
+		});
+		give("schedule_tool");
+		context.getInput().pressMouse(1);
+		context.waitForScreen(ScheduleScreen.class);
+		press("msr3railmod.screen.tab.3");
+		press("msr3railmod.screen.assign");
+		context.waitTicks(10);
+		context.takeScreenshot("15-duty-editor");
+		press("msr3railmod.screen.done");
+		command("clear @s");
+
+		waitUntil(() -> reached() == 1 && phase() == Train.Phase.RUNNING, 20 * 90, "duty departure from A");
+		waitUntil(() -> reached() == 2 && phase() == Train.Phase.RUNNING, 20 * 90, "departure from B after turning");
+		double departed = serviceNow();
+		check(Math.abs(departed - returnDeparture) <= 1, String.format(Locale.ROOT,
+				"turned back at B and left on time: %+.2f s", departed - returnDeparture));
+		check(trainCount() == 1, "still the same duty, no depot run between the trips");
+		context.waitTicks(40);
+	}
+
+	private void finishDutyAfterRestart() {
+		waitUntil(() -> trainCount() == 1, 20 * 10, "train restored after reopening");
+		double run = world.getServer().computeOnServer(server -> {
+			NetworkData data = NetworkData.get(server.overworld());
+			var back = data.services().values().stream().filter(s -> s.name().equals("Return")).findFirst().orElseThrow();
+			return TimetableCalculator.calculate(data.network(), back.stops(), 40,
+					new TimetableCalculator.Settings(20, 0.05, 1.0)).get(1).runSeconds();
+		});
+		// the restored duty also contains the earlier trip, so judge by place rather than stop count
+		String state = world.getServer().computeOnServer(server -> {
+			Train train = TrainManager.trains(server.overworld()).get(0);
+			var network = NetworkData.get(server.overworld()).network();
+			String heading = ((StationMarker) network.marker(train.currentStop())).station();
+			double x = (train.carPose(0)[0].x() + train.carPose(1)[0].x()) / 2;
+			return train.phase() + " to " + heading + " between: " + (x > 80 && x < 170.5);
+		});
+		check(state.equals("RUNNING to A between: true"), "restored while running from B to A: " + state);
+		waitUntil(() -> phase() != Train.Phase.RUNNING, 20 * 60, "arrival at A");
+		double error = serviceNow() - (returnDeparture + run);
+		check(Math.abs(error) <= 2, String.format(Locale.ROOT, "reached A where the plan puts it: %+.2f s", error));
+		waitUntil(() -> trainCount() == 0, 20 * 120, "train returning to the depot after its duty");
 	}
 }

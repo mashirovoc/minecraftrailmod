@@ -113,5 +113,17 @@
   "msr3railmod.schedule.error.invalid": "Invalid input",
   "msr3railmod.schedule.error.no_service": "No such service",
   "msr3railmod.schedule.error.no_formation": "No train. Register one at the depot terminal",
-  "msr3railmod.schedule.error.time": "Invalid time"
+  "msr3railmod.schedule.error.time": "Invalid time",
+  "msr3railmod.screen.tab.3": "Duties",
+  "msr3railmod.screen.unassigned": "(none)",
+  "msr3railmod.screen.free_departure": "Free: %s ▶",
+  "msr3railmod.screen.assign": "Assign",
+  "msr3railmod.screen.to_depot": "→ depot",
+  "msr3railmod.screen.overlap": "Overlaps",
+  "msr3railmod.screen.turn": "Turn %s",
+  "msr3railmod.screen.short_turn": "Short turn %s",
+  "msr3railmod.train.at": "At %s / %s",
+  "msr3railmod.train.next": "Next: %s / %s",
+  "msr3railmod.train.on_time": "On time",
+  "msr3railmod.train.late": "%s s late"
 }

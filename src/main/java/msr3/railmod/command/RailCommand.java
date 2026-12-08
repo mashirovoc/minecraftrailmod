@@ -66,7 +66,7 @@ public final class RailCommand {
 		source.sendSuccess(() -> Component.translatable("msr3railmod.command.train.count", trains.size()), false);
 		for (Train train : trains) {
 			source.sendSuccess(() -> Component.literal("- " + train.formation().name() + " " + train.phase()
-					+ " " + Math.round(train.speed() * 3.6) + " km/h"), false);
+					+ " " + Math.round(train.speed() * 3.6) + " km/h +" + Math.round(train.delay()) + "s"), false);
 		}
 		return trains.size();
 	}

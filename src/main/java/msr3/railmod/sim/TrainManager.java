@@ -3,6 +3,7 @@ package msr3.railmod.sim;
 import msr3.railmod.RailMod;
 import msr3.railmod.schedule.ServiceTime;
 import msr3.railmod.track.NetworkData;
+import msr3.railmod.track.StationMarker;
 import msr3.railmod.track.TrackNetwork;
 import msr3.railmod.track.Vec;
 import msr3.railmod.vehicle.CarEntity;
@@ -82,6 +83,11 @@ public final class TrainManager {
 		of(level).put(train.formation().id(), new Running(train));
 	}
 
+	static Train train(ServerLevel level, UUID formation) {
+		Running running = of(level).get(formation);
+		return running == null ? null : running.train;
+	}
+
 	public static boolean isOut(ServerLevel level, UUID formation) {
 		return of(level).containsKey(formation);
 	}
@@ -128,6 +134,9 @@ public final class TrainManager {
 				finished.add(train.formation().id());
 			} else {
 				updateCars(level, network, running);
+				if (level.getServer().getTickCount() % 20 == 0) {
+					showInfo(level, network, running);
+				}
 			}
 		}
 		finished.forEach(id -> recall(level, id));
@@ -187,9 +196,9 @@ public final class TrainManager {
 		return new ServiceTime(RailMod.config().zone(), RailMod.config().serviceDayStart);
 	}
 
-	/** Current service-day time in seconds. */
+	/** Current time in epoch seconds, the time base of the trains. */
 	public static double now() {
-		return clock().at(Instant.now()).seconds();
+		return System.currentTimeMillis() / 1000.0;
 	}
 
 	static Train.Settings settings() {
@@ -204,6 +213,30 @@ public final class TrainManager {
 			if (car != null) {
 				level.playSound(null, car.getX(), car.getY() + 2, car.getZ(), SoundEvents.BELL_BLOCK,
 						SoundSource.BLOCKS, 1.0f, 1.4f);
+			}
+		}
+	}
+
+	/** Tells riders the next stop and the delay, on the action bar. */
+	private static void showInfo(ServerLevel level, TrackNetwork network, Running running) {
+		Train train = running.train;
+		if (!(network.marker(train.currentStop()) instanceof StationMarker station)) {
+			return;
+		}
+		boolean stopped = train.phase() == Train.Phase.DOORS_OPEN || train.phase() == Train.Phase.DOORS_CLOSING;
+		Component name = Component.literal(station.station() + " " + station.platform());
+		Component delay = train.delay() < 5 ? Component.translatable("msr3railmod.train.on_time")
+				: Component.translatable("msr3railmod.train.late", Math.round(train.delay()));
+		Component message = Component.translatable(
+				stopped ? "msr3railmod.train.at" : "msr3railmod.train.next", name, delay);
+		for (CarEntity car : running.cars) {
+			if (car == null) {
+				continue;
+			}
+			for (var passenger : car.getPassengers()) {
+				if (passenger instanceof ServerPlayer player) {
+					player.displayClientMessage(message, true);
+				}
 			}
 		}
 	}

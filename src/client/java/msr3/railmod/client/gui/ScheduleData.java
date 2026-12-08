@@ -14,7 +14,7 @@ import java.util.UUID;
 
 /** The server's schedule state as received by the editor. */
 record ScheduleData(List<Line> lines, List<Service> services, Map<UUID, List<Time>> times, List<Train> formations,
-		String message, int dayStart) {
+		String message, int dayStart, int minTurnaround, int stayOut) {
 	record Time(UUID platform, int arrive, int depart, double run, double max) {
 	}
 
@@ -48,6 +48,6 @@ record ScheduleData(List<Line> lines, List<Service> services, Map<UUID, List<Tim
 			formations.add(new Train(t.getUUID("id"), t.getString("name"), t.getInt("cars")));
 		}
 		return new ScheduleData(lines, services, times, formations, state.getString("message"),
-				state.getInt("dayStart"));
+				state.getInt("dayStart"), state.getInt("minTurnaround"), state.getInt("stayOut"));
 	}
 }
