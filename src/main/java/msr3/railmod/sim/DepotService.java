@@ -107,6 +107,10 @@ public final class DepotService {
 
 
 		Train.Settings settings = TrainManager.settings();
+		if (Train.canRun(data.network(), formation, calls, settings)
+				&& !TrainManager.canPlace(level, Train.dispatch(data.network(), formation, calls, settings))) {
+			return "occupied";
+		}
 		if (!Train.canRun(data.network(), formation, calls, settings)) {
 			return "no_route";
 		}

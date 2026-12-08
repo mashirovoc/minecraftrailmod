@@ -1,8 +1,13 @@
 package msr3.railmod.sim;
 
 import msr3.railmod.RailMod;
+import msr3.railmod.net.DriveInputPayload;
+import msr3.railmod.net.DriveStatePayload;
+import msr3.railmod.net.SignalPayload;
 import msr3.railmod.schedule.ServiceTime;
+import msr3.railmod.track.MarkerDirection;
 import msr3.railmod.track.NetworkData;
+import msr3.railmod.track.SignalMarker;
 import msr3.railmod.track.StationMarker;
 import msr3.railmod.track.TrackNetwork;
 import msr3.railmod.track.Vec;
@@ -11,6 +16,7 @@ import msr3.railmod.vehicle.RailEntities;
 import msr3.railmod.vehicle.VehicleSpec;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceKey;
@@ -38,6 +44,9 @@ public final class TrainManager {
 	private static final class Running {
 		final Train train;
 		final CarEntity[] cars;
+		UUID driver;
+		boolean deadlockLogged;
+		double heldAtStop;
 
 		Running(Train train) {
 			this.train = train;
@@ -55,6 +64,7 @@ public final class TrainManager {
 
 	private static final Map<ResourceKey<Level>, Map<UUID, Running>> TRAINS = new HashMap<>();
 	private static final double BELL_SECONDS = 10;
+	private static final Map<ResourceKey<Level>, SignalSystem> SIGNALS = new HashMap<>();
 	private static long lastTick;
 	private static double elapsed;
 
@@ -71,12 +81,19 @@ public final class TrainManager {
 		});
 		ServerLifecycleEvents.SERVER_STOPPED.register(server -> {
 			TRAINS.clear();
+			SIGNALS.clear();
 			lastTick = 0;
 		});
 	}
 
 	private static Map<UUID, Running> of(ServerLevel level) {
 		return TRAINS.computeIfAbsent(level.dimension(), key -> new LinkedHashMap<>());
+	}
+
+	/** Whether the track the train starts on is free of other trains. */
+	static boolean canPlace(ServerLevel level, Train train) {
+		return !SignalSystem.overlaps(NetworkData.get(level).network(), train.occupant(),
+				of(level).values().stream().map(r -> r.train.occupant()).toList());
 	}
 
 	static void add(ServerLevel level, Train train) {
@@ -106,6 +123,10 @@ public final class TrainManager {
 
 	private static void tick(ServerLevel level) {
 		Collection<Running> all = of(level).values();
+		TrackNetwork track = NetworkData.get(level).network();
+		if (level.getServer().getTickCount() % 10 == 0) {
+			showSignals(level, track);
+		}
 		if (all.isEmpty()) {
 			return;
 		}
@@ -113,12 +134,19 @@ public final class TrainManager {
 		// move by real elapsed time so that a slow server still keeps the timetable
 		double now = now();
 		List<UUID> finished = new ArrayList<>();
+		var authorities = SIGNALS.computeIfAbsent(level.dimension(), k -> new SignalSystem())
+				.update(network, all.stream().map(r -> r.train.occupant()).toList());
+		double[] aspectSpeeds = java.util.Arrays.stream(RailMod.config().signal.speedsKmh)
+				.mapToDouble(v -> v / 3.6).toArray();
 		for (Running running : all) {
 			Train train = running.train;
 			if (train.phase() != Train.Phase.HALTED
 					&& train.route().segments().stream().anyMatch(id -> network.segment(id) == null)) {
 				train.halt();
 			}
+			train.signal(authorities.get(train.formation().id()), aspectSpeeds);
+			watchDeadlock(running);
+			updateDriver(level, running);
 			Train.Phase before = train.phase();
 			double until = train.untilDeparture(now);
 			for (double left = elapsed; left > 1e-9; left -= Motion.STEP) {
@@ -134,6 +162,9 @@ public final class TrainManager {
 				finished.add(train.formation().id());
 			} else {
 				updateCars(level, network, running);
+				if (running.driver != null && level.getServer().getTickCount() % 2 == 0) {
+					sendHud(level, network, running);
+				}
 				if (level.getServer().getTickCount() % 20 == 0) {
 					showInfo(level, network, running);
 				}
@@ -234,10 +265,163 @@ public final class TrainManager {
 				continue;
 			}
 			for (var passenger : car.getPassengers()) {
-				if (passenger instanceof ServerPlayer player) {
+				if (passenger instanceof ServerPlayer player && !player.getUUID().equals(running.driver)) {
 					player.displayClientMessage(message, true);
 				}
 			}
+		}
+	}
+
+	private static Running ridden(ServerPlayer player) {
+		for (Running running : of(player.serverLevel()).values()) {
+			for (CarEntity car : running.cars) {
+				if (car != null && player.getVehicle() == car) {
+					return running;
+				}
+			}
+		}
+		return null;
+	}
+
+	/** The car at the front in the direction of travel, or null if it is not in the world. */
+	private static CarEntity leadingCar(Running running) {
+		return running.cars[running.train.frontIsFirstCar() ? 0 : running.cars.length - 1];
+	}
+
+	/** A driving key from a rider. Driving starts from the leading car (SPEC §11.2). */
+	public static void input(ServerPlayer player, DriveInputPayload.Action action) {
+		Running running = ridden(player);
+		if (running == null) {
+			return;
+		}
+		Train train = running.train;
+		boolean driving = player.getUUID().equals(running.driver);
+		if (action == DriveInputPayload.Action.TOGGLE) {
+			if (driving) {
+				stopDriving(player.serverLevel(), running);
+			} else if (running.driver != null) {
+				player.displayClientMessage(Component.translatable("msr3railmod.drive.taken"), true);
+			} else if (player.getVehicle() != leadingCar(running)) {
+				player.displayClientMessage(Component.translatable("msr3railmod.drive.front_only"), true);
+			} else {
+				running.driver = player.getUUID();
+				train.setManual(true, RailMod.config().signal.atsWarnSec);
+			}
+			return;
+		}
+		if (!driving) {
+			return;
+		}
+		// the driver faces the direction of travel; doors are numbered by the car's heading
+		boolean turned = !train.frontIsFirstCar();
+		switch (action) {
+			case POWER -> train.setNotch(Math.max(train.notch(), -Protection.MAX_BRAKE - 1) + 1);
+			case BRAKE -> train.setNotch(Math.max(train.notch() - 1, -Protection.MAX_BRAKE));
+			case EMERGENCY -> train.setNotch(Protection.EMERGENCY);
+			case DOOR_LEFT -> train.toggleDoor(!turned);
+			case DOOR_RIGHT -> train.toggleDoor(turned);
+			case HORN -> player.serverLevel().playSound(null, player.getX(), player.getY(), player.getZ(),
+					SoundEvents.NOTE_BLOCK_DIDGERIDOO.value(), SoundSource.BLOCKS, 4.0f, 1.2f);
+			case TOGGLE -> {
+			}
+		}
+	}
+
+	private static void stopDriving(ServerLevel level, Running running) {
+		ServerPlayer player = level.getServer().getPlayerList().getPlayer(running.driver);
+		running.driver = null;
+		running.train.setManual(false, 0);
+		for (CarEntity car : running.cars) {
+			if (car != null) {
+				car.setDriver(-1, 1);
+			}
+		}
+		if (player != null) {
+			ServerPlayNetworking.send(player, DriveStatePayload.OFF);
+		}
+	}
+
+	/** Returns to automatic operation when the driver leaves; changes cab after a reversal. */
+	private static void updateDriver(ServerLevel level, Running running) {
+		if (running.driver == null) {
+			return;
+		}
+		ServerPlayer player = level.getServer().getPlayerList().getPlayer(running.driver);
+		if (player == null || ridden(player) != running) {
+			stopDriving(level, running);
+			return;
+		}
+		CarEntity lead = leadingCar(running);
+		if (lead != null && player.getVehicle() != lead) {
+			player.startRiding(lead, true);
+		}
+		for (CarEntity car : running.cars) {
+			if (car != null) {
+				car.setDriver(car == lead ? player.getId() : -1, running.train.frontIsFirstCar() ? 1 : -1);
+			}
+		}
+	}
+
+	private static void sendHud(ServerLevel level, TrackNetwork network, Running running) {
+		ServerPlayer player = level.getServer().getPlayerList().getPlayer(running.driver);
+		if (player == null) {
+			return;
+		}
+		Train train = running.train;
+		String name = network.marker(train.currentStop()) instanceof StationMarker s
+				? s.station() + " " + s.platform() : "";
+		double planned = train.plannedDeparture();
+		int departure = Double.isNaN(planned) ? -1
+				: (int) Math.round(clock().at(Instant.ofEpochMilli((long) (planned * 1000))).seconds());
+		var authority = train.authority();
+		boolean signal = authority.signal() != null;
+		ServerPlayNetworking.send(player, new DriveStatePayload(true, train.notch(),
+				(float) (train.speed() * 3.6), (float) (train.allowedSpeed() * 3.6),
+				signal ? authority.aspect() : -1, signal ? (float) authority.distance() : 0,
+				train.protection().ats().ordinal(), train.protection().atcActive(), name, (float) train.toStop(),
+				departure, (int) Math.round(train.delay())));
+	}
+
+	/** Logs trains that have been held at a stop signal for a long time (SPEC §12.5). */
+	private static void watchDeadlock(Running running) {
+		Train train = running.train;
+		if (train.phase() == Train.Phase.RUNNING && train.speed() == 0 && train.authority().aspect() == 0) {
+			running.heldAtStop += elapsed;
+			if (running.heldAtStop > 300 && !running.deadlockLogged) {
+				running.deadlockLogged = true;
+				RailMod.LOGGER.warn("Train {} has waited 5 minutes at a stop signal; possible deadlock",
+						train.formation().name());
+			}
+		} else {
+			running.heldAtStop = 0;
+			running.deadlockLogged = false;
+		}
+	}
+
+	private static void showSignals(ServerLevel level, TrackNetwork network) {
+		if (level.players().isEmpty()) {
+			return;
+		}
+		SignalSystem system = SIGNALS.computeIfAbsent(level.dimension(), k -> new SignalSystem());
+		var occupants = of(level).values().stream().map(r -> r.train.occupant()).toList();
+		Map<UUID, Integer> aspects = new HashMap<>();
+		for (var marker : network.markers()) {
+			if (marker instanceof SignalMarker) {
+				aspects.put(marker.id(), system.display(network, RoutePlanner.from(network, new RoutePoint(
+						marker.segment(), marker.s(), marker.direction() != MarkerDirection.BACKWARD), 2000),
+						occupants));
+			}
+		}
+		// a train approaching a signal decides what it shows
+		for (Running running : of(level).values()) {
+			var authority = running.train.authority();
+			if (authority.signal() != null && aspects.containsKey(authority.signal())) {
+				aspects.put(authority.signal(), authority.aspect());
+			}
+		}
+		if (!aspects.isEmpty()) {
+			var payload = new SignalPayload(aspects);
+			level.players().forEach(player -> ServerPlayNetworking.send(player, payload));
 		}
 	}
 }

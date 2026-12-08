@@ -6,6 +6,7 @@ import msr3.railmod.track.DoorSide;
 import msr3.railmod.track.Marker;
 import msr3.railmod.track.MarkerDirection;
 import msr3.railmod.track.NetworkData;
+import msr3.railmod.track.SignalMarker;
 import msr3.railmod.track.SpeedMarker;
 import msr3.railmod.track.StationMarker;
 import msr3.railmod.track.TrackException;
@@ -81,6 +82,9 @@ public final class MarkerToolItem extends RailToolItem {
 				yield new StationMarker(id, hit.segment(), hit.s(), direction, name, settings.platform().strip(),
 						settings.length(), doors, creator, now);
 			}
+			// a signal always faces the way the player is looking
+			case SIGNAL -> new SignalMarker(id, hit.segment(), hit.s(),
+					facingForward ? MarkerDirection.FORWARD : MarkerDirection.BACKWARD, creator, now);
 			case DEPOT -> name.isEmpty() ? null
 					: new DepotMarker(id, hit.segment(), hit.s(), direction, name, 8, creator, now);
 		};

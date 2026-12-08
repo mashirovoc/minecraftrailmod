@@ -26,6 +26,11 @@ public final class CarEntity extends Entity {
 	private static final EntityDataAccessor<Boolean> DOOR_RIGHT =
 			SynchedEntityData.defineId(CarEntity.class, EntityDataSerializers.BOOLEAN);
 
+	private static final EntityDataAccessor<Integer> DRIVER =
+			SynchedEntityData.defineId(CarEntity.class, EntityDataSerializers.INT);
+	private static final EntityDataAccessor<Integer> CAB_END =
+			SynchedEntityData.defineId(CarEntity.class, EntityDataSerializers.INT);
+
 	// client-side smoothing of server positions
 	private int lerpSteps;
 	private double lerpX;
@@ -45,6 +50,14 @@ public final class CarEntity extends Entity {
 		builder.define(LENGTH, 20f);
 		builder.define(DOOR_LEFT, false);
 		builder.define(DOOR_RIGHT, false);
+		builder.define(DRIVER, -1);
+		builder.define(CAB_END, 1);
+	}
+
+	/** The rider sitting in the cab (entity id or -1), and which end the cab is at (1 or -1). */
+	public void setDriver(int entity, int end) {
+		entityData.set(DRIVER, entity);
+		entityData.set(CAB_END, end);
 	}
 
 	public float carLength() {
@@ -138,6 +151,10 @@ public final class CarEntity extends Entity {
 		int seat = Math.max(0, getPassengers().indexOf(passenger));
 		double x = seat % 2 == 0 ? 0.85 : -0.85;
 		double z = (seat / 2) * 1.8 - 6.3;
+		if (passenger.getId() == entityData.get(DRIVER)) {
+			x = 0;
+			z = entityData.get(CAB_END) * (carLength() / 2 - 0.9);
+		}
 		return new Vec3(x, 1.25, z).yRot(-getYRot() * Mth.DEG_TO_RAD);
 	}
 

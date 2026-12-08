@@ -38,6 +38,7 @@ public final class Train {
 	}
 
 	private static final double CLOSING_SECONDS = 3;
+	private static final double STOP_WINDOW = 5;
 
 	private final Formation formation;
 	private List<Call> calls;
@@ -54,6 +55,20 @@ public final class Train {
 	private boolean flipped;
 	private double delay;
 	private Phase phase = Phase.RUNNING;
+	private Route lookahead;
+
+	// signalling
+	private SignalSystem.Authority authority = SignalSystem.Authority.NONE;
+	private double signalSpeed = Double.POSITIVE_INFINITY;
+	private double sectionLimit = Double.POSITIVE_INFINITY;
+
+	// manual driving
+	private final Protection protection = new Protection();
+	private boolean manual;
+	private int notch;
+	private boolean leftDoor;
+	private boolean rightDoor;
+	private double warnSeconds = 5;
 
 	private Train(Formation formation, List<Call> calls, Settings settings) {
 		this.formation = formation;
@@ -119,6 +134,7 @@ public final class Train {
 		u = 0;
 		speed = 0;
 		profile = SpeedProfile.of(network, route, formation.length(), vehicle, settings.lateralAccel());
+		lookahead = RoutePlanner.lookahead(network, route, 2000);
 		phase = Phase.RUNNING;
 	}
 
@@ -145,8 +161,18 @@ public final class Train {
 	/** now is the current time in epoch seconds. */
 	public void tick(TrackNetwork network, double dt, double now) {
 		switch (phase) {
-			case RUNNING -> run(network, dt, now);
+			case RUNNING -> {
+				if (manual) {
+					drive(network, dt);
+				} else {
+					run(network, dt, now);
+				}
+			}
 			case DOORS_OPEN -> {
+				if (manual) {
+					manualStop(network, now);
+					return;
+				}
 				timer -= dt;
 				waited += dt;
 				if (timer <= CLOSING_SECONDS && due(now, CLOSING_SECONDS)) {
@@ -154,6 +180,10 @@ public final class Train {
 				}
 			}
 			case DOORS_CLOSING -> {
+				if (manual) {
+					phase = Phase.DOORS_OPEN;
+					return;
+				}
 				timer -= dt;
 				waited += dt;
 				if (timer <= 0 && due(now, 0)) {
@@ -179,12 +209,30 @@ public final class Train {
 	}
 
 	private void run(TrackNetwork network, double dt, double now) {
-		speed = Motion.speed(profile, vehicle, route.length(), u, speed, dt);
-		u += speed * dt;
-		if (route.length() - u > Motion.ARRIVED) {
-			return;
+		double target = Motion.speed(profile, vehicle, route.length(), u, speed, dt);
+		// signals: brake to the next one's speed, and keep to the last one's
+		double signalled = Math.min(sectionLimit, Double.isInfinite(authority.distance()) ? Double.POSITIVE_INFINITY
+				: Math.sqrt(signalSpeed * signalSpeed
+						+ 2 * vehicle.deceleration() * Math.max(0, authority.distance() - 3)));
+		target = Math.min(target, signalled);
+		// never slows harder than the emergency brake, e.g. when taking over from a driver
+		speed = Math.max(target, speed - 1.3 * dt);
+		moveForward(speed * dt);
+		if (route.length() - u <= Motion.ARRIVED) {
+			arrive(network);
 		}
-		u = route.length();
+	}
+
+	private void moveForward(double distance) {
+		u += distance;
+		if (!Double.isInfinite(authority.distance())) {
+			authority = new SignalSystem.Authority(authority.signal(), authority.distance() - distance,
+					authority.aspect());
+		}
+	}
+
+	private void arrive(TrackNetwork network) {
+		u = manual ? u : route.length();
 		speed = 0;
 		index++;
 		if (index >= calls.size()) {
@@ -201,6 +249,127 @@ public final class Train {
 			phase = Phase.DOORS_CLOSING;
 			timer = 0;
 		}
+	}
+
+	/** One step of manual driving, with the protection devices in charge (SPEC §11.4, §12). */
+	private void drive(TrackNetwork network, double dt) {
+		double stopDistance = signalSpeed <= 0 ? authority.distance() : Double.POSITIVE_INFINITY;
+		double atc = Protection.atcLimit(sectionLimit, signalSpeed, authority.distance(), vehicle);
+		int applied = protection.apply(notch, speed, atc, profile.limit(u), stopDistance, vehicle, warnSeconds, dt);
+		double rise = route.position(u + 1).y() - route.position(u).y();
+		double next = speed + Protection.acceleration(applied, speed, rise, route.radius(u), vehicle) * dt;
+		// brakes hold a standing train, also on a gradient
+		speed = applied <= 0 && next <= 0.05 ? 0 : Math.max(0, Math.min(vehicle.maxSpeed(), next));
+		moveForward(speed * dt);
+
+		double limit = route.length() + Math.min(formation.length() / 2, 15);
+		if (u >= limit) {
+			u = limit;
+			speed = 0;
+		}
+		if (speed == 0 && u >= route.length() - STOP_WINDOW) {
+			arrive(network);
+		}
+	}
+
+	/** At a platform in manual: the driver works the doors and starts with power. */
+	private void manualStop(TrackNetwork network, double now) {
+		if (notch > 0 && !leftDoor && !rightDoor) {
+			double planned = calls.get(index - 1).departure();
+			if (!Double.isNaN(planned)) {
+				delay = Math.max(0, now - planned);
+			}
+			if (!planNext(network)) {
+				phase = Phase.HALTED;
+			}
+		}
+	}
+
+	/** Called every tick with what the signals ahead allow; speeds in m/s by aspect. */
+	public void signal(SignalSystem.Authority next, double[] aspectSpeeds) {
+		if (authority.signal() != null && !authority.signal().equals(next.signal()) && authority.distance() < 1) {
+			// the signal has been passed: its speed applies up to the next one
+			sectionLimit = signalSpeed;
+		}
+		if (next.signal() == null) {
+			sectionLimit = Double.POSITIVE_INFINITY;
+		}
+		authority = next;
+		signalSpeed = next.aspect() >= aspectSpeeds.length ? Double.POSITIVE_INFINITY : aspectSpeeds[next.aspect()];
+	}
+
+	public SignalSystem.Occupant occupant() {
+		return new SignalSystem.Occupant(formation.id(), lookahead, u, formation.length() / 2,
+				vehicle.maxSpeed() * vehicle.maxSpeed() / (2 * vehicle.deceleration()));
+	}
+
+	public SignalSystem.Authority authority() {
+		return authority;
+	}
+
+	public Protection protection() {
+		return protection;
+	}
+
+	/** The speed shown to the driver, m/s. */
+	public double allowedSpeed() {
+		double signalled = Protection.atcLimit(sectionLimit, signalSpeed, authority.distance(), vehicle);
+		return Math.min(signalled, Math.min(vehicle.maxSpeed(), profile.limit(u)));
+	}
+
+	public boolean manual() {
+		return manual;
+	}
+
+	public void setManual(boolean on, double atsWarnSeconds) {
+		manual = on;
+		warnSeconds = atsWarnSeconds;
+		notch = on && speed > 0 ? 0 : -4;
+		if (on && phase == Phase.DOORS_CLOSING) {
+			phase = Phase.DOORS_OPEN;
+		}
+		boolean open = on && phase == Phase.DOORS_OPEN;
+		leftDoor = open;
+		rightDoor = open;
+		if (!on) {
+			leftDoor = false;
+			rightDoor = false;
+		}
+	}
+
+	public int notch() {
+		return notch;
+	}
+
+	public void setNotch(int value) {
+		notch = Math.max(Protection.EMERGENCY, Math.min(Protection.MAX_POWER, value));
+	}
+
+	/** Doors only work while standing at a platform. */
+	public void toggleDoor(boolean left) {
+		if (manual && phase == Phase.DOORS_OPEN) {
+			if (left) {
+				leftDoor = !leftDoor;
+			} else {
+				rightDoor = !rightDoor;
+			}
+		}
+	}
+
+	/** Metres still to go to the stop; negative when overrun. */
+	public double toStop() {
+		return route.length() - u;
+	}
+
+	/** Planned departure of the call being approached or stood at, epoch seconds or NaN. */
+	public double plannedDeparture() {
+		boolean atStop = phase == Phase.DOORS_OPEN || phase == Phase.DOORS_CLOSING;
+		return calls.get(Math.max(0, Math.min(calls.size() - 1, atStop ? index - 1 : index))).departure();
+	}
+
+	/** Whether car 0 is at the front. */
+	public boolean frontIsFirstCar() {
+		return !flipped;
 	}
 
 	public void halt() {
@@ -262,6 +431,9 @@ public final class Train {
 	public boolean doorsOpen(TrackNetwork network, boolean left) {
 		if (phase != Phase.DOORS_OPEN || !(network.marker(currentStop()) instanceof StationMarker station)) {
 			return false;
+		}
+		if (manual) {
+			return left ? leftDoor : rightDoor;
 		}
 		if (station.doors() == DoorSide.BOTH) {
 			return true;

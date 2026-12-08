@@ -26,8 +26,8 @@ import java.util.UUID;
 /** Per-dimension rail network (SPEC §3.2). Call setDirty() after editing it. */
 public final class NetworkData extends SavedData {
 	private static final String NAME = RailMod.MOD_ID + "_network";
-	/** 1: empty. 2: track and speed markers. 3: station and depot markers, formations. 4: lines and services. */
-	public static final int DATA_VERSION = 4;
+	/** 1: empty. 2: track and speed markers. 3: station and depot markers, formations. 4: lines and services. 5: signals. */
+	public static final int DATA_VERSION = 5;
 	private static final String VERSION_KEY = "railDataVersion";
 
 	private static final SavedData.Factory<NetworkData> FACTORY =

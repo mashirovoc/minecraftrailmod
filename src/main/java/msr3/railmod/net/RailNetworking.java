@@ -4,6 +4,7 @@ import msr3.railmod.RailMod;
 import msr3.railmod.item.ToolSessions;
 import msr3.railmod.sim.DepotService;
 import msr3.railmod.sim.ScheduleEditor;
+import msr3.railmod.sim.TrainManager;
 import msr3.railmod.track.NetworkData;
 import msr3.railmod.track.TrackNetwork;
 import net.fabricmc.fabric.api.entity.event.v1.ServerEntityWorldChangeEvents;
@@ -30,6 +31,11 @@ public final class RailNetworking {
 		PayloadTypeRegistry.playS2C().register(ToolStatePayload.TYPE, ToolStatePayload.CODEC);
 		PayloadTypeRegistry.playC2S().register(MarkerSettingsPayload.TYPE, MarkerSettingsPayload.CODEC);
 		PayloadTypeRegistry.playC2S().register(DepotActionPayload.TYPE, DepotActionPayload.CODEC);
+		PayloadTypeRegistry.playC2S().register(DriveInputPayload.TYPE, DriveInputPayload.CODEC);
+		PayloadTypeRegistry.playS2C().register(DriveStatePayload.TYPE, DriveStatePayload.CODEC);
+		PayloadTypeRegistry.playS2C().register(SignalPayload.TYPE, SignalPayload.CODEC);
+		ServerPlayNetworking.registerGlobalReceiver(DriveInputPayload.TYPE,
+				(payload, context) -> TrainManager.input(context.player(), payload.action()));
 		PayloadTypeRegistry.playS2C().register(ScheduleStatePayload.TYPE, ScheduleStatePayload.CODEC);
 		PayloadTypeRegistry.playC2S().register(ScheduleEditPayload.TYPE, ScheduleEditPayload.CODEC);
 		ServerPlayNetworking.registerGlobalReceiver(ScheduleEditPayload.TYPE,

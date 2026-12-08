@@ -49,6 +49,10 @@ public final class Route {
 		return spans;
 	}
 
+	double offset() {
+		return offset;
+	}
+
 	/** Distance u at which piece i begins. */
 	public double startOf(int i) {
 		return starts[i] - offset;
@@ -84,6 +88,11 @@ public final class Route {
 	public RoutePoint point(double u) {
 		int i = indexAt(u);
 		return new RoutePoint(spans.get(i).segment(), curveDistance(i, u), spans.get(i).forward());
+	}
+
+	/** Distance u where the pieces end. */
+	public double end() {
+		return starts[spans.size()] - offset;
 	}
 
 	public List<UUID> segments() {

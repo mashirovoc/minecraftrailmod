@@ -6,6 +6,9 @@ import msr3.railmod.client.gui.ScheduleScreen;
 import msr3.railmod.net.ScheduleStatePayload;
 import msr3.railmod.client.render.CarRenderer;
 import msr3.railmod.net.DepotStatePayload;
+import msr3.railmod.net.DriveStatePayload;
+import msr3.railmod.net.SignalPayload;
+import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
 import msr3.railmod.vehicle.RailEntities;
 import net.fabricmc.fabric.api.client.rendering.v1.EntityRendererRegistry;
 import msr3.railmod.client.render.TrackRenderer;
@@ -28,9 +31,18 @@ public final class RailModClient implements ClientModInitializer {
 				(payload, context) -> ClientTrack.apply(payload));
 		ClientPlayNetworking.registerGlobalReceiver(ToolStatePayload.TYPE,
 				(payload, context) -> ClientTrack.setStart(payload.start().orElse(null)));
-		ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> ClientTrack.clear());
+		ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
+			ClientTrack.clear();
+			DriveHud.update(DriveStatePayload.OFF);
+		});
 
 		WorldRenderEvents.AFTER_ENTITIES.register(TrackRenderer::render);
+		DriveControls.register();
+		HudRenderCallback.EVENT.register((graphics, tick) -> DriveHud.render(graphics));
+		ClientPlayNetworking.registerGlobalReceiver(DriveStatePayload.TYPE,
+				(payload, context) -> DriveHud.update(payload));
+		ClientPlayNetworking.registerGlobalReceiver(SignalPayload.TYPE,
+				(payload, context) -> ClientTrack.setAspects(payload.aspects()));
 		EntityRendererRegistry.register(RailEntities.CAR, CarRenderer::new);
 		ClientPlayNetworking.registerGlobalReceiver(ScheduleStatePayload.TYPE, (payload, context) -> {
 			if (Minecraft.getInstance().screen instanceof ScheduleScreen screen) {

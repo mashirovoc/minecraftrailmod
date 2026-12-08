@@ -114,6 +114,40 @@ public final class RoutePlanner {
 		return new Route(spans, offset, length);
 	}
 
+	/** The track ahead of a signal, in the direction it faces. */
+	static Route from(TrackNetwork network, RoutePoint point, double distance) {
+		TrackCurve curve = network.curve(point.segment());
+		Route start = new Route(List.of(new Route.Span(point.segment(), curve, point.s(),
+				point.forward() ? point.s() + 0.01 : point.s() - 0.01)), 0, 0);
+		return lookahead(network, start, distance);
+	}
+
+	/** The route continued along the straightest track, as far as it goes up to 'distance'. */
+	static Route lookahead(TrackNetwork network, Route route, double distance) {
+		List<Route.Span> spans = new ArrayList<>(route.spans());
+		Route.Span last = spans.get(spans.size() - 1);
+		Edge edge = new Edge(last.segment(), last.forward());
+		double from = last.to();
+		double remaining = distance;
+		while (remaining > 1e-6 && network.segment(edge.segment()) != null) {
+			TrackCurve curve = network.curve(edge.segment());
+			double used = Math.min(remaining, edge.forward() ? curve.length() - from : from);
+			if (used > 1e-6) {
+				spans.add(new Route.Span(edge.segment(), curve, from, edge.forward() ? from + used : from - used));
+				remaining -= used;
+			}
+			if (remaining > 1e-6) {
+				List<Edge> onward = next(network, edge);
+				if (onward.isEmpty()) {
+					break;
+				}
+				edge = onward.get(0);
+				from = edge.forward() ? 0 : network.curve(edge.segment()).length();
+			}
+		}
+		return new Route(spans, route.offset(), route.length());
+	}
+
 	/** Follows the straightest track for 'distance' metres; null if the track ends first. */
 	private static List<Route.Span> extend(TrackNetwork network, Edge edge, double from, double distance) {
 		List<Route.Span> spans = new ArrayList<>();

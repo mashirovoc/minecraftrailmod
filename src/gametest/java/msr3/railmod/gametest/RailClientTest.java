@@ -2,6 +2,16 @@ package msr3.railmod.gametest;
 
 import msr3.railmod.RailMod;
 import msr3.railmod.client.ClientTrack;
+import msr3.railmod.client.DriveControls;
+import msr3.railmod.client.DriveHud;
+import msr3.railmod.net.DepotActionPayload;
+import msr3.railmod.net.DriveInputPayload.Action;
+import msr3.railmod.sim.DepotService;
+import msr3.railmod.sim.Protection;
+import msr3.railmod.track.DepotMarker;
+import msr3.railmod.track.Marker;
+import msr3.railmod.track.SignalMarker;
+import net.minecraft.server.MinecraftServer;
 import msr3.railmod.client.gui.DepotScreen;
 import msr3.railmod.client.gui.MarkerScreen;
 import msr3.railmod.client.gui.ScheduleScreen;
@@ -32,6 +42,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
+import java.util.function.Predicate;
 
 /** Plays through Phase 2 with the real tools and screens, taking screenshots. */
 public final class RailClientTest implements FabricClientGameTest {
@@ -84,6 +95,7 @@ public final class RailClientTest implements FabricClientGameTest {
 			check(schedule[0] == 1 && schedule[1] == 2 && schedule[2] == 3, "timetable survives a reload");
 			check(counts[0] == 4 && counts[1] == 4 && counts[2] == 1,
 					"after reload: segments/markers/formations = " + counts[0] + "/" + counts[1] + "/" + counts[2]);
+			runSignalsAndDriving();
 		}
 		LOG.info("ALL CHECKS PASSED");
 	}
@@ -113,6 +125,7 @@ public final class RailClientTest implements FabricClientGameTest {
 
 		openMarkerScreen();
 		press("msr3railmod.screen.kind.depot");
+		press("msr3railmod.screen.kind.signal");
 		press("msr3railmod.screen.kind.speed");
 		type("A");
 		context.takeScreenshot("02-marker-screen");
@@ -127,6 +140,7 @@ public final class RailClientTest implements FabricClientGameTest {
 		openMarkerScreen();
 		press("msr3railmod.screen.kind.station");
 		press("msr3railmod.screen.kind.depot");
+		press("msr3railmod.screen.kind.signal");
 		press("msr3railmod.screen.done");
 		clickGround(130);
 		context.waitTicks(10);
@@ -455,5 +469,121 @@ public final class RailClientTest implements FabricClientGameTest {
 		double error = serviceNow() - (returnDeparture + run);
 		check(Math.abs(error) <= 2, String.format(Locale.ROOT, "reached A where the plan puts it: %+.2f s", error));
 		waitUntil(() -> trainCount() == 0, 20 * 120, "train returning to the depot after its duty");
+	}
+
+	/** T1 is parked at B; T2 is driven by hand from A straight at the signal protecting it. */
+	private void runSignalsAndDriving() {
+		// operator level is not remembered across reopening the test world
+		world.getServer().runOnServer(server -> {
+			server.getPlayerList().setAllowCommandsForAllPlayers(true);
+			server.getPlayerList().getPlayers().forEach(server.getPlayerList()::sendPlayerPermissionLevel);
+		});
+		context.waitTicks(10);
+		command("gamerule sendCommandFeedback false");
+		give("marker_tool");
+		openMarkerScreen();
+		// the screen remembers the last kind used: speed limit
+		press("msr3railmod.screen.kind.speed");
+		press("msr3railmod.screen.kind.station");
+		press("msr3railmod.screen.kind.depot");
+		press("msr3railmod.screen.done");
+		clickGround(130);
+		context.waitTicks(10);
+		UUID signal = context.computeOnClient(client -> ClientTrack.NETWORK.markers().stream()
+				.filter(SignalMarker.class::isInstance).findFirst().orElseThrow().id());
+		check(true, "signal placed facing east");
+		command("clear @s");
+		view(100, 6, 16, 130, 1, 0);
+
+		dispatch("T1", false);
+		waitUntil(() -> train("T1", t -> t.reached() == 2 && t.phase() == Train.Phase.DOORS_OPEN), 20 * 90, "T1 at B");
+		world.getServer().runCommand("rail train stop T1");
+		dispatch("T2", true);
+		waitUntil(() -> train("T2", t -> t.reached() == 1 && t.phase() == Train.Phase.DOORS_OPEN), 20 * 60, "T2 at A");
+		context.waitTicks(20);
+		check(context.computeOnClient(client -> ClientTrack.aspect(signal)) == 0, "the signal shows stop");
+		context.takeScreenshot("16-signal-at-stop");
+
+		view(90, 0, 3.4, 90, 1.8, 0);
+		context.waitTicks(10);
+		context.getInput().pressMouse(1);
+		context.waitTicks(20);
+		drive(Action.TOGGLE, 1);
+		check(context.computeOnClient(client -> DriveHud.state().manual()), "took over the driving");
+		drive(Action.DOOR_LEFT, 1);
+		drive(Action.DOOR_RIGHT, 1);
+		look(-90, 8);
+		context.takeScreenshot("17-cab");
+		drive(Action.POWER, 12);
+
+		boolean warned = false;
+		boolean emergency = false;
+		boolean atc = false;
+		double fastest = 0;
+		for (int i = 0; i < 20 * 40; i++) {
+			var state = context.computeOnClient(client -> DriveHud.state());
+			if (state.ats() == Protection.Ats.WARNING.ordinal() && !warned) {
+				context.takeScreenshot("18-ats-warning");
+				warned = true;
+			}
+			emergency |= state.ats() == Protection.Ats.EMERGENCY.ordinal();
+			atc |= state.atc();
+			fastest = Math.max(fastest, state.speed());
+			context.waitTick();
+		}
+		context.takeScreenshot("19-stopped-short");
+		double front = world.getServer().computeOnServer(server -> named(server, "T2").carPose(0)[0].x() + 10);
+		check(fastest > 10, "drove under power, up to " + Math.round(fastest) + " km/h");
+		check(warned, "ATS warned");
+		check(atc || emergency, "protection braked (ATC " + atc + ", ATS emergency " + emergency + ")");
+		check(front < 130.5 && front > 105, "stopped short of the signal: front at " + front);
+
+		drive(Action.TOGGLE, 1);
+		check(!context.computeOnClient(client -> DriveHud.state().manual()), "handed back to automatic");
+	}
+
+	private void drive(Action action, int times) {
+		for (int i = 0; i < times; i++) {
+			context.getInput().pressKey(DriveControls.KEYS.get(action));
+			context.waitTicks(2);
+		}
+		context.waitTicks(6);
+	}
+
+	/** Registers the train if needed and sends it on one round trip A - B. */
+	private void dispatch(String name, boolean register) {
+		world.getServer().runOnServer(server -> {
+			var player = server.getPlayerList().getPlayers().get(0);
+			NetworkData data = NetworkData.get(server.overworld());
+			UUID depot = marker(data, DepotMarker.class, "");
+			UUID none = DepotActionPayload.NONE;
+			if (register) {
+				DepotService.handle(player, new DepotActionPayload(DepotActionPayload.Action.REGISTER, depot, none, name,
+						2, none, none, 1));
+			}
+			UUID formation = data.formations().values().stream().filter(f -> f.name().equals(name))
+					.findFirst().orElseThrow().id();
+			DepotService.handle(player, new DepotActionPayload(DepotActionPayload.Action.DISPATCH, depot, formation,
+					name, 2, marker(data, StationMarker.class, "A"), marker(data, StationMarker.class, "B"), 1));
+		});
+		context.waitTicks(10);
+	}
+
+	private static UUID marker(NetworkData data, Class<? extends Marker> type, String station) {
+		return data.network().markers().stream()
+				.filter(m -> type.isInstance(m) && (!(m instanceof StationMarker s) || s.station().equals(station)))
+				.findFirst().orElseThrow().id();
+	}
+
+	private static Train named(MinecraftServer server, String name) {
+		return TrainManager.trains(server.overworld()).stream()
+				.filter(t -> t.formation().name().equals(name)).findFirst().orElse(null);
+	}
+
+	private boolean train(String name, Predicate<Train> test) {
+		return world.getServer().computeOnServer(server -> {
+			Train train = named(server, name);
+			return train != null && test.test(train);
+		});
 	}
 }

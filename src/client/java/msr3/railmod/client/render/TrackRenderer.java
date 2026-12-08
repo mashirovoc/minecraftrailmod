@@ -9,6 +9,7 @@ import msr3.railmod.track.Anchor;
 import msr3.railmod.track.DepotMarker;
 import msr3.railmod.track.Marker;
 import msr3.railmod.track.MarkerDirection;
+import msr3.railmod.track.SignalMarker;
 import msr3.railmod.track.SpeedMarker;
 import msr3.railmod.track.StationMarker;
 import msr3.railmod.track.TrackCurve;
@@ -24,6 +25,7 @@ import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.ShapeRenderer;
 import net.minecraft.client.renderer.texture.OverlayTexture;
+import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.phys.AABB;
@@ -42,6 +44,9 @@ public final class TrackRenderer {
 			ResourceLocation.withDefaultNamespace("textures/block/iron_block.png"),
 	};
 	private static final Map<UUID, TrackMesh> MESHES = new HashMap<>();
+	private static final ResourceLocation WHITE =
+			ResourceLocation.withDefaultNamespace("textures/block/white_concrete.png");
+	private static final int[] ASPECT_COLORS = {0xFFFF2020, 0xFFFFB000, 0xFFFFD820, 0xFFA8E830, 0xFF20F060};
 
 	private TrackRenderer() {
 	}
@@ -89,6 +94,7 @@ public final class TrackRenderer {
 			held = client.player.getOffhandItem().getItem();
 		}
 		boolean tool = held instanceof RailToolItem;
+		renderSignals(context, matrices, consumers);
 		renderMarkers(context, matrices, consumers, tool);
 		if (tool) {
 			renderNodes(matrices, consumers);
@@ -132,6 +138,45 @@ public final class TrackRenderer {
 		}
 	}
 
+	/** A post with a lamp beside the track, on the left of the trains it faces. */
+	private static void renderSignals(WorldRenderContext context, PoseStack matrices, MultiBufferSource consumers) {
+		VertexConsumer buffer = consumers.getBuffer(RenderType.entityCutoutNoCull(WHITE));
+		for (Marker marker : ClientTrack.NETWORK.markers()) {
+			if (!(marker instanceof SignalMarker)) {
+				continue;
+			}
+			TrackCurve curve = ClientTrack.NETWORK.curve(marker.segment());
+			int way = marker.direction() == MarkerDirection.BACKWARD ? -1 : 1;
+			Vec base = curve.position(marker.s()).add(curve.tangent(marker.s()).side().scale(-2.2 * way));
+			int light = LevelRenderer.getLightColor(context.world(), BlockPos.containing(base.x(), base.y() + 1, base.z()));
+			cuboid(buffer, matrices, base, 0.08, 0, 3.0, 0xFF505050, light);
+			cuboid(buffer, matrices, base, 0.28, 3.0, 3.7, 0xFF202020, light);
+			cuboid(buffer, matrices, base, 0.3, 3.15, 3.55, ASPECT_COLORS[ClientTrack.aspect(marker.id())], 0xF000F0);
+		}
+	}
+
+	private static void cuboid(VertexConsumer buffer, PoseStack matrices, Vec base, double half, double bottom,
+			double top, int color, int light) {
+		Vec[] corners = {new Vec(-half, 0, -half), new Vec(half, 0, -half), new Vec(half, 0, half),
+				new Vec(-half, 0, half)};
+		for (int i = 0; i < 4; i++) {
+			Vec a = base.add(corners[i]);
+			Vec b = base.add(corners[(i + 1) % 4]);
+			Vec normal = corners[i].add(corners[(i + 1) % 4]).normalize();
+			Vec[] face = {a.add(new Vec(0, bottom, 0)), b.add(new Vec(0, bottom, 0)), b.add(new Vec(0, top, 0)),
+					a.add(new Vec(0, top, 0))};
+			for (Vec p : face) {
+				var pose = matrices.last();
+				buffer.addVertex(pose, (float) p.x(), (float) p.y(), (float) p.z())
+						.setColor(color)
+						.setUv(0.5f, 0.5f)
+						.setOverlay(OverlayTexture.NO_OVERLAY)
+						.setLight(light)
+						.setNormal(pose, (float) normal.x(), (float) normal.y(), (float) normal.z());
+			}
+		}
+	}
+
 	/** Station signs are always shown; everything else only with a tool in hand. */
 	private static void renderMarkers(WorldRenderContext context, PoseStack matrices, MultiBufferSource consumers,
 			boolean tool) {
@@ -145,11 +190,13 @@ public final class TrackRenderer {
 				case SpeedMarker m -> 0xFFFFD000;
 				case StationMarker m -> 0xFF60E0FF;
 				case DepotMarker m -> 0xFFFF80FF;
+				case SignalMarker m -> 0xFFFFFFFF;
 			};
 			String text = switch (marker) {
 				case SpeedMarker m -> Integer.toString(m.kmh());
 				case StationMarker m -> m.station() + " " + m.platform();
 				case DepotMarker m -> "[" + m.name() + "]";
+				case SignalMarker m -> "S";
 			};
 			// signs stand beside the track so that trains do not hide them
 			if (marker instanceof StationMarker) {

@@ -110,17 +110,23 @@ public final class ScheduleRunner {
 				break;
 			}
 			boolean late = level.waiting.remove(key);
-			block.forEach(t -> level.done.add(new Key(t.departure(), now.date())));
 			// after a restart, or once the first departure has passed, go to the planned position
 			boolean catchUp = !late && (startup || now.seconds() >= first.time());
 
 			Train train = Train.dispatch(data.network(), formation,
 					calls(data, level, formation, clock, now.date(), block), TrainManager.settings());
 			if (train == null) {
+				block.forEach(t -> level.done.add(new Key(t.departure(), now.date())));
 				RailMod.LOGGER.warn("Cannot run {} from {}: no route from the depot", formation.name(),
 						ServiceTime.format(first.time()));
 				continue;
 			}
+			if (!catchUp && !TrainManager.canPlace(world, train)) {
+				// another train is in the way: try again, then run late
+				level.waiting.add(key);
+				break;
+			}
+			block.forEach(t -> level.done.add(new Key(t.departure(), now.date())));
 			if (catchUp) {
 				train.fastForward(data.network(), clock.epochSeconds(now.date(), start), TrainManager.now());
 			}

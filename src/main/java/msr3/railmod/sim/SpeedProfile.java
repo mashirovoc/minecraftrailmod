@@ -16,6 +16,8 @@ public final class SpeedProfile {
 	private final double[] speeds;
 	private final double step;
 
+	private double[] limits;
+
 	private SpeedProfile(double[] speeds, double step) {
 		this.speeds = speeds;
 		this.step = step;
@@ -44,11 +46,17 @@ public final class SpeedProfile {
 			}
 			speeds[i] = lowest;
 		}
+		double[] limits = speeds.clone();
+		for (int i = count - 1; i >= 0; i--) {
+			limits[i] = Math.min(limits[i], Math.sqrt(limits[i + 1] * limits[i + 1] + 2 * vehicle.deceleration() * step));
+		}
 		speeds[count] = 0;
 		for (int i = count - 1; i >= 0; i--) {
 			speeds[i] = Math.min(speeds[i], Math.sqrt(speeds[i + 1] * speeds[i + 1] + 2 * vehicle.deceleration() * step));
 		}
-		return new SpeedProfile(speeds, step);
+		SpeedProfile profile = new SpeedProfile(speeds, step);
+		profile.limits = limits;
+		return profile;
 	}
 
 	private static void applyMarkers(TrackNetwork network, Route route, double[] track, int reach, double step) {
@@ -90,6 +98,11 @@ public final class SpeedProfile {
 		int low = (int) index;
 		int high = Math.min(speeds.length - 1, low + 1);
 		return speeds[low] + (speeds[high] - speeds[low]) * (index - low);
+	}
+
+	/** The line limit at u, ignoring that the train has to stop at the end. */
+	public double limit(double u) {
+		return limits[(int) Math.max(0, Math.min(limits.length - 1, u / Math.max(step, 1e-9)))];
 	}
 
 	public double max() {

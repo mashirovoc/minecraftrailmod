@@ -58,7 +58,7 @@ public final class MarkerScreen extends Screen {
 				doors = (doors + 1) % 3;
 				b.setMessage(doorsLabel());
 			});
-		} else {
+		} else if (kind == Kind.DEPOT) {
 			field(x, y + 60, 204, depot, "msr3railmod.screen.depot_name", v -> depot = v);
 		}
 		button(x, y + 116, 204, Component.translatable("msr3railmod.screen.done"), b -> onClose());

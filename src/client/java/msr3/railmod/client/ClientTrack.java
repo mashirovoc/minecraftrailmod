@@ -6,12 +6,16 @@ import msr3.railmod.track.Anchor;
 import msr3.railmod.track.TrackLimits;
 import msr3.railmod.track.TrackNetwork;
 
+import java.util.Map;
+import java.util.UUID;
+
 /** Read-only copy of the server's track for the current dimension. */
 public final class ClientTrack {
 	public static final TrackNetwork NETWORK = new TrackNetwork();
 	private static TrackLimits limits = new TrackLimits(20, 60);
 	private static double gauge = 1.067;
 	private static Anchor start;
+	private static Map<UUID, Integer> aspects = Map.of();
 
 	private ClientTrack() {
 	}
@@ -36,6 +40,15 @@ public final class ClientTrack {
 		NETWORK.clear();
 		start = null;
 		TrackRenderer.invalidate();
+	}
+
+	static void setAspects(Map<UUID, Integer> next) {
+		aspects = next;
+	}
+
+	/** What the signal shows; clear until the server says otherwise. */
+	public static int aspect(UUID signal) {
+		return aspects.getOrDefault(signal, 4);
 	}
 
 	public static TrackLimits limits() {
