@@ -72,3 +72,14 @@ fabricApi {
 dependencies {
 	gametestImplementation sourceSets.client.output
 }
+
+// "gradlew runDemo": opens the demo world and seats you in a train, ready to drive
+loom {
+	runs {
+		demo {
+			client()
+			programArgs '--quickPlaySingleplayer', 'msr3demo'
+			vmArg '-Dmsr3.demo=true'
+		}
+	}
+}

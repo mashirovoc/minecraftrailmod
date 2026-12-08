@@ -7,6 +7,7 @@ import msr3.railmod.net.RailNetworking;
 import msr3.railmod.net.ReloadPayload;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import msr3.railmod.permission.RailPermissions;
+import msr3.railmod.sim.Demo;
 import msr3.railmod.sim.Train;
 import msr3.railmod.sim.TrainManager;
 import msr3.railmod.track.NetworkData;
@@ -36,6 +37,12 @@ public final class RailCommand {
 								.then(Commands.argument("name", StringArgumentType.greedyString())
 										.executes(context -> stop(context.getSource(),
 												StringArgumentType.getString(context, "name"))))))
+				.then(Commands.literal("demo")
+						.requires(RailPermissions.require(RailPermissions.ADMIN))
+						.executes(context -> {
+							Demo.start(context.getSource().getPlayerOrException());
+							return 1;
+						}))
 				.then(Commands.literal("debug")
 						.requires(RailPermissions.require(RailPermissions.ADMIN))
 						.then(Commands.literal("info")
