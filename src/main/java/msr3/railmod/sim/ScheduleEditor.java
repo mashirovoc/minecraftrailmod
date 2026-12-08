@@ -1,6 +1,5 @@
 package msr3.railmod.sim;
 
-import me.lucko.fabric.api.permissions.v0.Permissions;
 import msr3.railmod.RailMod;
 import msr3.railmod.net.RailNetworking;
 import msr3.railmod.net.ScheduleStatePayload;
@@ -177,7 +176,7 @@ public final class ScheduleEditor {
 	}
 
 	private static boolean allowed(ServerPlayer player) {
-		boolean ok = Permissions.check(player, RailPermissions.SCHEDULE_EDIT, 2);
+		boolean ok = RailPermissions.can(player, RailPermissions.SCHEDULE_EDIT);
 		if (!ok) {
 			player.displayClientMessage(Component.translatable("msr3railmod.schedule.error.no_permission"), true);
 		}

@@ -42,6 +42,7 @@ final class MarkerCodec {
 				buf.writeUtf(m.platform());
 				buf.writeVarInt(m.length());
 				buf.writeEnum(m.doors());
+				buf.writeBoolean(m.stabling());
 			}
 			case DepotMarker m -> {
 				buf.writeUtf(m.name());
@@ -61,7 +62,7 @@ final class MarkerCodec {
 		return switch (type) {
 			case 0 -> new SpeedMarker(id, segment, s, direction, buf.readVarInt(), creator, createdAt, buf.readUtf());
 			case 1 -> new StationMarker(id, segment, s, direction, buf.readUtf(), buf.readUtf(), buf.readVarInt(),
-					buf.readEnum(DoorSide.class), creator, createdAt);
+					buf.readEnum(DoorSide.class), creator, createdAt, buf.readBoolean());
 			case 2 -> new DepotMarker(id, segment, s, direction, buf.readUtf(), buf.readVarInt(), creator, createdAt);
 			case 3 -> new SignalMarker(id, segment, s, direction, creator, createdAt);
 			case 4 -> new RouteMarker(id, segment, s, direction, creator, createdAt);

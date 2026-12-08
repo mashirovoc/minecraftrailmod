@@ -33,7 +33,8 @@ final class NetworkNbt {
 			CompoundTag t = (CompoundTag) entry;
 			network.putMarker(new StationMarker(t.getUUID("id"), t.getUUID("segment"), t.getDouble("s"),
 					direction(t), t.getString("station"), t.getString("platform"), t.getInt("length"),
-					DoorSide.valueOf(t.getString("doors")), t.getUUID("creator"), t.getLong("createdAt")));
+					DoorSide.valueOf(t.getString("doors")), t.getUUID("creator"), t.getLong("createdAt"),
+					t.getBoolean("stabling")));
 		}
 		for (Tag entry : tag.getList("depotMarkers", Tag.TAG_COMPOUND)) {
 			CompoundTag t = (CompoundTag) entry;
@@ -108,6 +109,7 @@ final class NetworkNbt {
 					t.putString("platform", m.platform());
 					t.putInt("length", m.length());
 					t.putString("doors", m.doors().name());
+					t.putBoolean("stabling", m.stabling());
 					stations.add(t);
 				}
 				case SignalMarker m -> signals.add(t);

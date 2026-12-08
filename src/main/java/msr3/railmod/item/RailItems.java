@@ -1,6 +1,7 @@
 package msr3.railmod.item;
 
 import msr3.railmod.RailMod;
+import msr3.railmod.net.MarkerSettingsPayload;
 import net.fabricmc.fabric.api.itemgroup.v1.FabricItemGroup;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -16,11 +17,19 @@ import java.util.function.Function;
 public final class RailItems {
 	public static final Item TRACK_TOOL = register("track_tool", TrackToolItem::new);
 	public static final Item EDIT_TOOL = register("edit_tool", EditToolItem::new);
-	public static final Item MARKER_TOOL = register("marker_tool", MarkerToolItem::new);
+	public static final Item SPEED_MARKER = marker("speed_marker", MarkerSettingsPayload.Kind.SPEED);
+	public static final Item STATION_MARKER = marker("station_marker", MarkerSettingsPayload.Kind.STATION);
+	public static final Item STABLING_MARKER = marker("stabling_marker", MarkerSettingsPayload.Kind.STABLING);
+	public static final Item DEPOT_MARKER = marker("depot_marker", MarkerSettingsPayload.Kind.DEPOT);
+	public static final Item SIGNAL_MARKER = marker("signal_marker", MarkerSettingsPayload.Kind.SIGNAL);
 	public static final Item DEPOT_TOOL = register("depot_tool", DepotToolItem::new);
 	public static final Item SCHEDULE_TOOL = register("schedule_tool", ScheduleToolItem::new);
 
 	private RailItems() {
+	}
+
+	private static Item marker(String name, MarkerSettingsPayload.Kind kind) {
+		return register(name, properties -> new MarkerToolItem(properties, kind));
 	}
 
 	private static Item register(String name, Function<Item.Properties, Item> factory) {
@@ -40,7 +49,11 @@ public final class RailItems {
 						.displayItems((parameters, output) -> {
 							output.accept(TRACK_TOOL);
 							output.accept(EDIT_TOOL);
-							output.accept(MARKER_TOOL);
+							output.accept(SPEED_MARKER);
+							output.accept(STATION_MARKER);
+							output.accept(STABLING_MARKER);
+							output.accept(DEPOT_MARKER);
+							output.accept(SIGNAL_MARKER);
 							output.accept(DEPOT_TOOL);
 							output.accept(SCHEDULE_TOOL);
 						})

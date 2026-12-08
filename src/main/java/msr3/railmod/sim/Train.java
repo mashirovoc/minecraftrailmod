@@ -430,7 +430,8 @@ public final class Train {
 
 	/** Whether the doors on that side of the cars (seen along their heading) are open. */
 	public boolean doorsOpen(TrackNetwork network, boolean left) {
-		if (phase != Phase.DOORS_OPEN || !(network.marker(currentStop()) instanceof StationMarker station)) {
+		if (phase != Phase.DOORS_OPEN || !(network.marker(currentStop()) instanceof StationMarker station)
+				|| station.stabling()) {
 			return false;
 		}
 		if (manual) {

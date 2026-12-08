@@ -125,18 +125,13 @@ public final class RailClientTest implements FabricClientGameTest {
 	}
 
 	private void placeMarkers() {
-		give("marker_tool");
+		give("depot_marker");
 		openMarkerScreen();
-		press("msr3railmod.screen.kind.speed");
-		press("msr3railmod.screen.kind.station");
 		type("車庫");
 		press("msr3railmod.screen.done");
 		clickGround(30);
 
 		openMarkerScreen();
-		press("msr3railmod.screen.kind.depot");
-		press("msr3railmod.screen.kind.signal");
-		press("msr3railmod.screen.kind.speed");
 		type("A");
 		context.takeScreenshot("02-marker-screen");
 		press("msr3railmod.screen.done");
@@ -148,9 +143,6 @@ public final class RailClientTest implements FabricClientGameTest {
 		clickGround(170);
 
 		openMarkerScreen();
-		press("msr3railmod.screen.kind.station");
-		press("msr3railmod.screen.kind.depot");
-		press("msr3railmod.screen.kind.signal");
 		press("msr3railmod.screen.done");
 		clickGround(130);
 		context.waitTicks(10);
@@ -493,12 +485,9 @@ public final class RailClientTest implements FabricClientGameTest {
 		});
 		context.waitTicks(10);
 		command("gamerule sendCommandFeedback false");
-		give("marker_tool");
+		give("depot_marker");
 		openMarkerScreen();
 		// the screen remembers the last kind used: speed limit
-		press("msr3railmod.screen.kind.speed");
-		press("msr3railmod.screen.kind.station");
-		press("msr3railmod.screen.kind.depot");
 		press("msr3railmod.screen.done");
 		clickGround(130);
 		context.waitTicks(10);
@@ -649,7 +638,7 @@ public final class RailClientTest implements FabricClientGameTest {
 			return false;
 		}), "the pack script slid the door open");
 
-		give("marker_tool");
+		give("depot_marker");
 		view(54, 4, 5, 64, 0, 0);
 		context.waitTicks(80);
 		context.takeScreenshot("21-track-closeup");

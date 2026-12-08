@@ -1,6 +1,11 @@
 package msr3.railmod.command;
 
+import com.mojang.authlib.GameProfile;
 import com.mojang.brigadier.CommandDispatcher;
+import com.mojang.brigadier.context.CommandContext;
+import com.mojang.brigadier.exceptions.CommandSyntaxException;
+import msr3.railmod.permission.Roles;
+import net.minecraft.commands.arguments.GameProfileArgument;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import msr3.railmod.RailMod;
 import msr3.railmod.net.RailNetworking;
@@ -37,6 +42,16 @@ public final class RailCommand {
 								.then(Commands.argument("name", StringArgumentType.greedyString())
 										.executes(context -> stop(context.getSource(),
 												StringArgumentType.getString(context, "name"))))))
+				.then(Commands.literal("role")
+						.executes(context -> {
+							var player = context.getSource().getPlayerOrException();
+							showRole(context.getSource(), player.getGameProfile());
+							return 1;
+						})
+						.then(Commands.argument("player", GameProfileArgument.gameProfile())
+								.requires(RailPermissions.require(RailPermissions.ADMIN))
+								.then(Commands.literal("builder").executes(context -> setRole(context, true)))
+								.then(Commands.literal("visitor").executes(context -> setRole(context, false)))))
 				.then(Commands.literal("demo")
 						.requires(RailPermissions.require(RailPermissions.ADMIN))
 						.executes(context -> {
@@ -93,5 +108,20 @@ public final class RailCommand {
 		}
 		source.sendFailure(Component.translatable("msr3railmod.depot.error.no_formation"));
 		return 0;
+	}
+
+	private static void showRole(CommandSourceStack source, GameProfile profile) {
+		var role = Roles.of(source.getServer(), profile);
+		source.sendSuccess(() -> Component.translatable("msr3railmod.role.is", profile.getName(),
+				Component.translatable("msr3railmod.role." + role.name().toLowerCase(java.util.Locale.ROOT))), false);
+	}
+
+	private static int setRole(CommandContext<CommandSourceStack> context, boolean builder)
+			throws CommandSyntaxException {
+		for (GameProfile profile : GameProfileArgument.getGameProfiles(context, "player")) {
+			Roles.setBuilder(context.getSource().getServer(), profile.getId(), builder);
+			showRole(context.getSource(), profile);
+		}
+		return 1;
 	}
 }

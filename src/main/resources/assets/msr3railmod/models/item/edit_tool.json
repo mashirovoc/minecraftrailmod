@@ -1,1 +1,1 @@
-{"parent":"minecraft:item/handheld","textures":{"layer0":"minecraft:item/shears"}}
+{"parent":"minecraft:item/generated","textures":{"layer0":"msr3railmod:item/edit_tool"}}

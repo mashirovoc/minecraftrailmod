@@ -20,7 +20,7 @@ public final class ToolSessions {
 	static final class Session {
 		Anchor start;
 		String rail = "";
-		MarkerSettingsPayload marker = MarkerSettingsPayload.DEFAULT;
+		final Map<MarkerSettingsPayload.Kind, MarkerSettingsPayload> markers = new HashMap<>();
 		EditMode editMode = EditMode.DELETE;
 		UUID movingNode;
 	}
@@ -49,7 +49,11 @@ public final class ToolSessions {
 	}
 
 	public static void setMarker(ServerPlayer player, MarkerSettingsPayload settings) {
-		get(player).marker = settings;
+		get(player).markers.put(settings.kind(), settings);
+	}
+
+	static MarkerSettingsPayload marker(ServerPlayer player, MarkerSettingsPayload.Kind kind) {
+		return get(player).markers.getOrDefault(kind, MarkerSettingsPayload.DEFAULT.as(kind));
 	}
 
 

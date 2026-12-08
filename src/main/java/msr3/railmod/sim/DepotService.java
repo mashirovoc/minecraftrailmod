@@ -1,6 +1,5 @@
 package msr3.railmod.sim;
 
-import me.lucko.fabric.api.permissions.v0.Permissions;
 import msr3.railmod.RailMod;
 import msr3.railmod.net.DepotActionPayload;
 import msr3.railmod.net.DepotStatePayload;
@@ -135,7 +134,7 @@ public final class DepotService {
 	}
 
 	private static boolean allowed(ServerPlayer player) {
-		boolean ok = Permissions.check(player, RailPermissions.DEPOT_MANAGE, 2);
+		boolean ok = RailPermissions.can(player, RailPermissions.DEPOT_MANAGE);
 		if (!ok) {
 			player.displayClientMessage(Component.translatable("msr3railmod.depot.error.no_permission"), false);
 		}

@@ -1,6 +1,5 @@
 package msr3.railmod.item;
 
-import me.lucko.fabric.api.permissions.v0.Permissions;
 import msr3.railmod.net.RailNetworking;
 import msr3.railmod.permission.RailPermissions;
 import msr3.railmod.track.NetworkData;
@@ -40,7 +39,7 @@ public abstract class RailToolItem extends Item {
 			return InteractionResult.SUCCESS;
 		}
 		ServerPlayer serverPlayer = (ServerPlayer) player;
-		if (!Permissions.check(serverPlayer, RailPermissions.TRACK_EDIT, 2)) {
+		if (!RailPermissions.can(serverPlayer, RailPermissions.TRACK_EDIT)) {
 			message(serverPlayer, "msr3railmod.tool.no_permission");
 			return InteractionResult.FAIL;
 		}

@@ -1,6 +1,7 @@
 package msr3.railmod.item;
 
 import msr3.railmod.net.MarkerSettingsPayload;
+import msr3.railmod.net.MarkerSettingsPayload.Kind;
 import msr3.railmod.track.DepotMarker;
 import msr3.railmod.track.DoorSide;
 import msr3.railmod.track.Marker;
@@ -16,22 +17,25 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
 
 import java.util.UUID;
-import java.util.function.Consumer;
+import java.util.function.BiConsumer;
 
-/** Click places a marker; sneak-click opens the settings screen. */
+/** Places one kind of marker; sneak-click opens that kind's settings. */
 public final class MarkerToolItem extends RailToolItem {
 	/** Set by the client; the server never opens screens. */
-	public static Consumer<Player> openSettings = player -> {
+	public static BiConsumer<Player, Kind> openSettings = (player, kind) -> {
 	};
 
-	public MarkerToolItem(Properties properties) {
+	private final Kind kind;
+
+	public MarkerToolItem(Properties properties, Kind kind) {
 		super(properties);
+		this.kind = kind;
 	}
 
 	@Override
 	protected void onClientUse(Player player) {
 		if (player.isShiftKeyDown()) {
-			openSettings.accept(player);
+			openSettings.accept(player, kind);
 		}
 	}
 
@@ -46,7 +50,7 @@ public final class MarkerToolItem extends RailToolItem {
 			message(player, "msr3railmod.error.not_found");
 			return false;
 		}
-		MarkerSettingsPayload settings = ToolSessions.get(player).marker;
+		MarkerSettingsPayload settings = ToolSessions.marker(player, kind);
 		boolean facingForward = network.curve(hit.segment()).tangent(hit.s())
 				.dot(Vec.fromYaw(player.getYRot())) >= 0;
 		MarkerDirection direction = !settings.oneWay() ? MarkerDirection.BOTH
@@ -70,7 +74,7 @@ public final class MarkerToolItem extends RailToolItem {
 			case SPEED -> SpeedMarker.isValidSpeed(settings.kmh())
 					? new SpeedMarker(id, hit.segment(), hit.s(), direction, settings.kmh(), creator, now, "")
 					: null;
-			case STATION -> {
+			case STATION, STABLING -> {
 				if (name.isEmpty() || settings.length() < 20 || settings.length() > 400) {
 					yield null;
 				}
@@ -80,7 +84,7 @@ public final class MarkerToolItem extends RailToolItem {
 					default -> DoorSide.BOTH;
 				};
 				yield new StationMarker(id, hit.segment(), hit.s(), direction, name, settings.platform().strip(),
-						settings.length(), doors, creator, now);
+						settings.length(), doors, creator, now, settings.kind() == Kind.STABLING);
 			}
 			// a signal always faces the way the player is looking
 			case SIGNAL -> new SignalMarker(id, hit.segment(), hit.s(),
