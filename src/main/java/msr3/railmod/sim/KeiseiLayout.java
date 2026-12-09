@@ -34,8 +34,8 @@ import java.util.UUID;
  * track each way). Between Aoto and Takasago a siding holds a stabling track. Ueno,
  * Aoto and Takasago are four-track terminals, Aoto and Takasago turn trains back over a crossover west of
  * the station. Four services every 1000 seconds, each with as many trains of 4, 6 or 8 cars as it needs:
- * locals to Aoto (4) and to Takasago (6), a rapid (8) stopping at Ueno, Senju-Ohashi,
- * Aoto and Takasago, a limited express (8) stopping at Ueno, Aoto and Takasago. At
+ * locals to Aoto (4) and to Takasago (6), a rapid (8) stopping at Ueno, Nippori, Senju-Ohashi,
+ * Aoto and Takasago, a limited express (8) stopping at Ueno, Nippori, Aoto and Takasago. At
  * Senju-Ohashi the locals wait on the stopping track while the limited express passes.
  */
 public final class KeiseiLayout {
@@ -204,6 +204,7 @@ public final class KeiseiLayout {
 			case "快速" -> {
 				if (down) {
 					s.add(stop("UenoGo16"));
+					s.add(stop("D1"));
 					s.add(stop("DMain" + SENJU));
 					s.add(stop("DMain" + AOTO));
 					s.add(stop("TakasagoEndMain"));
@@ -211,12 +212,14 @@ public final class KeiseiLayout {
 					s.add(stop("TakasagoGoMain"));
 					s.add(stop("UMain" + AOTO));
 					s.add(stop("UMain" + SENJU));
+					s.add(stop("U1"));
 					s.add(stop("UenoEnd16"));
 				}
 			}
 			default -> {
 				if (down) {
 					s.add(stop("UenoGoS"));
+					s.add(stop("D1"));
 					s.add(pass("PassDown"));
 					s.add(stop("DMain" + AOTO));
 					s.add(stop("TakasagoEndSide"));
@@ -224,6 +227,7 @@ public final class KeiseiLayout {
 					s.add(stop("TakasagoGoSide"));
 					s.add(stop("UMain" + AOTO));
 					s.add(pass("PassUp"));
+					s.add(stop("U1"));
 					s.add(stop("UenoEndS"));
 				}
 			}
@@ -303,7 +307,7 @@ public final class KeiseiLayout {
 		}
 		// when the limited express would reach Senju-Ohashi if it stopped, less the braking
 		Formation express = fleets.get(3).get(0);
-		int passAfterDown = times(network, List.of(down[3].stops().get(0), down[2].stops().get(1)), express, settings).get(1).arrive() - 10;
+		int passAfterDown = times(network, List.of(down[3].stops().get(0), down[3].stops().get(1), down[2].stops().get(2)), express, settings).get(2).arrive() - 10;
 		int passAfterUp = times(network, List.of(up[3].stops().get(0), up[3].stops().get(1), up[2].stops().get(2)), express,
 				settings).get(2).arrive() - 10;
 
@@ -358,7 +362,7 @@ public final class KeiseiLayout {
 					}
 				}
 				// the middle track at Senju-Ohashi: the Takasago local, the rapid and the passing express use it
-				int[] atDown = {0, b + d.get(1).get(SENJU).arrive(), q + d.get(2).get(1).arrive(), offset[3] + passAfterDown + 10};
+				int[] atDown = {0, b + d.get(1).get(SENJU).arrive(), q + d.get(2).get(2).arrive(), offset[3] + passAfterDown + 10};
 				int[] atUp = {0, b + downRun[1] + stay[1] + u.get(1).get(5).arrive(), q + downRun[2] + stay[2] + u.get(2).get(2).arrive(),
 						offset[3] + downRun[3] + stay[3] + passAfterUp + 10};
 				for (int i = 1; i < 4; i++) {
