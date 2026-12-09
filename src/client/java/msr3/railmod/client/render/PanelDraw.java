@@ -28,6 +28,11 @@ final class PanelDraw {
 	private final double perBlock;
 	/** Each thing drawn sits a hair in front of the last, so that overlaps do not flicker. */
 	private double depth;
+	/**
+	 * How far each layer sits in front of the last. The depth buffer tells layers apart worse the further away they
+	 * are, so the step grows with the distance of what is drawn: set by the renderer before each block.
+	 */
+	static double step = 0.0015;
 
 	/** The panel is 'width' pixels wide and its top left corner is at (left, top) blocks. */
 	PanelDraw(PoseStack matrices, MultiBufferSource consumers, Font font, int light, double left, double top,
@@ -71,7 +76,7 @@ final class PanelDraw {
 		VertexConsumer buffer = consumers.getBuffer(translucent ? RenderType.entityTranslucent(WHITE)
 				: RenderType.entityCutoutNoCull(WHITE));
 		var pose = matrices.last();
-		depth += 0.0015;
+		depth += step;
 		for (double[] c : corners) {
 			buffer.addVertex(pose, (float) x(c[0]), (float) y(c[1]), (float) depth)
 					.setColor(argb)

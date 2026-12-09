@@ -98,6 +98,8 @@ public final class KeiseiLayout {
 
 	private final List<Straight> straights = new ArrayList<>();
 	private final Map<String, UUID> marks = new LinkedHashMap<>();
+	/** Train length by service, for placing the markers where the front stops. */
+	private final double[] lengths = new double[4];
 	private UUID depotNorth;
 	private UUID depotSouth;
 	private UUID depotSideN;
@@ -117,6 +119,11 @@ public final class KeiseiLayout {
 	public static void build(TrackNetwork network, Map<UUID, Formation> formations, Map<UUID, Line> lines,
 			Map<UUID, Service> services, Vec origin, UUID creator, String rail, boolean models) throws TrackException {
 		KeiseiLayout l = new KeiseiLayout(network, origin, creator, rail);
+		for (int g = 0; g < GROUPS.size(); g++) {
+			Group group = GROUPS.get(g);
+			l.lengths[g] = new Formation(UUID.randomUUID(), "", group.cars(), UUID.randomUUID(), models ? group.head() : "",
+					models ? group.middle() : "").length();
+		}
 		l.track();
 		for (int g = 0; g < GROUPS.size(); g++) {
 			Group group = GROUPS.get(g);
@@ -191,9 +198,9 @@ public final class KeiseiLayout {
 						s.add(i == SENJU ? stop("DMain" + SENJU) : stop("D" + i));
 					}
 					s.add(stop("DMain" + AOTO));
-					s.add(stop("TakasagoEndSide"));
+					s.add(stop("TakasagoEndSide1"));
 				} else {
-					s.add(stop("TakasagoGoSide"));
+					s.add(stop("TakasagoGoSide1"));
 					s.add(stop("UMain" + AOTO));
 					for (int i = AOTO - 1; i > UENO; i--) {
 						s.add(i == SENJU ? stop("UMain" + SENJU) : stop("U" + i));
@@ -222,9 +229,9 @@ public final class KeiseiLayout {
 					s.add(stop("D1"));
 					s.add(pass("PassDown"));
 					s.add(stop("DMain" + AOTO));
-					s.add(stop("TakasagoEndSide"));
+					s.add(stop("TakasagoEndSide3"));
 				} else {
-					s.add(stop("TakasagoGoSide"));
+					s.add(stop("TakasagoGoSide3"));
 					s.add(stop("UMain" + AOTO));
 					s.add(pass("PassUp"));
 					s.add(stop("U1"));
@@ -257,7 +264,18 @@ public final class KeiseiLayout {
 			up[g] = service(services, group.key() + " 上り");
 			Formation proto = formation(formations, group.key() + 1);
 			try {
-				d.add(times(network, down[g].stops(), proto, settings));
+				try {
+					d.add(times(network, down[g].stops(), proto, settings));
+				} catch (IllegalStateException e) {
+					for (int i = 1; i < down[g].stops().size(); i++) {
+						try {
+							times(network, down[g].stops().subList(i - 1, i + 1), proto, settings);
+						} catch (IllegalStateException x) {
+							throw new IllegalStateException("down leg " + i + " has no route");
+						}
+					}
+					throw e;
+				}
 				try {
 					u.add(times(network, up[g].stops(), proto, settings));
 				} catch (IllegalStateException e) {
@@ -464,14 +482,19 @@ public final class KeiseiLayout {
 		marks.put(key, id);
 	}
 
-	/** A platform track where trains end and start again: one two-way marker at the centre. */
-	private void terminal(String goKey, String endKey, double z, double x, int station, String number, DoorSide doors) {
-		Straight s = at(z, x);
-		UUID id = UUID.randomUUID();
-		network.putMarker(new StationMarker(id, s.segment().id(), x - s.x0(), MarkerDirection.BOTH, NAMES[station], number,
-				HALF * 2, doors, creator, 0));
-		marks.put(goKey, id);
-		marks.put(endKey, id);
+	/**
+	 * A platform track where a train of a service (group) ends and starts again: the end marker, facing west, and
+	 * the start marker, facing east, are half its length either side of x.
+	 */
+	private void terminal(String goKey, String endKey, double z, double x, int group, int station, String number,
+			DoorSide doors) {
+		double half = lengths[group] / 2;
+		// trains come in from the east at Ueno (the line ends in the west) and from the west at Takasago
+		boolean fromEast = station == UENO;
+		platform(endKey, z, fromEast ? x - half : x + half, fromEast ? MarkerDirection.BACKWARD : MarkerDirection.FORWARD, station,
+				number, doors);
+		platform(goKey, z, fromEast ? x + half : x - half, fromEast ? MarkerDirection.FORWARD : MarkerDirection.BACKWARD, station,
+				number, doors);
 	}
 
 	private void through(String key, double z, double x, MarkerDirection direction) {
@@ -531,12 +554,12 @@ public final class KeiseiLayout {
 			signal(z, 97, east);
 			signal(z, -101, west);
 		}
-		// one two-way marker per track, where the centre of the train stops: arriving and leaving is the
-		// same spot, so a train only changes ends there and does not move again
-		terminal("UenoGoN", "UenoEndN", -8, 0, UENO, "1", DoorSide.RIGHT);
-		terminal("UenoGo0", "UenoEnd0", 0, 0, UENO, "2", DoorSide.LEFT);
-		terminal("UenoGo16", "UenoEnd16", 16, 0, UENO, "3", DoorSide.RIGHT);
-		terminal("UenoGoS", "UenoEndS", 24, 0, UENO, "4", DoorSide.LEFT);
+		// markers are where the front stops. A train that ends here and starts again has its two markers a
+		// train length apart, round the middle of the platform, so changing ends does not move it
+		terminal("UenoGoN", "UenoEndN", -8, 0, 0, UENO, "1", DoorSide.RIGHT);
+		terminal("UenoGo0", "UenoEnd0", 0, 0, 1, UENO, "2", DoorSide.LEFT);
+		terminal("UenoGo16", "UenoEnd16", 16, 0, 2, UENO, "3", DoorSide.RIGHT);
+		terminal("UenoGoS", "UenoEndS", 24, 0, 3, UENO, "4", DoorSide.LEFT);
 
 		// to Senju-Ohashi
 		lay(280, 0, CENTRE[SENJU] - 210, 0);
@@ -591,8 +614,9 @@ public final class KeiseiLayout {
 		// Takasago: the same four tracks, dead ends at x = 6340
 		fourTracks(TAKASAGO);
 		c = CENTRE[TAKASAGO];
-		terminal("TakasagoGoSide", "TakasagoEndSide", -8, c, TAKASAGO, "1", DoorSide.RIGHT);
-		terminal("TakasagoGoMain", "TakasagoEndMain", 0, c, TAKASAGO, "2", DoorSide.LEFT);
+		terminal("TakasagoGoSide1", "TakasagoEndSide1", -8, c, 1, TAKASAGO, "1", DoorSide.RIGHT);
+		terminal("TakasagoGoSide3", "TakasagoEndSide3", -8, c, 3, TAKASAGO, "1", DoorSide.RIGHT);
+		terminal("TakasagoGoMain", "TakasagoEndMain", 0, c, 2, TAKASAGO, "2", DoorSide.LEFT);
 		signal(-8, c - 101, west);
 		oneWay();
 	}

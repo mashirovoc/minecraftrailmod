@@ -2,7 +2,14 @@ package msr3.railmod.client.render;
 
 import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.buffers.BufferUsage;
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.vertex.BufferBuilder;
+import com.mojang.blaze3d.vertex.DefaultVertexFormat;
+import com.mojang.blaze3d.vertex.Tesselator;
+import com.mojang.blaze3d.vertex.VertexBuffer;
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import com.mojang.blaze3d.vertex.VertexFormat;
 import msr3.railmod.RailMod;
 import msr3.railmod.rtm.ModelData;
 import msr3.railmod.rtm.MqoParser;
@@ -57,6 +64,8 @@ public final class PackModels {
 	public static void clear() {
 		TEXTURES.forEach(Minecraft.getInstance().getTextureManager()::release);
 		TEXTURES.clear();
+		BAKED.values().forEach(m -> m.values().forEach(VertexBuffer::close));
+		BAKED.clear();
 		MODELS.clear();
 		SIGNS.clear();
 		WHEELS.clear();
@@ -86,6 +95,71 @@ public final class PackModels {
 		return render(pack, part, draws, matrices, consumers, light, 0, false);
 	}
 
+	/**
+	 * Each object of a model baked once into a buffer on the graphics card, so that a frame sends a draw call
+	 * per part instead of every vertex of every car again.
+	 */
+	private static final Map<Batch, Map<String, VertexBuffer>> BAKED = new java.util.IdentityHashMap<>();
+	private static boolean bakingFailed;
+
+	private static VertexBuffer baked(Batch batch, String object) {
+		var byObject = BAKED.computeIfAbsent(batch, b -> new HashMap<>());
+		VertexBuffer found = byObject.get(object);
+		if (found != null) {
+			return found;
+		}
+		List<ModelData.Face> faces = batch.objects().get(object);
+		if (faces == null || faces.isEmpty()) {
+			return null;
+		}
+		BufferBuilder builder = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.NEW_ENTITY);
+		var pose = new PoseStack().last();
+		for (ModelData.Face face : faces) {
+			vertices(builder, pose, face, 0xF000F0);
+		}
+		VertexBuffer buffer = new VertexBuffer(BufferUsage.STATIC_WRITE);
+		buffer.bind();
+		buffer.upload(builder.buildOrThrow());
+		VertexBuffer.unbind();
+		byObject.put(object, buffer);
+		return buffer;
+	}
+
+	/** How bright a car is lit here, from the packed light: the baked parts carry none of their own. */
+	private static float shade(int light) {
+		int block = (light >> 4) & 15;
+		int sky = (light >> 20) & 15;
+		var level = Minecraft.getInstance().level;
+		float day = level == null ? 1 : Math.max(0.15f, level.getSkyDarken(1));
+		return Math.max(0.22f, Math.max(block / 15f, sky / 15f * day));
+	}
+
+	/** Draws one baked part at the current pose and the script's transform. False if it could not be done. */
+	private static boolean drawBaked(Batch batch, String object, PoseStack matrices, float[] m, float shade) {
+		try {
+			VertexBuffer buffer = baked(batch, object);
+			if (buffer == null) {
+				return true;
+			}
+			var stack = RenderSystem.getModelViewStack();
+			stack.pushMatrix();
+			stack.mul(matrices.last().pose());
+			stack.mul(new Matrix4f(m[0], m[4], m[8], 0, m[1], m[5], m[9], 0, m[2], m[6], m[10], 0, m[3], m[7], m[11], 1));
+			RenderSystem.setShaderColor(shade, shade, shade, 1);
+			buffer.bind();
+			buffer.drawWithRenderType(RenderType.entityCutoutNoCull(batch.solid()));
+			VertexBuffer.unbind();
+			RenderSystem.setShaderColor(1, 1, 1, 1);
+			stack.popMatrix();
+			return true;
+		} catch (RuntimeException | LinkageError e) {
+			RenderSystem.setShaderColor(1, 1, 1, 1);
+			bakingFailed = true;
+			RailMod.LOGGER.warn("Baked drawing does not work here, drawing every vertex instead: {}", e.toString());
+			return false;
+		}
+	}
+
 	/** The parts that are only seen from inside the car: seats, straps, racks, panels. */
 	private static boolean interior(String object) {
 		String name = object.toLowerCase(java.util.Locale.ROOT);
@@ -99,6 +173,7 @@ public final class PackModels {
 	/** The smallest face drawn at each level of detail, in square metres. */
 	private static final double[] SMALLEST = {0, 0.01, 0.05, 0.2};
 
+	@SuppressWarnings("unused")
 	private static double area(ModelData.Face face) {
 		Vec[] c = face.corners();
 		double total = 0;
@@ -139,6 +214,23 @@ public final class PackModels {
 		for (Batch batch : batches.get()) {
 			// pass 0 is the solid pass, pass 1 the see-through one
 			for (int pass = 0; pass <= (batch.glass() != null ? 1 : 0); pass++) {
+				if (lamps && pass == 0 && !bakingFailed) {
+					float shade = shade(light);
+					for (ScriptHost.Draw draw : draws) {
+						if (draw.pass() != 0) {
+							continue;
+						}
+						for (String object : draw.objects()) {
+							if (detail >= 1 && interior(object)) {
+								continue;
+							}
+							if (!drawBaked(batch, object, matrices, draw.matrix(), draw.fullBright() ? 1 : shade)) {
+								break;
+							}
+						}
+					}
+					continue;
+				}
 				VertexConsumer buffer = consumers.getBuffer(pass == 0 ? RenderType.entityCutoutNoCull(batch.solid())
 						: RenderType.entityTranslucent(batch.glass()));
 				for (ScriptHost.Draw draw : draws) {

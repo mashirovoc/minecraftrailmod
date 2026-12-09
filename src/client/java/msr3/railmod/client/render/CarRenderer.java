@@ -188,7 +188,8 @@ public final class CarRenderer extends EntityRenderer<CarEntity, CarRenderer.Sta
 		}
 		double distance = client.gameRenderer.getMainCamera().getPosition()
 				.distanceToSqr(client.level.getEntity(state.entity).position());
-		return distance > 80 * 80 ? 3 : distance > 40 * 40 ? 2 : distance > 18 * 18 ? 1 : 0;
+		// the inside is only left out far away: parts are baked now, and nothing is dropped from the outside
+		return distance > 50 * 50 ? 1 : 0;
 	}
 
 	/** The pack vehicle, if the entity has one and this client has its pack. */

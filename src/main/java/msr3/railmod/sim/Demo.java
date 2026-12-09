@@ -251,11 +251,18 @@ public final class Demo {
 		data.setDirty();
 		RailNetworking.sync(player);
 
-		Vec front = data.network().curve(home.segment()).position(home.s());
-		// the Ueno marker is at the middle of the platform, which is where the line is measured from
-		double x = front.x();
-		double y = front.y() + 1;
-		double z = front.z();
+		// the middle of the Ueno platform, which is where the line is measured from: between its two markers
+		Vec sum = new Vec(0, 0, 0);
+		int n = 0;
+		for (var marker : data.network().markers()) {
+			if (marker instanceof StationMarker s && s.station().equals("上野") && s.platform().equals("2")) {
+				sum = sum.add(data.network().curve(s.segment()).position(s.s()));
+				n++;
+			}
+		}
+		double x = sum.x() / n;
+		double y = sum.y() / n + 1;
+		double z = sum.z() / n;
 		player.setGameMode(GameType.CREATIVE);
 		player.teleportTo(level, x, y, z - 4, Set.of(), -90, 10, true);
 		player.addEffect(new MobEffectInstance(MobEffects.NIGHT_VISION, -1, 0, false, false));

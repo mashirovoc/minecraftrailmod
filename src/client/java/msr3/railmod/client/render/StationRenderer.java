@@ -54,6 +54,9 @@ public final class StationRenderer implements BlockEntityRenderer<MachineEntity>
 		if (!(state.getBlock() instanceof StationBlock block)) {
 			return;
 		}
+		var camera = net.minecraft.client.Minecraft.getInstance().gameRenderer.getMainCamera().getPosition();
+		double away = camera.distanceTo(entity.getBlockPos().getCenter());
+		PanelDraw.step = Math.min(0.012, 0.0015 + away * 0.00015);
 		Direction facing = state.getValue(BlockStateProperties.HORIZONTAL_FACING);
 		matrices.pushPose();
 		matrices.translate(0.5, 0, 0.5);
