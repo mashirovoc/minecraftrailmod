@@ -83,6 +83,47 @@ public final class PackModels {
 	/** Draws only what a render script asked for, each with its transform (door movement). */
 	static boolean render(Path pack, RtmVehicle.Part part, List<ScriptHost.Draw> draws, PoseStack matrices,
 			MultiBufferSource consumers, int light) {
+		return render(pack, part, draws, matrices, consumers, light, 0);
+	}
+
+	/** The parts that are only seen from inside the car: seats, straps, racks, panels. */
+	private static boolean interior(String object) {
+		String name = object.toLowerCase(java.util.Locale.ROOT);
+		return name.endsWith("_i") || name.contains("seat") || name.contains("strap") || name.contains("kurumaisu")
+				|| name.contains("inpanel") || name.contains("ledinfo") || name.contains("crew") || name.contains("shadow")
+				|| name.contains("rack");
+	}
+
+	/** Faces by object that are big enough to be seen from far away. */
+	private static final Map<Batch, Map<String, List<ModelData.Face>>> BIG = new java.util.concurrent.ConcurrentHashMap<>();
+
+	private static double area(ModelData.Face face) {
+		Vec[] c = face.corners();
+		double total = 0;
+		for (int i = 1; i + 1 < c.length; i++) {
+			double ax = c[i].x() - c[0].x(), ay = c[i].y() - c[0].y(), az = c[i].z() - c[0].z();
+			double bx = c[i + 1].x() - c[0].x(), by = c[i + 1].y() - c[0].y(), bz = c[i + 1].z() - c[0].z();
+			double x = ay * bz - az * by, y = az * bx - ax * bz, z = ax * by - ay * bx;
+			total += Math.sqrt(x * x + y * y + z * z) / 2;
+		}
+		return total;
+	}
+
+	private static List<ModelData.Face> faces(Batch batch, String object, int detail) {
+		var all = batch.objects().getOrDefault(object, List.of());
+		if (detail < 2 || all.size() < 200) {
+			return all;
+		}
+		return BIG.computeIfAbsent(batch, b -> new java.util.concurrent.ConcurrentHashMap<>())
+				.computeIfAbsent(object, o -> all.stream().filter(face -> area(face) >= 0.06).toList());
+	}
+
+	/**
+	 * How much of the car is drawn: 0 all, 1 without the inside (from a distance nobody sees it, and it is most of
+	 * the faces), 2 also without small parts, for cars far away.
+	 */
+	static boolean render(Path pack, RtmVehicle.Part part, List<ScriptHost.Draw> draws, PoseStack matrices,
+			MultiBufferSource consumers, int light, int detail) {
 		var batches = MODELS.computeIfAbsent(new Key(pack, part), PackModels::load);
 		if (batches.isEmpty()) {
 			return false;
@@ -101,7 +142,10 @@ public final class PackModels {
 					matrices.mulPose(new Matrix4f(m[0], m[4], m[8], 0, m[1], m[5], m[9], 0, m[2], m[6], m[10], 0,
 							m[3], m[7], m[11], 1));
 					for (String object : draw.objects()) {
-						for (ModelData.Face face : batch.objects().getOrDefault(object, List.of())) {
+						if (detail >= 1 && interior(object)) {
+							continue;
+						}
+						for (ModelData.Face face : faces(batch, object, detail)) {
 							vertices(buffer, matrices.last(), face, draw.fullBright() ? 0xF000F0 : light);
 						}
 					}

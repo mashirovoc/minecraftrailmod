@@ -179,6 +179,18 @@ public final class CarRenderer extends EntityRenderer<CarEntity, CarRenderer.Sta
 		matrices.popPose();
 	}
 
+	/** How much of the car to draw by its distance; all of it for the one the player is in. */
+	private static int detail(State state) {
+		var client = net.minecraft.client.Minecraft.getInstance();
+		if (client.player == null || client.level == null || client.level.getEntity(state.entity) == null
+				|| client.player.getVehicle() != null && client.player.getVehicle().getId() == state.entity) {
+			return 0;
+		}
+		double distance = client.gameRenderer.getMainCamera().getPosition()
+				.distanceToSqr(client.level.getEntity(state.entity).position());
+		return distance > 70 * 70 ? 2 : distance > 28 * 28 ? 1 : 0;
+	}
+
 	/** The pack vehicle, if the entity has one and this client has its pack. */
 	private static boolean renderPack(State state, PoseStack matrices, MultiBufferSource consumers, int light) {
 		RtmVehicle vehicle = RtmPacks.vehicles().get(state.model);
@@ -192,7 +204,7 @@ public final class CarRenderer extends EntityRenderer<CarEntity, CarRenderer.Sta
 		matrices.translate(0, CarEntity.MODEL_HEIGHT, 0);
 		var draws = CarEffects.draws(state.entity);
 		boolean drawn = draws == null ? PackModels.render(vehicle.pack(), vehicle.body(), matrices, consumers, light)
-				: PackModels.render(vehicle.pack(), vehicle.body(), draws, matrices, consumers, light);
+				: PackModels.render(vehicle.pack(), vehicle.body(), draws, matrices, consumers, light, detail(state));
 		if (drawn) {
 			PackModels.renderSign(vehicle.pack(), vehicle.rollsign(), state.sign, matrices, consumers, light);
 			for (RtmVehicle.Bogie bogie : vehicle.bogies()) {

@@ -1,5 +1,6 @@
 package msr3.railmod.sim;
 
+import msr3.railmod.RailMod;
 import msr3.railmod.schedule.Departure;
 import msr3.railmod.schedule.Line;
 import msr3.railmod.schedule.Service;
@@ -31,16 +32,14 @@ import java.util.UUID;
  * Takasago have two island platforms and four tracks (a stopping track and a through
  * track each way). Between Aoto and Takasago a siding holds a stabling track. Ueno is a
  * terminal with two tracks, Aoto and Takasago turn trains back over a crossover west of
- * the station. Four services every 15 minutes, each with two trains of 4, 6 or 8 cars:
+ * the station. Four services every 1000 seconds, each with as many trains of 4, 6 or 8 cars as it needs:
  * locals to Aoto (4) and to Takasago (6), a rapid (8) stopping at Ueno, Senju-Ohashi,
  * Aoto and Takasago, a limited express (8) stopping at Ueno, Aoto and Takasago. At
  * Senju-Ohashi the locals wait on the stopping track while the limited express passes.
  */
 public final class KeiseiLayout {
-	public static final int EVERY = 900;
-	/** Trains per service: a round trip is that many headways. */
-	private static final int[] TRAINS = {3, 3, 2, 2};
-	private static final int MIN_STAY = 150;
+	public static final int EVERY = 1000;
+	private static final int MIN_STAY = 100;
 	private static final int LOCAL_WAIT = 120;
 	/** Half a platform: the platforms are 190 m, enough for eight cars. */
 	private static final int HALF = 95;
@@ -79,10 +78,10 @@ public final class KeiseiLayout {
 	}
 
 	public static final List<Group> GROUPS = List.of(
-			new Group("普通青砥", "普通", 0x2E7D32, 4, "skeisei_8807_1", "skeisei_8807_2"),
+			new Group("普通青砥", "普通", 0x2E7D32, 4, "baru_keikyu_0600_mcp0", "baru_keikyu_0600_p1"),
 			new Group("普通高砂", "普通", 0x2E7D32, 6, "skeisei_N811", "skeisei_N812"),
-			new Group("快速", "快速", 0xF58220, 8, "skeisei_8809_1", "skeisei_8809_2"),
-			new Group("特急", "特急", 0xE60012, 8, "skeisei_80021", "skeisei_80022"));
+			new Group("快速", "快速", 0xF58220, 8, "baru_keikyu_1000s_mc", "baru_keikyu_1000s_p0"),
+			new Group("特急", "特急", 0xE60012, 8, "baru_keikyu_2100_mc", "baru_keikyu_2100_p0"));
 
 	private final TrackNetwork network;
 	private final Vec origin;
@@ -116,7 +115,7 @@ public final class KeiseiLayout {
 		l.track();
 		for (int g = 0; g < GROUPS.size(); g++) {
 			Group group = GROUPS.get(g);
-			for (int n = 1; n <= TRAINS[g]; n++) {
+			for (int n = 1; n <= 1; n++) {
 				Formation formation = new Formation(UUID.randomUUID(), group.key() + n, group.cars(),
 						g % 2 == 0 ? l.depotNorth : l.depotSouth, models ? group.head() : "", models ? group.middle() : "");
 				formations.put(formation.id(), formation);
@@ -228,32 +227,47 @@ public final class KeiseiLayout {
 
 	/**
 	 * Fills the services from 'first' to 'end' (service-day seconds). The limited express
-	 * passes Senju-Ohashi, in both directions, in the middle of the Aoto local's wait there.
+	 * passes Senju-Ohashi, in both directions, in the middle of the Aoto local's wait there;
+	 * the other two services start at the times that keep trains off each other's platforms.
+	 * Trains are added as a service needs them to come round again in time.
 	 */
 	public static void timetable(TrackNetwork network, Map<UUID, Formation> formations, Map<UUID, Service> services,
 			int first, int end, TimetableCalculator.Settings settings) {
 		Service[] down = new Service[4];
 		Service[] up = new Service[4];
+		int[] downRun = new int[4];
+		int[] upRun = new int[4];
+		int[] count = new int[4];
+		List<List<TimetableCalculator.Entry>> d = new ArrayList<>();
+		List<List<TimetableCalculator.Entry>> u = new ArrayList<>();
 		List<List<Formation>> fleets = new ArrayList<>();
 		for (int g = 0; g < 4; g++) {
 			Group group = GROUPS.get(g);
 			down[g] = service(services, group.key() + " 下り");
 			up[g] = service(services, group.key() + " 上り");
+			Formation proto = formation(formations, group.key() + 1);
+			d.add(times(network, down[g].stops(), proto, settings));
+			u.add(times(network, up[g].stops(), proto, settings));
+			downRun[g] = d.get(g).get(d.get(g).size() - 1).arrive();
+			upRun[g] = u.get(g).get(u.get(g).size() - 1).arrive();
+			// enough trains to come round again, one more for the limited express which rests where it must
+			count[g] = (int) Math.ceil((downRun[g] + upRun[g] + 2 * MIN_STAY) / (double) EVERY);
 			List<Formation> fleet = new ArrayList<>();
-			for (int n = 1; n <= TRAINS[g]; n++) {
-				fleet.add(formation(formations, group.key() + n));
+			for (int n = 1; n <= count[g]; n++) {
+				String name = group.key() + n;
+				Formation formation = formations.values().stream().filter(f -> f.name().equals(name)).findFirst()
+						.orElse(null);
+				if (formation == null) {
+					formation = new Formation(UUID.randomUUID(), group.key() + n, proto.units(), proto.depot(), proto.sign());
+					formations.put(formation.id(), formation);
+				}
+				fleet.add(formation);
 			}
 			fleets.add(fleet);
 		}
-		int[] downRun = new int[4];
-		int[] upRun = new int[4];
-		List<List<TimetableCalculator.Entry>> d = new ArrayList<>();
-		List<List<TimetableCalculator.Entry>> u = new ArrayList<>();
+		int[] layover = new int[4];
 		for (int g = 0; g < 4; g++) {
-			d.add(times(network, down[g].stops(), fleets.get(g).get(0), settings));
-			u.add(times(network, up[g].stops(), fleets.get(g).get(0), settings));
-			downRun[g] = d.get(g).get(d.get(g).size() - 1).arrive();
-			upRun[g] = u.get(g).get(u.get(g).size() - 1).arrive();
+			layover[g] = count[g] * EVERY - downRun[g] - upRun[g];
 		}
 		// when the limited express would reach Senju-Ohashi if it stopped, less the braking
 		Formation express = fleets.get(3).get(0);
@@ -261,45 +275,90 @@ public final class KeiseiLayout {
 		int passAfterUp = times(network, List.of(up[3].stops().get(0), up[3].stops().get(1), up[2].stops().get(2)), express,
 				settings).get(2).arrive() - 10;
 
-		// the Aoto local leaves Ueno at 0; it reaches Senju-Ohashi's side track at 'arrive'
-		int localDown = 0;
+		// the Aoto local leaves Ueno at 0; it waits at Senju-Ohashi's stopping track and the express passes then
 		int arriveSenju = d.get(0).get(SENJU).arrive();
-		int expressDown = localDown + arriveSenju + LOCAL_WAIT / 2 - passAfterDown;
-		int[] offset = {localDown, 450, 650, expressDown};
-		// the Aoto and Takasago locals rest at their far end, which has room; the rapid hardly at all
+		int[] offset = {0, 0, 0, arriveSenju + LOCAL_WAIT / 2 - passAfterDown};
 		int[] stay = new int[4];
-		stay[1] = TRAINS[1] * EVERY - downRun[1] - upRun[1] - MIN_STAY;
-		stay[2] = 200;
-		// up: the Aoto local's stay at Aoto is chosen so that the express passes in the middle of its wait
-		int bestStay = -1;
-		for (int a = MIN_STAY; a <= TRAINS[0] * EVERY - downRun[0] - upRun[0] - MIN_STAY && bestStay < 0; a += 10) {
+		stay[1] = layover[1] / 2;
+		stay[2] = layover[2] / 2;
+		// up: the Aoto local's rest at Aoto is chosen so that the express passes in the middle of its wait
+		boolean aligned = false;
+		for (int a = MIN_STAY; a <= layover[0] - MIN_STAY && !aligned; a += 10) {
 			int arriveUp = offset[0] + downRun[0] + a + u.get(0).get(AOTO - SENJU).arrive();
-			int pass = arriveUp + LOCAL_WAIT / 2;
-			int need = Math.floorMod(pass - passAfterUp - (offset[3] + downRun[3]), EVERY);
-			for (int e = need; e <= TRAINS[3] * EVERY - downRun[3] - upRun[3] - MIN_STAY; e += EVERY) {
+			int need = Math.floorMod(arriveUp + LOCAL_WAIT / 2 - passAfterUp - (offset[3] + downRun[3]), EVERY);
+			for (int e = need; e <= layover[3] - MIN_STAY; e += EVERY) {
 				if (e >= MIN_STAY) {
-					bestStay = a;
+					aligned = true;
 					stay[0] = a;
 					stay[3] = e;
 					break;
 				}
 			}
 		}
-		if (bestStay < 0) {
-			throw new IllegalStateException("No timetable fits: runs " + downRun[0] + "/" + upRun[0] + ", express " + downRun[3] + "/" + upRun[3]);
+		if (!aligned) {
+			// no alignment possible: rest in the middle of what is allowed
+			stay[0] = layover[0] / 2;
+			stay[3] = layover[3] / 2;
+			RailMod.LOGGER.warn("Keisei timetable: the express cannot pass the local at Senju-Ohashi going up");
 		}
+		// the Ueno track and the far track each service rests on
+		String[] nearTrack = {"T0", "T16", "T0", "T16"};
+		String[] farTrack = {"AotoSide", "TakasagoSide", "TakasagoMain", "TakasagoSide"};
+		int bestB = 0;
+		int bestQ = 0;
+		long best = Long.MAX_VALUE;
+		for (int b = 0; b < EVERY; b += 30) {
+			for (int q = 0; q < EVERY; q += 30) {
+				offset[1] = b;
+				offset[2] = q;
+				long cost = 0;
+				for (int i = 0; i < 4; i++) {
+					for (int j = i + 1; j < 4; j++) {
+						if (nearTrack[i].equals(nearTrack[j])) {
+							cost += circular(offset[i] + downRun[i] + stay[i] + upRun[i], layover[i] - stay[i],
+									offset[j] + downRun[j] + stay[j] + upRun[j], layover[j] - stay[j]);
+						}
+						if (farTrack[i].equals(farTrack[j])) {
+							cost += circular(offset[i] + downRun[i], stay[i], offset[j] + downRun[j], stay[j]);
+						}
+						// two trains leaving Ueno together, or reaching the same station together
+						cost += Math.max(0, 120 - Math.abs(Math.floorMod(offset[i] - offset[j] + EVERY / 2, EVERY) - EVERY / 2)) * 4L;
+					}
+				}
+				if (cost < best) {
+					best = cost;
+					bestB = b;
+					bestQ = q;
+				}
+			}
+		}
+		offset[1] = bestB;
+		offset[2] = bestQ;
+		RailMod.LOGGER.info("Keisei timetable: trains {}, rest {}, starts {}, overlap cost {}", java.util.Arrays.toString(count),
+				java.util.Arrays.toString(stay), java.util.Arrays.toString(offset), best);
 		for (int g = 0; g < 4; g++) {
 			List<Departure> downs = new ArrayList<>();
 			List<Departure> ups = new ArrayList<>();
 			for (int n = 0; first + offset[g] + n * EVERY < end; n++) {
 				int time = first + offset[g] + n * EVERY;
-				UUID train = fleets.get(g).get(n % TRAINS[g]).id();
+				UUID train = fleets.get(g).get(n % count[g]).id();
 				downs.add(new Departure(UUID.randomUUID(), time, train));
 				ups.add(new Departure(UUID.randomUUID(), time + downRun[g] + stay[g], train));
 			}
 			services.put(down[g].id(), down[g].withDepartures(downs));
 			services.put(up[g].id(), up[g].withDepartures(ups));
 		}
+	}
+
+	/** How long two stays, repeating every headway, are on the same track together. */
+	private static long circular(int start1, int length1, int start2, int length2) {
+		long total = 0;
+		int s1 = Math.floorMod(start1, EVERY);
+		int s2 = Math.floorMod(start2, EVERY);
+		for (int shift = -1; shift <= 1; shift++) {
+			total += Math.max(0, Math.min(s1 + length1, s2 + shift * EVERY + length2) - Math.max(s1, s2 + shift * EVERY));
+		}
+		return total;
 	}
 
 	private static List<TimetableCalculator.Entry> times(TrackNetwork network, List<Stop> stops, Formation formation,
@@ -418,15 +477,19 @@ public final class KeiseiLayout {
 		through("PassDown", 0, CENTRE[SENJU], east);
 		through("PassUp", 16, CENTRE[SENJU], west);
 		// Senju-Ohashi to Aoto; the Aoto crossover sits at x = 5000 / 5080
-		lay(CENTRE[SENJU] + 210, 0, 5080, 0);
+		lay(CENTRE[SENJU] + 210, 0, 5000, 0);
 		lay(CENTRE[SENJU] + 210, 16, 5000, 16);
 		signal(16, CENTRE[SENJU] + 225, west);
 		for (int i = SENJU + 1; i < AOTO; i++) {
 			simple(i);
 		}
+		// Aoto: a crossing of two crossovers, so that trains can change tracks either way
+		lay(5000, 0, 5080, 0);
+		lay(5000, 16, 5080, 16);
 		lay(5000, 16, 5080, 0);
+		lay(5000, 0, 5080, 16);
 		lay(5080, 0, CENTRE[AOTO] - 210, 0);
-		lay(5000, 16, CENTRE[AOTO] - 210, 16);
+		lay(5080, 16, CENTRE[AOTO] - 210, 16);
 		signal(0, 5140, west);
 		fourTracks(AOTO);
 		marks.put("AotoEnd", marks.get("DSide" + AOTO));
@@ -443,10 +506,14 @@ public final class KeiseiLayout {
 		Straight siding = at(-14, 5900);
 		network.putMarker(new StationMarker(UUID.randomUUID(), siding.segment().id(), 6010 - siding.x0(), east,
 				"留置線", "1", HALF * 2, DoorSide.RIGHT, creator, 0, true));
-		lay(5780, 0, 5980, 0);
+		lay(5780, 0, 5900, 0);
+		// Takasago: the same crossing west of the station
+		lay(5900, 0, 5980, 0);
+		lay(5900, 16, 5980, 16);
 		lay(5900, 16, 5980, 0);
+		lay(5900, 0, 5980, 16);
 		lay(5980, 0, CENTRE[TAKASAGO] - 170, 0);
-		lay(5900, 16, CENTRE[TAKASAGO] - 170, 16);
+		lay(5980, 16, CENTRE[TAKASAGO] - 170, 16);
 		signal(0, 5975, east);
 		signal(0, 6005, west);
 		// Takasago: the same four tracks, dead ends at x = 6340

@@ -33,6 +33,7 @@ public final class CarEffects {
 	private static final Set<ScriptKey> REPORTED = new HashSet<>();
 	private static final Map<Integer, List<ScriptHost.Draw>> DRAWS = new HashMap<>();
 	private static final Map<String, CarSound> LOOPS = new HashMap<>();
+	private static final Map<String, Long> LAST = new HashMap<>();
 	private static final Set<Integer> KNOWN = new HashSet<>();
 	private static final double HEARING = 96;
 	private static long tick;
@@ -95,7 +96,9 @@ public final class CarEffects {
 				continue;
 			}
 			present.add(car.getId());
-			animate(car);
+			if (!DRAWS.containsKey(car.getId()) || car.distanceTo(client.player) < 64 || (tick + car.getId()) % 4 == 0) {
+				animate(car);
+			}
 			if (client.player.getVehicle() == car) {
 				nearest = car;
 			} else if (client.player.getVehicle() != nearest || nearest == null) {
@@ -190,7 +193,15 @@ public final class CarEffects {
 			state.data()[4] = soundDoors;
 			List<ScriptHost.Sound> commands = host.sounds(state);
 			if (commands != null) {
-				commands.forEach(command -> apply(client, car, vehicle, command));
+				// a script that stops a loop and starts it again in one step means to keep it going
+				Set<String> kept = new HashSet<>();
+				commands.forEach(c -> {
+					if (!c.stop() && c.loop() && c.volume() > 0.02f) {
+						kept.add(c.sound());
+					}
+				});
+				commands.stream().filter(c -> !(c.stop() && kept.contains(c.sound())))
+						.forEach(command -> apply(client, car, vehicle, command));
 			}
 			return;
 		}
@@ -225,7 +236,9 @@ public final class CarEffects {
 		};
 		if (command.loop()) {
 			loop(client, command.sound(), create, command.volume(), command.pitch());
-		} else if (command.volume() > 0.02f && settling == 0) {
+		} else if (command.volume() > 0.02f && settling == 0 && tick - LAST.getOrDefault(command.sound(), -1000L) > 60) {
+			// the same one-off sound is not repeated within three seconds: a script may ask for it every step
+			LAST.put(command.sound(), tick);
 			CarSound sound = create.get();
 			if (sound != null && command.sound().contains("door")) {
 				sound.heardUpTo(Falloff.DOORS);

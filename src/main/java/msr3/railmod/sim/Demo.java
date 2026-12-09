@@ -218,7 +218,7 @@ public final class Demo {
 				KeiseiLayout.build(data.network(), data.formations(), data.lines(), data.services(),
 						new Vec(x, y, z + 0.5), player.getUUID(),
 						RtmPacks.rails().containsKey("baru1435mm") ? "baru1435mm" : RailStyle.STANDARD,
-						RtmPacks.vehicles().containsKey(KeiseiLayout.GROUPS.get(3).head()));
+						RtmPacks.vehicles().containsKey(KeiseiLayout.GROUPS.get(3).head()) && RtmPacks.vehicles().containsKey(KeiseiLayout.GROUPS.get(1).head()));
 			} catch (TrackException e) {
 				RailMod.LOGGER.error("Keisei demo track could not be laid", e);
 				return;
@@ -259,7 +259,7 @@ public final class Demo {
 		player.teleportTo(level, x, y, z + 8, Set.of(), -90, 10, true);
 		player.addEffect(new MobEffectInstance(MobEffects.NIGHT_VISION, -1, 0, false, false));
 		player.sendSystemMessage(Component.literal(
-				"【京成デモ】普通(青砥・高砂ゆき)・快速・特急が15分間隔。千住大橋で特急が普通を追い越します。車両を右クリックで乗車"));
+				"【京成デモ】普通(青砥・高砂ゆき)・快速・特急が約17分間隔。千住大橋で特急が普通を追い越します。車両を右クリックで乗車"));
 		var links = Component.literal("駅へ移動(クリック): ");
 		for (int i = 0; i < KeiseiLayout.NAMES.length; i++) {
 			String command = String.format(java.util.Locale.ROOT, "/tp @s %.1f %.1f %.1f",
