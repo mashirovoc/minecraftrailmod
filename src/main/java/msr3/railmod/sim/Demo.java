@@ -227,7 +227,8 @@ public final class Demo {
 
 	/** Platform doors on the Yokohama sides facing the through tracks, where the limited express passes. */
 	private static void guardThroughTracks(ServerLevel level, int x, int y, int z) {
-		String model = RtmPacks.machines().containsKey("PD_type01_A") ? "PD_type01_A" : "";
+		String[] models = {"PD_type01_A", "Asakusaline_door0101"};
+		int count = 0;
 		for (KeikyuLayout.Platform p : KeikyuLayout.PLATFORMS) {
 			if (!p.station().equals("横浜")) {
 				continue;
@@ -235,9 +236,14 @@ public final class Demo {
 			// down island (z -6..-2): its south edge faces the main track; up island (z 18..22): its north edge
 			boolean down = p.z1() < 8;
 			int edge = z + (down ? p.z1() : p.z0());
-			Direction toTrack = down ? Direction.SOUTH : Direction.NORTH;
+			// a door faces the platform side, as it does when a player places it
+			Direction toTrack = down ? Direction.NORTH : Direction.SOUTH;
 			for (int cx = p.x0() + 12; cx <= p.x1() - 12; cx += 22) {
 				BlockPos pos = new BlockPos(x + cx, y + 1, edge);
+				String model = models[count++ % models.length];
+				if (!RtmPacks.machines().containsKey(model)) {
+					model = "";
+				}
 				level.setBlock(pos, StationBlocks.PLATFORM_DOOR.defaultBlockState()
 						.setValue(BlockStateProperties.HORIZONTAL_FACING, toTrack)
 						.setValue(msr3.railmod.fare.Looks.CUSTOM, !model.isEmpty()), Block.UPDATE_ALL);
