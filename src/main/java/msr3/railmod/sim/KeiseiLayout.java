@@ -30,8 +30,8 @@ import java.util.UUID;
  *
  * <p>Down trains run east on z = 0, up trains west on z = 16. Senju-Ohashi, Aoto and
  * Takasago have two island platforms and four tracks (a stopping track and a through
- * track each way). Between Aoto and Takasago a siding holds a stabling track. Ueno is a
- * terminal with two tracks, Aoto and Takasago turn trains back over a crossover west of
+ * track each way). Between Aoto and Takasago a siding holds a stabling track. Ueno,
+ * Aoto and Takasago are four-track terminals, Aoto and Takasago turn trains back over a crossover west of
  * the station. Four services every 1000 seconds, each with as many trains of 4, 6 or 8 cars as it needs:
  * locals to Aoto (4) and to Takasago (6), a rapid (8) stopping at Ueno, Senju-Ohashi,
  * Aoto and Takasago, a limited express (8) stopping at Ueno, Aoto and Takasago. At
@@ -64,7 +64,7 @@ public final class KeiseiLayout {
 		List<KeikyuLayout.Platform> list = new ArrayList<>();
 		for (int i = 0; i < NAMES.length; i++) {
 			int c = CENTRE[i];
-			if (i == SENJU || i == AOTO || i == TAKASAGO) {
+			if (i == UENO || i == SENJU || i == AOTO || i == TAKASAGO) {
 				list.add(new KeikyuLayout.Platform(NAMES[i], c - HALF, c + HALF, -6, -2));
 				list.add(new KeikyuLayout.Platform(NAMES[i], c - HALF, c + HALF, 18, 22));
 			} else {
@@ -165,7 +165,7 @@ public final class KeiseiLayout {
 		switch (group.key()) {
 			case "普通青砥" -> {
 				if (down) {
-					s.add(stop("UenoGo0"));
+					s.add(stop("UenoGoN"));
 					for (int i = 1; i < AOTO; i++) {
 						s.add(i == SENJU ? wait("DSide" + SENJU, LOCAL_WAIT) : stop("D" + i));
 					}
@@ -175,14 +175,14 @@ public final class KeiseiLayout {
 					for (int i = AOTO - 1; i > UENO; i--) {
 						s.add(i == SENJU ? wait("USide" + SENJU, LOCAL_WAIT) : stop("U" + i));
 					}
-					s.add(stop("UenoEnd0"));
+					s.add(stop("UenoEndN"));
 				}
 			}
 			case "普通高砂" -> {
 				if (down) {
-					s.add(stop("UenoGo16"));
+					s.add(stop("UenoGo0"));
 					for (int i = 1; i < AOTO; i++) {
-						s.add(i == SENJU ? wait("DSide" + SENJU, LOCAL_WAIT) : stop("D" + i));
+						s.add(i == SENJU ? stop("DMain" + SENJU) : stop("D" + i));
 					}
 					s.add(stop("DMain" + AOTO));
 					s.add(stop("TakasagoEndSide"));
@@ -190,14 +190,14 @@ public final class KeiseiLayout {
 					s.add(stop("TakasagoGoSide"));
 					s.add(stop("UMain" + AOTO));
 					for (int i = AOTO - 1; i > UENO; i--) {
-						s.add(i == SENJU ? wait("USide" + SENJU, LOCAL_WAIT) : stop("U" + i));
+						s.add(i == SENJU ? stop("UMain" + SENJU) : stop("U" + i));
 					}
-					s.add(stop("UenoEnd16"));
+					s.add(stop("UenoEnd0"));
 				}
 			}
 			case "快速" -> {
 				if (down) {
-					s.add(stop("UenoGo0"));
+					s.add(stop("UenoGo16"));
 					s.add(stop("DMain" + SENJU));
 					s.add(stop("DMain" + AOTO));
 					s.add(stop("TakasagoEndMain"));
@@ -205,12 +205,12 @@ public final class KeiseiLayout {
 					s.add(stop("TakasagoGoMain"));
 					s.add(stop("UMain" + AOTO));
 					s.add(stop("UMain" + SENJU));
-					s.add(stop("UenoEnd0"));
+					s.add(stop("UenoEnd16"));
 				}
 			}
 			default -> {
 				if (down) {
-					s.add(stop("UenoGo16"));
+					s.add(stop("UenoGoS"));
 					s.add(pass("PassDown"));
 					s.add(stop("DMain" + AOTO));
 					s.add(stop("TakasagoEndSide"));
@@ -218,7 +218,7 @@ public final class KeiseiLayout {
 					s.add(stop("TakasagoGoSide"));
 					s.add(stop("UMain" + AOTO));
 					s.add(pass("PassUp"));
-					s.add(stop("UenoEnd16"));
+					s.add(stop("UenoEndS"));
 				}
 			}
 		}
@@ -246,8 +246,12 @@ public final class KeiseiLayout {
 			down[g] = service(services, group.key() + " 下り");
 			up[g] = service(services, group.key() + " 上り");
 			Formation proto = formation(formations, group.key() + 1);
-			d.add(times(network, down[g].stops(), proto, settings));
-			u.add(times(network, up[g].stops(), proto, settings));
+			try {
+				d.add(times(network, down[g].stops(), proto, settings));
+				u.add(times(network, up[g].stops(), proto, settings));
+			} catch (IllegalStateException e) {
+				throw new IllegalStateException(group.key() + ": " + e.getMessage(), e);
+			}
 			downRun[g] = d.get(g).get(d.get(g).size() - 1).arrive();
 			upRun[g] = u.get(g).get(u.get(g).size() - 1).arrive();
 			// enough trains to come round again, one more for the limited express which rests where it must
@@ -302,7 +306,7 @@ public final class KeiseiLayout {
 			RailMod.LOGGER.warn("Keisei timetable: the express cannot pass the local at Senju-Ohashi going up");
 		}
 		// the Ueno track and the far track each service rests on
-		String[] nearTrack = {"T0", "T16", "T0", "T16"};
+		String[] nearTrack = {"N", "M0", "M16", "S"};
 		String[] farTrack = {"AotoSide", "TakasagoSide", "TakasagoMain", "TakasagoSide"};
 		int bestB = 0;
 		int bestQ = 0;
@@ -323,6 +327,15 @@ public final class KeiseiLayout {
 						}
 						// two trains leaving Ueno together, or reaching the same station together
 						cost += Math.max(0, 120 - Math.abs(Math.floorMod(offset[i] - offset[j] + EVERY / 2, EVERY) - EVERY / 2)) * 4L;
+					}
+				}
+				// the middle track at Senju-Ohashi: the Takasago local, the rapid and the passing express use it
+				int[] atDown = {0, b + d.get(1).get(SENJU).arrive(), q + d.get(2).get(1).arrive(), offset[3] + passAfterDown + 10};
+				int[] atUp = {0, b + downRun[1] + stay[1] + u.get(1).get(5).arrive(), q + downRun[2] + stay[2] + u.get(2).get(2).arrive(),
+						offset[3] + downRun[3] + stay[3] + passAfterUp + 10};
+				for (int i = 1; i < 4; i++) {
+					for (int j = i + 1; j < 4; j++) {
+						cost += 3 * (circular(atDown[i] - 30, 90, atDown[j] - 30, 90) + circular(atUp[i] - 30, 90, atUp[j] - 30, 90));
 					}
 				}
 				if (cost < best) {
@@ -447,13 +460,20 @@ public final class KeiseiLayout {
 		MarkerDirection west = MarkerDirection.BACKWARD;
 		int c;
 
-		// Ueno: two terminal tracks, platforms x -95..95, depots behind, two crossovers east of it
-		lay(-420, 0, 111, 0);
-		lay(-420, 16, 191, 16);
-		lay(111, 0, 191, 16);
-		lay(111, 0, 281, 0);
-		lay(191, 16, 201, 16);
-		lay(201, 16, 281, 0);
+		// Ueno: two islands and four tracks (platforms x -95..95), depots behind on the two inner tracks,
+		// two crossovers east of the platforms. The stopping tracks z = -8 and 24 join the inner ones at x = 140.
+		lay(-420, 0, 140, 0);
+		lay(140, 0, 200, 0);
+		lay(200, 0, 370, 0);
+		lay(-420, 16, 140, 16);
+		lay(140, 16, 280, 16);
+		lay(200, 0, 280, 16);
+		lay(280, 16, 290, 16);
+		lay(290, 16, 370, 0);
+		lay(-110, -8, 100, -8);
+		lay(100, -8, 140, 0);
+		lay(-110, 24, 100, 24);
+		lay(100, 24, 140, 16);
 		depotNorth = depot(0, -250, "上野車庫1", 4);
 		depotSouth = depot(16, -250, "上野車庫2", 4);
 		for (double z : new double[] {0, 16}) {
@@ -461,14 +481,22 @@ public final class KeiseiLayout {
 			signal(z, 101, east);
 			signal(z, -103, west);
 		}
-		platform("UenoGo0", 0, HALF, east, UENO, "1", DoorSide.RIGHT);
-		platform("UenoEnd0", 0, -HALF, west, UENO, "1", DoorSide.RIGHT);
-		platform("UenoGo16", 16, HALF, east, UENO, "2", DoorSide.LEFT);
-		platform("UenoEnd16", 16, -HALF, west, UENO, "2", DoorSide.LEFT);
+		for (double z : new double[] {-8, 24}) {
+			signal(z, 97, east);
+			signal(z, -101, west);
+		}
+		platform("UenoGoN", -8, HALF, east, UENO, "1", DoorSide.RIGHT);
+		platform("UenoEndN", -8, -HALF, west, UENO, "1", DoorSide.RIGHT);
+		platform("UenoGo0", 0, HALF, east, UENO, "2", DoorSide.LEFT);
+		platform("UenoEnd0", 0, -HALF, west, UENO, "2", DoorSide.LEFT);
+		platform("UenoGo16", 16, HALF, east, UENO, "3", DoorSide.RIGHT);
+		platform("UenoEnd16", 16, -HALF, west, UENO, "3", DoorSide.RIGHT);
+		platform("UenoGoS", 24, HALF, east, UENO, "4", DoorSide.LEFT);
+		platform("UenoEndS", 24, -HALF, west, UENO, "4", DoorSide.LEFT);
 
 		// to Senju-Ohashi
-		lay(281, 0, CENTRE[SENJU] - 210, 0);
-		lay(201, 16, CENTRE[SENJU] - 210, 16);
+		lay(370, 0, CENTRE[SENJU] - 210, 0);
+		lay(290, 16, CENTRE[SENJU] - 210, 16);
 		for (int i = 1; i < SENJU; i++) {
 			simple(i);
 		}

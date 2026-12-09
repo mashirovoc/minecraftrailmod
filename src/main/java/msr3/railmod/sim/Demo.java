@@ -256,14 +256,14 @@ public final class Demo {
 		double y = front.y() + 1;
 		double z = front.z();
 		player.setGameMode(GameType.CREATIVE);
-		player.teleportTo(level, x, y, z + 8, Set.of(), -90, 10, true);
+		player.teleportTo(level, x, y, z - 4, Set.of(), -90, 10, true);
 		player.addEffect(new MobEffectInstance(MobEffects.NIGHT_VISION, -1, 0, false, false));
 		player.sendSystemMessage(Component.literal(
-				"【京成デモ】普通(青砥・高砂ゆき)・快速・特急が約17分間隔。千住大橋で特急が普通を追い越します。車両を右クリックで乗車"));
+				"【京成デモ】普通(青砥・高砂ゆき)・快速・特急が約17分間隔。千住大橋で特急が普通(青砥ゆき)を追い越し、待たない電車は中線を通ります。上野・青砥・高砂は2面4線。車両を右クリックで乗車"));
 		var links = Component.literal("駅へ移動(クリック): ");
 		for (int i = 0; i < KeiseiLayout.NAMES.length; i++) {
 			String command = String.format(java.util.Locale.ROOT, "/tp @s %.1f %.1f %.1f",
-					x + KeiseiLayout.CENTRE[i], y, z + 8.0);
+					x + KeiseiLayout.CENTRE[i], y, z + (i == 0 || i == 4 || i == 8 || i == 9 ? -4.0 : 8.0));
 			links.append(Component.literal("[" + KeiseiLayout.NAMES[i] + "] ").withStyle(style -> style
 					.withColor(ChatFormatting.AQUA)
 					.withClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND, command))));
