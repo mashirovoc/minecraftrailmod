@@ -181,7 +181,7 @@ public final class SignalBlockScreen extends Screen {
 					addRenderableWidget(Button.builder(Component.literal(Conditions.OP_NAMES[clause.op()]), b ->
 							change(index, p, at, new Conditions.Clause(clause.alias(), clause.field(), (clause.op() + 1) % 3,
 									clause.value(), false))).bounds(x + 164, cy, 80, 20).build());
-					addRenderableWidget(Button.builder(Component.literal(clause.field() == 3 ? Conditions.ASPECTS[Math.max(0, Math.min(4, clause.value()))]
+					addRenderableWidget(Button.builder(Component.literal(clause.field() == 3 ? Conditions.ASPECTS[Math.max(0, Math.min(5, clause.value()))]
 							: clause.value() + "秒"), b -> change(index, p, at, new Conditions.Clause(clause.alias(), clause.field(),
 							clause.op(), Conditions.nextValue(clause.field(), clause.value()), false)))
 							.bounds(x + 248, cy, 56, 20).build());

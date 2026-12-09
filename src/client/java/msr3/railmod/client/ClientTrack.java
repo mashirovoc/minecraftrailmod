@@ -48,7 +48,7 @@ public final class ClientTrack {
 
 	/** What the signal shows; clear until the server says otherwise. */
 	public static int aspect(UUID signal) {
-		return aspects.getOrDefault(signal, 4);
+		return aspects.getOrDefault(signal, 5);
 	}
 
 	public static TrackLimits limits() {

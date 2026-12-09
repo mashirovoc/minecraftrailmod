@@ -19,7 +19,7 @@ public final class Conditions {
 	public static final String[] OP_NAMES = {"より小さい", "より大きい", "と同じ"};
 	/** Seconds offered for passes and departs. */
 	public static final int[] SECONDS = {0, 5, 10, 15, 20, 30, 45, 60, 90, 120, 180, 300};
-	public static final String[] ASPECTS = {"停止", "警戒", "注意", "減速", "進行"};
+	public static final String[] ASPECTS = {"停止", "警戒", "注意", "減速", "進行", "高速進行"};
 
 	/** A clause: field is an index of FIELDS; for occupied, 'negate' means "not there". */
 	public record Clause(String alias, int field, int op, int value, boolean negate) {
@@ -39,7 +39,7 @@ public final class Conditions {
 			if (field == 0) {
 				return alias + (negate ? " に列車がいない" : " に列車がいる");
 			}
-			return alias + " の" + FIELD_NAMES[field] + (field == 3 ? " " + OP_NAMES[op] + " " + ASPECTS[Math.max(0, Math.min(4, value))]
+			return alias + " の" + FIELD_NAMES[field] + (field == 3 ? " " + OP_NAMES[op] + " " + ASPECTS[Math.max(0, Math.min(5, value))]
 					: " " + OP_NAMES[op] + " " + value + "秒");
 		}
 	}
@@ -97,7 +97,7 @@ public final class Conditions {
 	/** The next offered number after 'value' for a field: seconds, or a signal aspect 0 to 4. */
 	public static int nextValue(int field, int value) {
 		if (field == 3) {
-			return (Math.max(0, Math.min(4, value)) + 1) % 5;
+			return (Math.max(0, Math.min(5, value)) + 1) % 6;
 		}
 		for (int s : SECONDS) {
 			if (s > value) {

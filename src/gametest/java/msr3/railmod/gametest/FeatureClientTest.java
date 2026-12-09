@@ -164,7 +164,7 @@ public final class FeatureClientTest implements FabricClientGameTest {
 		world.getServer().runCommand("tp @a 70 " + (ground + 3) + " 12 180 10");
 		dispatch("T2", "msr3_test");
 		waitUntil(() -> phaseIs(Train.Phase.DOORS_OPEN), 20 * 60, "T2 at A");
-		context.waitTicks(20);
+		context.waitTicks(20 * 5);
 		check(context.computeOnClient(client -> {
 			for (var entity : client.level.entitiesForRendering()) {
 				if (entity instanceof CarEntity car) {

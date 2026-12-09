@@ -19,8 +19,9 @@ import java.util.UUID;
  * any switches in it.
  */
 public final class SignalSystem {
-	/** Number of aspects above stop: 0 stop, 1 YY, 2 Y, 3 YG, 4 clear. */
+	/** Aspects: 0 stop, 1 YY, 2 Y, 3 YG, 4 clear (G), 5 high speed clear (GG). */
 	public static final int CLEAR = 4;
+	public static final int HIGH = 5;
 	private static final double MAX_BLOCK = 800;
 	private static final double RESERVE_MARGIN = 100;
 
@@ -61,7 +62,7 @@ public final class SignalSystem {
 	private final java.util.function.ToIntFunction<UUID> caps;
 
 	public SignalSystem() {
-		this(id -> CLEAR);
+		this(id -> HIGH);
 	}
 
 	public SignalSystem(java.util.function.ToIntFunction<UUID> caps) {
@@ -100,7 +101,7 @@ public final class SignalSystem {
 			}
 			int clear = 0;
 			Footprint first = null;
-			while (clear < CLEAR && clear < signals.size()) {
+			while (clear < HIGH && clear < signals.size()) {
 				double from = signals.get(clear).u();
 				double to = clear + 1 < signals.size() ? signals.get(clear + 1).u()
 						: Math.min(from + MAX_BLOCK, train.lookahead().end());
@@ -114,7 +115,7 @@ public final class SignalSystem {
 				clear++;
 			}
 			Ahead next = signals.get(0);
-			int aspect = Math.min(clear == signals.size() ? CLEAR : clear, caps.applyAsInt(next.signal()));
+			int aspect = Math.min(clear >= HIGH ? HIGH : clear == signals.size() ? CLEAR : clear, caps.applyAsInt(next.signal()));
 			double distance = next.u() - head;
 			Reservation reserved = reservations.get(train.id());
 			if (aspect > 0 && distance <= train.brakingDistance() + RESERVE_MARGIN) {
@@ -151,7 +152,7 @@ public final class SignalSystem {
 		}
 		List<Ahead> signals = signals(network, fromSignal, 0);
 		int clear = 0;
-		while (clear < CLEAR && clear < signals.size()) {
+		while (clear < HIGH && clear < signals.size()) {
 			double to = clear + 1 < signals.size() ? signals.get(clear + 1).u()
 					: Math.min(signals.get(clear).u() + MAX_BLOCK, fromSignal.end());
 			if (taken(null, footprint(network, fromSignal, signals.get(clear).u(), to), occupied)) {
@@ -159,7 +160,7 @@ public final class SignalSystem {
 			}
 			clear++;
 		}
-		return CLEAR;
+		return clear >= HIGH ? HIGH : CLEAR;
 	}
 
 	/** Whether any of the trains stands on the track this train would occupy. */

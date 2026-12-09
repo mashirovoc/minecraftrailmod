@@ -33,6 +33,7 @@ class ConditionsTest {
 	void numbersStepThroughTheOffered() {
 		assertEquals(5, Conditions.nextValue(1, 0));
 		assertEquals(0, Conditions.nextValue(1, 300));
-		assertEquals(0, Conditions.nextValue(3, 4));
+		assertEquals(5, Conditions.nextValue(3, 4));
+		assertEquals(0, Conditions.nextValue(3, 5));
 	}
 }

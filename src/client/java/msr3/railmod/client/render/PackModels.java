@@ -83,7 +83,7 @@ public final class PackModels {
 	/** Draws only what a render script asked for, each with its transform (door movement). */
 	static boolean render(Path pack, RtmVehicle.Part part, List<ScriptHost.Draw> draws, PoseStack matrices,
 			MultiBufferSource consumers, int light) {
-		return render(pack, part, draws, matrices, consumers, light, 0);
+		return render(pack, part, draws, matrices, consumers, light, 0, false);
 	}
 
 	/** The parts that are only seen from inside the car: seats, straps, racks, panels. */
@@ -127,6 +127,11 @@ public final class PackModels {
 	 */
 	static boolean render(Path pack, RtmVehicle.Part part, List<ScriptHost.Draw> draws, PoseStack matrices,
 			MultiBufferSource consumers, int light, int detail) {
+		return render(pack, part, draws, matrices, consumers, light, detail, true);
+	}
+
+	private static boolean render(Path pack, RtmVehicle.Part part, List<ScriptHost.Draw> draws, PoseStack matrices,
+			MultiBufferSource consumers, int light, int detail, boolean lamps) {
 		var batches = MODELS.computeIfAbsent(new Key(pack, part), PackModels::load);
 		if (batches.isEmpty()) {
 			return false;
@@ -156,8 +161,78 @@ public final class PackModels {
 				}
 			}
 			glow(batch, draws, matrices, consumers);
+			if (lamps) {
+				lit(pack, batch, draws, matrices, consumers);
+			}
 		}
 		return true;
+	}
+
+	private static void place(PoseStack matrices, float[] m) {
+		matrices.mulPose(new Matrix4f(m[0], m[4], m[8], 0, m[1], m[5], m[9], 0, m[2], m[6], m[10], 0, m[3], m[7], m[11], 1));
+	}
+
+	/**
+	 * What a car's script lights in its later passes: lamps (inside lights, head and tail lights) and the quads
+	 * it paints itself, such as the destination sign. Drawn at full brightness.
+	 */
+	private static void lit(Path pack, Batch batch, List<ScriptHost.Draw> draws, PoseStack matrices,
+			MultiBufferSource consumers) {
+		Set<String> done = new java.util.HashSet<>();
+		for (ScriptHost.Draw draw : draws) {
+			if (draw.pass() < 2 || draw.objects().isEmpty()) {
+				continue;
+			}
+			if (draw.objects().get(0).equals("@quad")) {
+				if (batch != null && done.add(String.join(",", draw.objects()))) {
+					quad(pack, draw, matrices, consumers);
+				}
+				continue;
+			}
+			matrices.pushPose();
+			place(matrices, draw.matrix());
+			for (String object : draw.objects()) {
+				String name = object.toLowerCase(java.util.Locale.ROOT);
+				if (!(name.contains("light") || name.contains("lamp")) || !done.add(object)) {
+					continue;
+				}
+				// asked for each time: drawing a quad in between changes the render type
+				VertexConsumer buffer = consumers.getBuffer(RenderType.eyes(batch.solid()));
+				for (ModelData.Face face : batch.objects().getOrDefault(object, List.of())) {
+					vertices(buffer, matrices.last(), face, 0xF000F0);
+				}
+			}
+			matrices.popPose();
+		}
+	}
+
+	/** A quad a script painted: names are "@quad", the texture file and four corners of x y z u v. */
+	private static void quad(Path pack, ScriptHost.Draw draw, PoseStack matrices, MultiBufferSource consumers) {
+		ResourceLocation texture = plain(pack, draw.objects().get(1));
+		if (texture == null || draw.objects().size() < 22) {
+			return;
+		}
+		float[] v = new float[20];
+		try {
+			for (int i = 0; i < 20; i++) {
+				v[i] = Float.parseFloat(draw.objects().get(2 + i));
+			}
+		} catch (NumberFormatException e) {
+			return;
+		}
+		matrices.pushPose();
+		place(matrices, draw.matrix());
+		var pose = matrices.last();
+		VertexConsumer buffer = consumers.getBuffer(RenderType.eyes(texture));
+		// both windings: the script does not say which side faces out
+		for (int side = 0; side < 2; side++) {
+			for (int i = 0; i < 4; i++) {
+				int k = side == 0 ? i : 3 - i;
+				buffer.addVertex(pose, v[k * 5], v[k * 5 + 1], v[k * 5 + 2]).setColor(0xFFFFFFFF).setUv(v[k * 5 + 3], v[k * 5 + 4])
+						.setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, 0, 0, side == 0 ? 1 : -1);
+			}
+		}
+		matrices.popPose();
 	}
 
 	/** The head, tail and other lamps a script has switched on. */

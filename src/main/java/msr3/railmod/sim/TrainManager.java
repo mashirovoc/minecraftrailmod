@@ -83,9 +83,9 @@ public final class TrainManager {
 				k -> new SignalSystem(id -> msr3.railmod.signal.SignalCaps.cap(level, id)));
 	}
 
-	/** The aspect a signal marker shows now, 0 stop to 4 clear; CLEAR for one that is not known. */
+	/** The aspect a signal marker shows now, 0 stop to 5 high speed clear; HIGH for one that is not known. */
 	public static int aspect(ServerLevel level, UUID signal) {
-		return ASPECTS.getOrDefault(level.dimension(), Map.of()).getOrDefault(signal, SignalSystem.CLEAR);
+		return ASPECTS.getOrDefault(level.dimension(), Map.of()).getOrDefault(signal, SignalSystem.HIGH);
 	}
 
 	/** Every train of the level, including those only standing in their depot. */

@@ -231,7 +231,7 @@ public final class Demo {
 		}
 		StationMarker home = data.network().markers().stream()
 				.filter(StationMarker.class::isInstance).map(StationMarker.class::cast)
-				.filter(s -> s.station().equals("上野") && s.direction() == MarkerDirection.FORWARD)
+				.filter(s -> s.station().equals("上野") && s.platform().equals("2"))
 				.findFirst().orElse(null);
 		if (home == null || data.lines().values().stream().noneMatch(l -> l.name().equals("京成本線"))) {
 			player.sendSystemMessage(Component.literal("このワールドには別の線路があります。新しいワールドで使ってください"));
@@ -252,7 +252,8 @@ public final class Demo {
 		RailNetworking.sync(player);
 
 		Vec front = data.network().curve(home.segment()).position(home.s());
-		double x = front.x() - 95;
+		// the Ueno marker is at the middle of the platform, which is where the line is measured from
+		double x = front.x();
 		double y = front.y() + 1;
 		double z = front.z();
 		player.setGameMode(GameType.CREATIVE);
@@ -353,7 +354,7 @@ public final class Demo {
 			}
 			// it faces the trains coming at it
 			Direction facing = Direction.getApproximateNearest(-tangent.x(), 0, -tangent.z());
-			String model = RtmPacks.machines().containsKey("USSignal_3A") ? "USSignal_3A" : "";
+			String model = "builtin:" + new String[] {"3", "4a", "5a"}[placed % 3];
 			level.setBlock(pos, StationBlocks.SIGNAL_HEAD.defaultBlockState()
 					.setValue(BlockStateProperties.HORIZONTAL_FACING, facing)
 					.setValue(msr3.railmod.fare.Looks.CUSTOM, !model.isEmpty()), Block.UPDATE_ALL);

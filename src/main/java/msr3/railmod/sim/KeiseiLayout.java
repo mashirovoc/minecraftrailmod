@@ -464,6 +464,16 @@ public final class KeiseiLayout {
 		marks.put(key, id);
 	}
 
+	/** A platform track where trains end and start again: one two-way marker at the centre. */
+	private void terminal(String goKey, String endKey, double z, double x, int station, String number, DoorSide doors) {
+		Straight s = at(z, x);
+		UUID id = UUID.randomUUID();
+		network.putMarker(new StationMarker(id, s.segment().id(), x - s.x0(), MarkerDirection.BOTH, NAMES[station], number,
+				HALF * 2, doors, creator, 0));
+		marks.put(goKey, id);
+		marks.put(endKey, id);
+	}
+
 	private void through(String key, double z, double x, MarkerDirection direction) {
 		Straight s = at(z, x);
 		UUID id = UUID.randomUUID();
@@ -521,14 +531,12 @@ public final class KeiseiLayout {
 			signal(z, 97, east);
 			signal(z, -101, west);
 		}
-		platform("UenoGoN", -8, HALF, east, UENO, "1", DoorSide.RIGHT);
-		platform("UenoEndN", -8, -HALF, west, UENO, "1", DoorSide.RIGHT);
-		platform("UenoGo0", 0, HALF, east, UENO, "2", DoorSide.LEFT);
-		platform("UenoEnd0", 0, -HALF, west, UENO, "2", DoorSide.LEFT);
-		platform("UenoGo16", 16, HALF, east, UENO, "3", DoorSide.RIGHT);
-		platform("UenoEnd16", 16, -HALF, west, UENO, "3", DoorSide.RIGHT);
-		platform("UenoGoS", 24, HALF, east, UENO, "4", DoorSide.LEFT);
-		platform("UenoEndS", 24, -HALF, west, UENO, "4", DoorSide.LEFT);
+		// one two-way marker per track, where the centre of the train stops: arriving and leaving is the
+		// same spot, so a train only changes ends there and does not move again
+		terminal("UenoGoN", "UenoEndN", -8, 0, UENO, "1", DoorSide.RIGHT);
+		terminal("UenoGo0", "UenoEnd0", 0, 0, UENO, "2", DoorSide.LEFT);
+		terminal("UenoGo16", "UenoEnd16", 16, 0, UENO, "3", DoorSide.RIGHT);
+		terminal("UenoGoS", "UenoEndS", 24, 0, UENO, "4", DoorSide.LEFT);
 
 		// to Senju-Ohashi
 		lay(280, 0, CENTRE[SENJU] - 210, 0);
@@ -583,10 +591,8 @@ public final class KeiseiLayout {
 		// Takasago: the same four tracks, dead ends at x = 6340
 		fourTracks(TAKASAGO);
 		c = CENTRE[TAKASAGO];
-		marks.put("TakasagoEndSide", marks.get("DSide" + TAKASAGO));
-		marks.put("TakasagoEndMain", marks.get("DMain" + TAKASAGO));
-		platform("TakasagoGoSide", -8, c - HALF, west, TAKASAGO, "1", DoorSide.RIGHT);
-		platform("TakasagoGoMain", 0, c - HALF, west, TAKASAGO, "2", DoorSide.LEFT);
+		terminal("TakasagoGoSide", "TakasagoEndSide", -8, c, TAKASAGO, "1", DoorSide.RIGHT);
+		terminal("TakasagoGoMain", "TakasagoEndMain", 0, c, TAKASAGO, "2", DoorSide.LEFT);
 		signal(-8, c - 101, west);
 		oneWay();
 	}

@@ -71,7 +71,7 @@ final class PanelDraw {
 		VertexConsumer buffer = consumers.getBuffer(translucent ? RenderType.entityTranslucent(WHITE)
 				: RenderType.entityCutoutNoCull(WHITE));
 		var pose = matrices.last();
-		depth += 0.0007;
+		depth += 0.0015;
 		for (double[] c : corners) {
 			buffer.addVertex(pose, (float) x(c[0]), (float) y(c[1]), (float) depth)
 					.setColor(argb)

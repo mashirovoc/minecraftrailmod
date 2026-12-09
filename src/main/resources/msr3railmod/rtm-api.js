@@ -61,11 +61,24 @@ var renderer = {
 };
 var RTMCore = { VERSION: "1.7.10" };
 // drawing helpers of the original mod: the custom quads some scripts paint (LED panels) are left out
-var __tessellator = { startDrawingQuads: function () {}, startDrawing: function () {}, addVertexWithUV: function () {},
+var __tex = "", __q = null, __seen = {};
+var __tessellator = { startDrawingQuads: function () { __q = []; }, startDrawing: function () { __q = []; },
+	addVertexWithUV: function (x, y, z, u, v) { if (__q) { __q.push(x, y, z, u, v); } },
 	addVertex: function () {}, setColorRGBA: function () {}, setColorRGBA_F: function () {}, setColorRGBA_I: function () {},
-	setColorOpaque_F: function () {}, setBrightness: function () {}, setNormal: function () {}, draw: function () {} };
+	setColorOpaque_F: function () {}, setBrightness: function () {}, setNormal: function () {},
+	// the quads a script paints itself (destination signs): kept, with the texture bound at the time
+	draw: function () {
+		if (__q && __q.length >= 20 && __draws.length < 1900) {
+			var key = __tex + ":" + __q.slice(0, 20).join(",");
+			if (!__seen[key]) {
+				__seen[key] = true;
+				__draws.push({ names: ["@quad", __tex].concat(__q.slice(0, 20).map(String)), matrix: __m.slice(), full: true, pass: __pass });
+			}
+		}
+		__q = null;
+	} };
 var NGTTessellator = { instance: __tessellator };
-var NGTUtilClient = { bindTexture: function () {}, getMinecraft: function () { return { field_71071_by: null, field_71439_g: null }; } };
+var NGTUtilClient = { bindTexture: function (rl) { __tex = rl && rl.path ? String(rl.path) : ""; }, getMinecraft: function () { return { field_71071_by: null, field_71439_g: null }; } };
 var NGTUtil = { getClientPlayer: function () { return null; } };
 var notch = null;
 function ResourceLocation(domain, path) { this.domain = domain; this.path = path === undefined ? domain : path; }
@@ -172,8 +185,9 @@ function __frame(state) {
 	__state = state;
 	__reset();
 	var entity = __entity();
-	// pass 2 is the lit pass of machines
-	for (__pass = 0; __pass <= 2; __pass++) {
+	// pass 2 is the lit pass of machines; cars light their lamps in passes 3 and 4
+	__seen = {};
+	for (__pass = 0; __pass <= 4; __pass++) {
 		__m = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0];
 		__full = false;
 		render(entity, __pass, 0);

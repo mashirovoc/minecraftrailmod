@@ -24,6 +24,10 @@ final class Displays {
 
 	/** Two posts and the back of the panel, so that it does not float. */
 	static void frame(PoseStack matrices, MultiBufferSource consumers, Font font, int light, double top, int color) {
+		// a board with some thickness behind the face, so that it is not a flat sheet
+		double w = WIDTH / PER_BLOCK;
+		double h = HEIGHT / PER_BLOCK;
+		StationRenderer.box(matrices, consumers, light, color, -w / 2 - 0.04, top - h - 0.04, -0.14, w / 2 + 0.04, top + 0.04, -0.002);
 		PanelDraw back = panel(matrices, consumers, font, light, top);
 		back.rect(-3, -3, WIDTH + 3, HEIGHT + 3, color);
 	}

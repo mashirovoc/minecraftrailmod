@@ -57,6 +57,9 @@ public final class LookScreen extends Screen {
 	private List<String> choices() {
 		List<String> choices = new ArrayList<>();
 		choices.add("");
+		if (start.kind() == LookPayload.SIGNAL) {
+			msr3.railmod.station.SignalKinds.all().forEach(k -> choices.add(msr3.railmod.station.SignalKinds.PREFIX + k.id()));
+		}
 		if (kind() != null) {
 			RtmPacks.machines().values().stream().filter(m -> m.kind() == kind()).forEach(m -> choices.add(m.id()));
 		}
@@ -120,7 +123,9 @@ public final class LookScreen extends Screen {
 			for (int i = 0; i < rows && page * rows + i < choices.size(); i++) {
 				String choice = choices.get(page * rows + i);
 				Component name = choice.isEmpty() ? Component.translatable("msr3railmod.look.standard")
-						: Component.literal(choice);
+						: choice.startsWith(msr3.railmod.station.SignalKinds.PREFIX)
+								? Component.literal(msr3.railmod.station.SignalKinds.of(choice).name())
+								: Component.literal(choice);
 				Button button = Button.builder(name, b -> {
 					model = choice;
 					send();

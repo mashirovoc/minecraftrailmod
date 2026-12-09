@@ -78,7 +78,9 @@ public final class Looks {
 		if (kind < 0) {
 			return;
 		}
-		if (!look.model().isEmpty()) {
+		boolean builtIn = kind == LookPayload.SIGNAL && look.model().startsWith(msr3.railmod.station.SignalKinds.PREFIX)
+				&& msr3.railmod.station.SignalKinds.get(look.model().substring(msr3.railmod.station.SignalKinds.PREFIX.length())) != null;
+		if (!look.model().isEmpty() && !builtIn) {
 			RtmMachine machine = RtmPacks.machines().get(look.model());
 			RtmMachine.Kind wanted = switch (kind) {
 				case LookPayload.GATE -> RtmMachine.Kind.TURNSTILE;

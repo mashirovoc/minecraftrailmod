@@ -10,8 +10,8 @@ import net.minecraft.network.chat.Component;
 
 /** Speed, limit, signal, notch, next stop and protection state while driving. */
 public final class DriveHud {
-	private static final int[] ASPECT_COLORS = {0xFFFF3030, 0xFFFFC000, 0xFFFFE040, 0xFFB0E040, 0xFF30E060};
-	private static final String[] ASPECTS = {"R", "YY", "Y", "YG", "G"};
+	private static final int[] ASPECT_COLORS = {0xFFFF3030, 0xFFFFC000, 0xFFFFE040, 0xFFB0E040, 0xFF30E060, 0xFF20FFB0};
+	private static final String[] ASPECTS = {"R", "YY", "Y", "YG", "G", "GG"};
 
 	private static DriveStatePayload state = DriveStatePayload.OFF;
 

@@ -29,7 +29,7 @@ import java.util.UUID;
 /** Draws name signs, departure boards, platform doors and signal heads. The front is local +z. */
 public final class StationRenderer implements BlockEntityRenderer<MachineEntity> {
 	private static final ResourceLocation WHITE = ResourceLocation.withDefaultNamespace("textures/block/white_concrete.png");
-	private static final int[] LAMPS = {0xFFFF2020, 0xFFFFA800, 0xFFFFD000, 0xFF90E000, 0xFF30E060};
+	private static final int[] LAMPS = {0xFFFF2020, 0xFFFFA800, 0xFFFFD000, 0xFF90E000, 0xFF30E060, 0xFF20FFB0};
 
 	private record SignalKey(String model, int level) {
 	}
@@ -156,23 +156,69 @@ public final class StationRenderer implements BlockEntityRenderer<MachineEntity>
 				box(matrices, consumers, light, 0xFF505050, -0.05, 0, -0.05, 0.05, 2.9, 0.05);
 				matrices.pushPose();
 				matrices.translate(0, 2.35, 0);
-				boolean drawn = PackModels.renderMachine(machine, draws, matrices, consumers, light, LAMPS[Math.max(0, Math.min(4, aspect))]);
+				boolean drawn = PackModels.renderMachine(machine, draws, matrices, consumers, light, LAMPS[Math.max(0, Math.min(5, aspect))]);
 				matrices.popPose();
 				if (drawn) {
 					return;
 				}
 			}
 		}
-		// the mod's own head: a post and three lamps
-		box(matrices, consumers, light, 0xFF505050, -0.04, 0, -0.04, 0.04, 2.3, 0.04);
-		box(matrices, consumers, light, 0xFF181818, -0.16, 1.9, -0.06, 0.16, 2.72, 0.07);
-		PanelDraw p = new PanelDraw(matrices, consumers, font, light, -0.16, 2.7, 100);
-		p.rect(0, 0, 32, 0, 0xFF000000);
-		for (int i = 0; i < 3; i++) {
-			// red above, yellow, green below; what is lit follows the aspect
-			boolean lit = aspect == 0 ? i == 0 : aspect <= 2 ? i == 1 : i == 2;
-			int[] colors = {LAMPS[0], LAMPS[1], LAMPS[4]};
-			p.circle(16, 9 + i * 27, 9, lit ? colors[i] : 0xFF303030);
+		drawHead(matrices, consumers, light, msr3.railmod.station.SignalKinds.of(entity.model()), aspect);
+	}
+
+	/** The mod's own signal head of a kind: a post, the housing and the lamps, the lit ones glowing. */
+	private void drawHead(PoseStack matrices, MultiBufferSource consumers, int light, msr3.railmod.station.SignalKinds.Kind kind,
+			int aspect) {
+		double[][] places;
+		double width;
+		double height;
+		double radius;
+		switch (kind.shape()) {
+			case "shunt" -> {
+				width = 50;
+				height = 44;
+				radius = 8;
+				places = new double[][] {{25, 11}, {11, 33}, {39, 33}};
+			}
+			case "guide" -> {
+				width = 44;
+				height = 58;
+				radius = 8;
+				places = new double[][] {{30, 13}, {14, 45}};
+			}
+			case "relay" -> {
+				width = 72;
+				height = 72;
+				radius = 7;
+				places = new double[][] {{36, 36}, {22, 14}, {50, 14}, {11, 40}, {61, 40}, {36, 60}};
+			}
+			default -> {
+				int n = kind.colors().length();
+				width = 32;
+				height = n * 27 + 6;
+				radius = 9;
+				places = new double[n][];
+				for (int i = 0; i < n; i++) {
+					places[i] = new double[] {16, 9 + i * 27};
+				}
+			}
+		}
+		double top = 2.74;
+		double w = width / 100;
+		double h = height / 100;
+		box(matrices, consumers, light, 0xFF505050, -0.04, 0, -0.04, 0.04, top - h / 2, 0.04);
+		box(matrices, consumers, light, 0xFF181818, -w / 2, top - h, -0.06, w / 2, top, 0.07);
+		PanelDraw dim = new PanelDraw(matrices, consumers, font, light, -w / 2, top, 100);
+		PanelDraw glow = new PanelDraw(matrices, consumers, font, 0xF000F0, -w / 2, top, 100);
+		for (int i = 0; i < places.length; i++) {
+			boolean lit = kind.lit(aspect, i);
+			int color = switch (kind.colors().charAt(i)) {
+				case 'R' -> LAMPS[0];
+				case 'Y' -> LAMPS[2];
+				case 'G' -> LAMPS[4];
+				default -> 0xFFFFE8B0;
+			};
+			(lit ? glow : dim).circle(places[i][0], places[i][1], radius, lit ? color : 0xFF303030);
 		}
 	}
 

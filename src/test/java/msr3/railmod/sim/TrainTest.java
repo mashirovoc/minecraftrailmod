@@ -139,6 +139,11 @@ class TrainTest {
 			train.tick(network, 0.05, 0);
 			if (before == Train.Phase.RUNNING && train.phase() == Train.Phase.DOORS_OPEN) {
 				stops++;
+				// the doors wait a moment after the train has stopped
+				assertFalse(train.doorsOpen(network, true));
+				for (int k = 0; k < 20 * 4; k++) {
+					train.tick(network, 0.05, 0);
+				}
 				// the cars never turn round, so left of the car stays left of the segment
 				assertTrue(train.doorsOpen(network, true));
 				assertFalse(train.doorsOpen(network, false));

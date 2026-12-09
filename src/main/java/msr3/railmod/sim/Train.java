@@ -58,6 +58,10 @@ public final class Train {
 	private boolean released;
 	private double timer;
 	private double waited;
+	/** Set while changing ends at a platform: the doors stay as they are. */
+	private boolean keepDoors;
+	/** Seconds after stopping before the doors open. */
+	private static final double DOOR_DELAY = 2.5;
 	private boolean flipped;
 	private double delay;
 	private Phase phase = Phase.RUNNING;
@@ -185,7 +189,9 @@ public final class Train {
 			speed = 0;
 			profile = SpeedProfile.of(network, route, formation.length(), vehicle, settings.lateralAccel());
 			lookahead = RoutePlanner.lookahead(network, route, 2000);
+			keepDoors = true;
 			arrive(network);
+			keepDoors = false;
 			return true;
 		}
 		double margin = formation.length() / 2;
@@ -207,8 +213,13 @@ public final class Train {
 	 */
 	private boolean turnsInPlace(TrackNetwork network, RoutePoint here, List<Marker> targets) {
 		Marker target = targets.get(targets.size() - 1);
-		if (targets.size() > 1 || !(target instanceof StationMarker) || target.direction() == MarkerDirection.BOTH) {
+		if (targets.size() > 1 || !(target instanceof StationMarker)) {
 			return false;
+		}
+		if (target.direction() == MarkerDirection.BOTH) {
+			// a two-way platform marker is where the centre stops: the same spot, so only the ends change
+			return network.curve(here.segment()).position(here.s())
+					.distance(network.curve(target.segment()).position(target.s())) <= 15;
 		}
 		boolean forward = target.direction() == MarkerDirection.FORWARD;
 		RoutePoint stop = RoutePlanner.stopPoint(network, target, forward, formation.length() / 2);
@@ -332,7 +343,9 @@ public final class Train {
 			phase = Phase.DONE;
 		} else if (network.marker(calls.get(index - 1).target()) instanceof StationMarker) {
 			phase = Phase.DOORS_OPEN;
-			waited = 0;
+			if (!keepDoors) {
+				waited = 0;
+			}
 			// a timetabled stop only needs the minimum time when the train is late
 			boolean timetabled = !Double.isNaN(calls.get(index - 1).departure());
 			double minWait = calls.get(index - 1).minWait();
@@ -596,6 +609,9 @@ public final class Train {
 		}
 		if (manual) {
 			return left ? leftDoor : rightDoor;
+		}
+		if (waited < DOOR_DELAY) {
+			return false;
 		}
 		if (station.doors() == DoorSide.BOTH) {
 			return true;

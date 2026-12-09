@@ -56,7 +56,7 @@ public final class TrackRenderer {
 	private static final Map<UUID, PackRailMesh> PACK_MESHES = new HashMap<>();
 	private static final ResourceLocation WHITE =
 			ResourceLocation.withDefaultNamespace("textures/block/white_concrete.png");
-	private static final int[] ASPECT_COLORS = {0xFFFF2020, 0xFFFFB000, 0xFFFFD820, 0xFFA8E830, 0xFF20F060};
+	private static final int[] ASPECT_COLORS = {0xFFFF2020, 0xFFFFB000, 0xFFFFD820, 0xFFA8E830, 0xFF20F060, 0xFF20FFB8};
 
 	private TrackRenderer() {
 	}

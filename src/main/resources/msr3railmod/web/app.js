@@ -591,8 +591,8 @@ function equipmentPage(root) {
 }
 
 // ---- signals: a CTC board of the line, signal blocks and their rules ----
-const ASPECT = ['#ff4d4d', '#ffb020', '#ffd84d', '#a6e22e', '#3ddc84'];
-const ASPECT_NAME = ['停止', '警戒', '注意', '減速', '進行'];
+const ASPECT = ['#ff4d4d', '#ffb020', '#ffd84d', '#a6e22e', '#3ddc84', '#20ffc8'];
+const ASPECT_NAME = ['停止', '警戒', '注意', '減速', '進行', '高速進行'];
 const CAPS = ['制限なし', '停止(赤)', '警戒(YY)', '注意(Y)', '減速(YG)'];
 let sigView, sigList, sigSide, sigLive = {};
 const blockKey = b => b.x + ',' + b.y + ',' + b.z;
@@ -624,7 +624,7 @@ function drawCtc(g, v) {
       v.label(g, m.x, m.z, m.name, '#ffb866', 20);
     }
     if (m.kind === 'signal') {
-      const color = ASPECT[Math.max(0, Math.min(4, m.aspect))];
+      const color = ASPECT[Math.max(0, Math.min(5, m.aspect))];
       v.dot(g, m.x, m.z, 7, color, '#0f141b');
     }
   });
@@ -656,8 +656,8 @@ function sigPanels() {
     b.power > 0 ? h('span', { class: 'badge on' }, '赤石 ' + b.power) : null)));
   sigList.append(h('h3', {}, '信号 (' + signals.length + ')'));
   signals.forEach(m => sigList.append(h('div', { class: 'item', onclick: () => { if (sigView) { sigView.cx = m.x; sigView.cz = m.z; sigView.render(); } } },
-    h('span', { class: 'lamp', style: 'color:' + ASPECT[Math.max(0, Math.min(4, m.aspect))] }),
-    h('div', { class: 'grow mono' }, Math.round(m.x) + ', ' + Math.round(m.z)), h('span', { class: 'dim' }, ASPECT_NAME[Math.max(0, Math.min(4, m.aspect))]))));
+    h('span', { class: 'lamp', style: 'color:' + ASPECT[Math.max(0, Math.min(5, m.aspect))] }),
+    h('div', { class: 'grow mono' }, Math.round(m.x) + ', ' + Math.round(m.z)), h('span', { class: 'dim' }, ASPECT_NAME[Math.max(0, Math.min(5, m.aspect))]))));
   sigDetail();
 }
 function sigDetail() {
