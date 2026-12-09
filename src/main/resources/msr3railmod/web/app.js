@@ -691,23 +691,76 @@ function sigDetail() {
     liveFill(l);
   });
   sigSide.append(grid);
-  sigSide.append(h('h3', {}, 'ルール(条件式)'),
-    h('div', { class: 'legend' }, h('span', {}, '名前.occupied(在線)'), h('span', {}, '名前.passes(通過まで)'), h('span', {}, '名前.departs(出発まで)'), h('span', {}, '名前.aspect(信号)'), h('span', {}, 'and / or / not / < > ==')));
-  const rules = h('div', { class: 'rule-grid' });
+  sigSide.append(h('h3', {}, 'ルール(条件を選ぶ)'));
+  const names = d.aliases.filter(Boolean);
   d.rules.forEach((r, i) => {
     const err = block.rules[i] && block.rules[i].error && !state.sig.dirty ? block.rules[i].error : '';
-    rules.append(
-      h('input', { class: 'expr', value: r.expr, placeholder: 'cross.passes < 30', disabled: !admin, oninput: e => { r.expr = e.target.value; dirty(); } }),
+    const card = h('div', { class: 'item', style: 'flex-direction:column;align-items:stretch;gap:8px' });
+    const parsed = parseCond(r.expr);
+    const update = () => { r.expr = condText(parsed); dirty(); sigDetail(); };
+    if (!parsed) {
+      card.append(h('div', { class: 'row' }, h('input', { class: 'expr', value: r.expr, disabled: !admin, oninput: e => { r.expr = e.target.value; dirty(); } }),
+        admin ? h('button', { class: 'small', onclick: () => { r.expr = ''; dirty(); sigDetail(); } }, 'ボタンで作り直す') : null));
+    } else {
+      parsed.clauses.forEach((c, n) => {
+        const pick = (opts, value, change) => h('select', { disabled: !admin, onchange: e => change(e.target.value) }, opts.map(([v, label]) => h('option', { value: v, selected: String(v) === String(value) }, label)));
+        const row = h('div', { class: 'row' },
+          pick((names.length ? names : [c.alias]).map(x => [x, x]), c.alias, v => { c.alias = v; update(); }),
+          pick(COND_FIELDS.map((f, k) => [k, f[1]]), c.field, v => { Object.assign(c, condField(c, +v)); update(); }));
+        if (c.field === 0) row.append(pick([[0, 'いる'], [1, 'いない']], c.negate ? 1 : 0, v => { c.negate = v === '1'; update(); }));
+        else row.append(pick(COND_OPS.map((o, k) => [k, o[1]]), c.op, v => { c.op = +v; update(); }),
+          c.field === 3 ? pick(ASPECT_NAME.map((x, k) => [k, x]), c.value, v => { c.value = +v; update(); })
+            : pick(COND_SECONDS.map(s => [s, s + '秒']), c.value, v => { c.value = +v; update(); }));
+        if (admin) row.append(h('button', { class: 'small danger', onclick: () => { parsed.clauses.splice(n, 1); update(); } }, '×'));
+        card.append(row);
+      });
+      if (admin) {
+        const bar = h('div', { class: 'row' });
+        if (parsed.clauses.length < 4 && names.length) bar.append(h('button', { class: 'small', onclick: () => { parsed.clauses.push({ alias: names[0], field: 1, op: 0, value: 30, negate: false }); update(); } }, '+ 条件'));
+        if (parsed.clauses.length > 1) bar.append(h('select', { onchange: e => { parsed.all = e.target.value === 'all'; update(); } },
+          h('option', { value: 'all', selected: parsed.all }, 'すべて満たす'), h('option', { value: 'any', selected: !parsed.all }, 'どれか満たす')));
+        card.append(bar);
+      }
+      if (!parsed.clauses.length) card.append(h('div', { class: 'dim' }, '条件がありません。「+ 条件」で追加(' + (names.length ? '' : '先にゲーム内でシグナルリンクをつなぐ') + ')'));
+    }
+    card.append(h('div', { class: 'row' }, h('span', { class: 'dim' }, '成り立つ間 信号を'),
       h('select', { disabled: !admin, onchange: e => { r.cap = +e.target.value; dirty(); } }, CAPS.map((c, k) => h('option', { value: k - 1, selected: k - 1 === r.cap }, c))),
-      h('select', { disabled: !admin, onchange: e => { r.power = +e.target.value; dirty(); } }, [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15].map(p => h('option', { value: p, selected: p === r.power }, '赤石 ' + p))),
-      admin ? h('button', { class: 'small danger', onclick: () => { d.rules.splice(i, 1); dirty(); sigDetail(); } }, '×') : h('span', {}),
-      err ? h('div', { class: 'err' }, err) : null);
+      h('span', { class: 'dim' }, '出力'),
+      h('select', { disabled: !admin, onchange: e => { r.power = +e.target.value; dirty(); } }, [0, 1, 5, 10, 15].map(p => h('option', { value: p, selected: p === r.power }, '赤石 ' + p))),
+      admin ? h('button', { class: 'small danger', onclick: () => { d.rules.splice(i, 1); dirty(); sigDetail(); } }, 'ルールを消す') : null));
+    if (err) card.append(h('div', { class: 'err', style: 'color:var(--warn);font-size:12px' }, err));
+    sigSide.append(card);
   });
-  sigSide.append(rules);
   if (admin) sigSide.append(h('div', { class: 'row' },
     h('button', { onclick: () => { if (d.rules.length < 12) { d.rules.push({ expr: '', cap: -1, power: 0 }); dirty(); sigDetail(); } } }, '+ ルール'),
     h('button', { class: 'primary', onclick: () => saveSignalBlock(block) }, '保存')));
   else sigSide.append(h('div', { class: 'dim' }, '編集はアドミンだけができます'));
+}
+// conditions as buttons: the same form the game's screen writes
+const COND_FIELDS = [['occupied', '在線'], ['passes', '通過まで'], ['departs', '出発まで'], ['aspect', '信号']];
+const COND_OPS = [['<', 'より小さい'], ['>', 'より大きい'], ['==', 'と同じ']];
+const COND_SECONDS = [0, 5, 10, 15, 20, 30, 45, 60, 90, 120, 180, 300];
+function condField(c, field) {
+  return { field, op: field === 3 ? 2 : c.op, value: field === 3 || field === 0 ? 0 : (c.field === 3 || c.field === 0 ? 30 : c.value), negate: false };
+}
+function condText(p) {
+  return p.clauses.map(c => c.field === 0 ? (c.negate ? 'not ' : '') + c.alias + '.occupied'
+    : c.alias + '.' + COND_FIELDS[c.field][0] + ' ' + COND_OPS[c.op][0] + ' ' + c.value).join(p.all ? ' and ' : ' or ');
+}
+function parseCond(expr) {
+  const text = expr.trim();
+  if (!text) return { all: true, clauses: [] };
+  const hasOr = text.includes(' or '), hasAnd = text.includes(' and ');
+  if ((hasOr && hasAnd) || text.includes('(')) return null;
+  const clauses = [];
+  for (const part of text.split(hasOr ? ' or ' : ' and ')) {
+    let m = /^(not )?([^\s.()<>=!]+)\.occupied$/.exec(part.trim());
+    if (m) { clauses.push({ alias: m[2], field: 0, op: 0, value: 0, negate: !!m[1] }); continue; }
+    m = /^([^\s.()<>=!]+)\.(passes|departs|aspect) (<|>|==) (\d{1,4})$/.exec(part.trim());
+    if (!m) return null;
+    clauses.push({ alias: m[1], field: { passes: 1, departs: 2, aspect: 3 }[m[2]], op: ['<', '>', '=='].indexOf(m[3]), value: +m[4], negate: false });
+  }
+  return { all: !hasOr, clauses };
 }
 function liveFill(l) {
   const c = sigLive[l.alias];
