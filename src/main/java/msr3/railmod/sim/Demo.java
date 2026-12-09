@@ -62,9 +62,11 @@ public final class Demo {
 
 	public static void register() {
 		String demo = System.getProperty("msr3.demo", "");
-		if (demo.equals("true") || demo.equals("keikyu")) {
+		if (demo.equals("true") || demo.equals("keikyu") || demo.equals("keisei")) {
 			ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> server.execute(() -> {
-				if (demo.equals("keikyu")) {
+				if (demo.equals("keisei")) {
+					keisei(handler.getPlayer());
+				} else if (demo.equals("keikyu")) {
 					keikyu(handler.getPlayer());
 				} else {
 					start(handler.getPlayer());
@@ -152,7 +154,7 @@ public final class Demo {
 				platform(level, p, x, y, z);
 			}
 			guardThroughTracks(level, x, y, z);
-			placeHeads(level, data, x, y, z);
+			placeHeads(level, data, x, y, z, KeikyuLayout.PLATFORMS);
 			data.setDirty();
 		}
 		StationMarker home = data.network().markers().stream()
@@ -201,13 +203,86 @@ public final class Demo {
 		RailMod.LOGGER.info("Keikyu demo ready");
 	}
 
+	/**
+	 * The Keisei main line demo (Ueno to Takasago, see KeiseiLayout): lays the line once,
+	 * then writes its timetable around the present time. Also /rail demo keisei.
+	 */
+	public static void keisei(ServerPlayer player) {
+		ServerLevel level = player.serverLevel();
+		NetworkData data = NetworkData.get(level);
+		if (data.network().segments().isEmpty()) {
+			int x = player.getBlockX();
+			int y = player.getBlockY();
+			int z = player.getBlockZ() - 8;
+			try {
+				KeiseiLayout.build(data.network(), data.formations(), data.lines(), data.services(),
+						new Vec(x, y, z + 0.5), player.getUUID(),
+						RtmPacks.rails().containsKey("baru1435mm") ? "baru1435mm" : RailStyle.STANDARD,
+						RtmPacks.vehicles().containsKey(KeiseiLayout.GROUPS.get(3).head()));
+			} catch (TrackException e) {
+				RailMod.LOGGER.error("Keisei demo track could not be laid", e);
+				return;
+			}
+			for (KeikyuLayout.Platform p : KeiseiLayout.PLATFORMS) {
+				platform(level, p, x, y, z);
+			}
+			placeHeads(level, data, x, y, z, KeiseiLayout.PLATFORMS);
+			data.setDirty();
+		}
+		StationMarker home = data.network().markers().stream()
+				.filter(StationMarker.class::isInstance).map(StationMarker.class::cast)
+				.filter(s -> s.station().equals("上野") && s.direction() == MarkerDirection.FORWARD)
+				.findFirst().orElse(null);
+		if (home == null || data.lines().values().stream().noneMatch(l -> l.name().equals("京成本線"))) {
+			player.sendSystemMessage(Component.literal("このワールドには別の線路があります。新しいワールドで使ってください"));
+			return;
+		}
+		var server = player.getServer();
+		if (server != null) {
+			server.setDifficulty(net.minecraft.world.Difficulty.PEACEFUL, true);
+		}
+		data.formations().keySet().forEach(id -> TrainManager.recall(level, id));
+		ServiceTime clock = TrainManager.clock();
+		int first = (int) clock.at(Instant.now()).seconds() - 2400;
+		KeiseiLayout.timetable(data.network(), data.formations(), data.services(), first, first + 10 * 3600,
+				ScheduleRunner.calculation());
+		data.services().replaceAll((id, service) -> service.withDepartures(service.departures().stream()
+				.filter(d -> clock.normalize(d.time()) == d.time()).toList()));
+		data.setDirty();
+		RailNetworking.sync(player);
+
+		Vec front = data.network().curve(home.segment()).position(home.s());
+		double x = front.x() - 95;
+		double y = front.y() + 1;
+		double z = front.z();
+		player.setGameMode(GameType.CREATIVE);
+		player.teleportTo(level, x, y, z + 8, Set.of(), -90, 10, true);
+		player.addEffect(new MobEffectInstance(MobEffects.NIGHT_VISION, -1, 0, false, false));
+		player.sendSystemMessage(Component.literal(
+				"【京成デモ】普通(青砥・高砂ゆき)・快速・特急が15分間隔。千住大橋で特急が普通を追い越します。車両を右クリックで乗車"));
+		var links = Component.literal("駅へ移動(クリック): ");
+		for (int i = 0; i < KeiseiLayout.NAMES.length; i++) {
+			String command = String.format(java.util.Locale.ROOT, "/tp @s %.1f %.1f %.1f",
+					x + KeiseiLayout.CENTRE[i], y, z + 8.0);
+			links.append(Component.literal("[" + KeiseiLayout.NAMES[i] + "] ").withStyle(style -> style
+					.withColor(ChatFormatting.AQUA)
+					.withClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND, command))));
+		}
+		player.sendSystemMessage(links);
+		player.sendSystemMessage(Component.literal("Webマップ: http://127.0.0.1:" + RailMod.config().web.port
+				+ "  編集画面のログインは /rail web  /  ダイヤの作り直しは /rail demo keisei"));
+		RailMod.LOGGER.info("Keisei demo ready");
+	}
+
 	/** A stone platform with signs naming the station. */
 	private static void platform(ServerLevel level, KeikyuLayout.Platform p, int x, int y, int z) {
 		for (BlockPos pos : BlockPos.betweenClosed(x + p.x0(), y, z + p.z0(), x + p.x1(), y, z + p.z1())) {
 			level.setBlock(pos, Blocks.SMOOTH_STONE.defaultBlockState(), Block.UPDATE_ALL);
 		}
 		// two name signs and two departure boards, back to back so that both sides of the island read
-		String[] readings = switch (p.station()) {
+		int keisei = java.util.Arrays.asList(KeiseiLayout.NAMES).indexOf(p.station());
+		String[] readings = keisei >= 0 ? new String[] {KeiseiLayout.READINGS[keisei], KeiseiLayout.ROMAJI[keisei]}
+				: switch (p.station()) {
 			case "品川" -> new String[] {"しながわ", "Shinagawa"};
 			case "横浜" -> new String[] {"よこはま", "Yokohama"};
 			default -> new String[] {"みさきぐち", "Misakiguchi"};
@@ -257,7 +332,7 @@ public final class Demo {
 	}
 
 	/** Signal heads beside the track near the stations (a few hundred metres each way). */
-	private static void placeHeads(ServerLevel level, NetworkData data, int x, int y, int z) {
+	private static void placeHeads(ServerLevel level, NetworkData data, int x, int y, int z, List<KeikyuLayout.Platform> platforms) {
 		int placed = 0;
 		for (var marker : data.network().markers()) {
 			if (!(marker instanceof SignalMarker) || placed >= 40) {
@@ -265,7 +340,7 @@ public final class Demo {
 			}
 			var curve = data.network().curve(marker.segment());
 			Vec at = curve.position(marker.s());
-			boolean near = KeikyuLayout.PLATFORMS.stream().anyMatch(p -> Math.abs(at.x() - (x + (p.x0() + p.x1()) / 2.0)) < 160);
+			boolean near = platforms.stream().anyMatch(p -> Math.abs(at.x() - (x + (p.x0() + p.x1()) / 2.0)) < 160);
 			if (!near) {
 				continue;
 			}

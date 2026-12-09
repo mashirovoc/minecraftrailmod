@@ -83,6 +83,10 @@ public final class RailCommand {
 							Demo.keikyu(context.getSource().getPlayerOrException());
 							return 1;
 						}))
+						.then(Commands.literal("keisei").executes(context -> {
+							Demo.keisei(context.getSource().getPlayerOrException());
+							return 1;
+						}))
 						.executes(context -> {
 							Demo.start(context.getSource().getPlayerOrException());
 							return 1;

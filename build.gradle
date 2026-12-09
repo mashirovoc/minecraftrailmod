@@ -87,5 +87,11 @@ loom {
 			programArgs '--quickPlaySingleplayer', 'msr3keikyu'
 			vmArg '-Dmsr3.demo=keikyu'
 		}
+		// "gradlew runKeisei": the Keisei main line demo
+		keisei {
+			client()
+			programArgs '--quickPlaySingleplayer', 'msr3keisei'
+			vmArg '-Dmsr3.demo=keisei'
+		}
 	}
 }
