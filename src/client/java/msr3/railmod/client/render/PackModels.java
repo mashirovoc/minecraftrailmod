@@ -64,7 +64,7 @@ public final class PackModels {
 	public static void clear() {
 		TEXTURES.forEach(Minecraft.getInstance().getTextureManager()::release);
 		TEXTURES.clear();
-		BAKED.values().forEach(m -> m.values().forEach(VertexBuffer::close));
+		BAKED.values().forEach(m -> m.values().forEach(l -> l.values().forEach(VertexBuffer::close)));
 		BAKED.clear();
 		MODELS.clear();
 		SIGNS.clear();
@@ -99,12 +99,15 @@ public final class PackModels {
 	 * Each object of a model baked once into a buffer on the graphics card, so that a frame sends a draw call
 	 * per part instead of every vertex of every car again.
 	 */
-	private static final Map<Batch, Map<String, VertexBuffer>> BAKED = new java.util.IdentityHashMap<>();
+	private static final Map<Batch, Map<String, Map<Integer, VertexBuffer>>> BAKED = new java.util.IdentityHashMap<>();
 	private static boolean bakingFailed;
+	/** Copies of a part kept for different light: outdoors there is one, a tunnel or a lit hall adds a few. */
+	private static final int LIGHTS_KEPT = 8;
 
-	private static VertexBuffer baked(Batch batch, String object) {
-		var byObject = BAKED.computeIfAbsent(batch, b -> new HashMap<>());
-		VertexBuffer found = byObject.get(object);
+	/** The part baked for this light (the game's own lightmap picks the colour), or null if there is nothing to draw. */
+	private static VertexBuffer baked(Batch batch, String object, int light) {
+		var byLight = BAKED.computeIfAbsent(batch, b -> new HashMap<>()).computeIfAbsent(object, o -> new HashMap<>());
+		VertexBuffer found = byLight.get(light);
 		if (found != null) {
 			return found;
 		}
@@ -112,32 +115,26 @@ public final class PackModels {
 		if (faces == null || faces.isEmpty()) {
 			return null;
 		}
+		if (byLight.size() >= LIGHTS_KEPT) {
+			throw new IllegalStateException("too many kinds of light");
+		}
 		BufferBuilder builder = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.NEW_ENTITY);
 		var pose = new PoseStack().last();
 		for (ModelData.Face face : faces) {
-			vertices(builder, pose, face, 0xF000F0);
+			vertices(builder, pose, face, light);
 		}
 		VertexBuffer buffer = new VertexBuffer(BufferUsage.STATIC_WRITE);
 		buffer.bind();
 		buffer.upload(builder.buildOrThrow());
 		VertexBuffer.unbind();
-		byObject.put(object, buffer);
+		byLight.put(light, buffer);
 		return buffer;
 	}
 
-	/** How bright a car is lit here, from the packed light: the baked parts carry none of their own. */
-	private static float shade(int light) {
-		int block = (light >> 4) & 15;
-		int sky = (light >> 20) & 15;
-		var level = Minecraft.getInstance().level;
-		float day = level == null ? 1 : Math.max(0.15f, level.getSkyDarken(1));
-		return Math.max(0.22f, Math.max(block / 15f, sky / 15f * day));
-	}
-
 	/** Draws one baked part at the current pose and the script's transform. False if it could not be done. */
-	private static boolean drawBaked(Batch batch, String object, PoseStack matrices, float[] m, float shade) {
+	private static boolean drawBaked(Batch batch, String object, PoseStack matrices, float[] m, int light) {
 		try {
-			VertexBuffer buffer = baked(batch, object);
+			VertexBuffer buffer = baked(batch, object, light);
 			if (buffer == null) {
 				return true;
 			}
@@ -145,15 +142,12 @@ public final class PackModels {
 			stack.pushMatrix();
 			stack.mul(matrices.last().pose());
 			stack.mul(new Matrix4f(m[0], m[4], m[8], 0, m[1], m[5], m[9], 0, m[2], m[6], m[10], 0, m[3], m[7], m[11], 1));
-			RenderSystem.setShaderColor(shade, shade, shade, 1);
 			buffer.bind();
 			buffer.drawWithRenderType(RenderType.entityCutoutNoCull(batch.solid()));
 			VertexBuffer.unbind();
-			RenderSystem.setShaderColor(1, 1, 1, 1);
 			stack.popMatrix();
 			return true;
 		} catch (RuntimeException | LinkageError e) {
-			RenderSystem.setShaderColor(1, 1, 1, 1);
 			bakingFailed = true;
 			RailMod.LOGGER.warn("Baked drawing does not work here, drawing every vertex instead: {}", e.toString());
 			return false;
@@ -215,7 +209,6 @@ public final class PackModels {
 			// pass 0 is the solid pass, pass 1 the see-through one
 			for (int pass = 0; pass <= (batch.glass() != null ? 1 : 0); pass++) {
 				if (lamps && pass == 0 && !bakingFailed) {
-					float shade = shade(light);
 					for (ScriptHost.Draw draw : draws) {
 						if (draw.pass() != 0) {
 							continue;
@@ -224,7 +217,7 @@ public final class PackModels {
 							if (detail >= 1 && interior(object)) {
 								continue;
 							}
-							if (!drawBaked(batch, object, matrices, draw.matrix(), draw.fullBright() ? 1 : shade)) {
+							if (!drawBaked(batch, object, matrices, draw.matrix(), draw.fullBright() ? 0xF000F0 : light)) {
 								break;
 							}
 						}
