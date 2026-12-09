@@ -11,6 +11,18 @@ public final class GateSounds {
 	private GateSounds() {
 	}
 
+	/** A platform door opening or closing, heard a short way off. */
+	public static void door(msr3.railmod.station.DoorSoundPayload payload) {
+		Minecraft client = Minecraft.getInstance();
+		if (client.level == null) {
+			return;
+		}
+		var event = payload.open() ? SoundEvents.IRON_TRAPDOOR_OPEN : SoundEvents.IRON_TRAPDOOR_CLOSE;
+		client.getSoundManager().play(CarSound.at(payload.pos().getCenter(), event, null, 0.8f, 0.9f)
+				.heardUpTo(Falloff.DOORS));
+		CarEffects.PLAYED.add(event.location().toString());
+	}
+
 	public static void play(GateSoundPayload payload) {
 		Minecraft client = Minecraft.getInstance();
 		if (client.level == null) {

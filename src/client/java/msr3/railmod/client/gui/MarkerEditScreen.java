@@ -4,6 +4,7 @@ import msr3.railmod.net.MarkerChangePayload;
 import msr3.railmod.track.DepotMarker;
 import msr3.railmod.track.Marker;
 import msr3.railmod.track.SpeedMarker;
+import msr3.railmod.track.SpotMarker;
 import msr3.railmod.track.StationMarker;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.gui.GuiGraphics;
@@ -38,6 +39,7 @@ public final class MarkerEditScreen extends Screen {
 				length = m.length();
 			}
 			case SpeedMarker m -> kmh = m.kmh();
+			case SpotMarker m -> name = m.name();
 			default -> {
 			}
 		}
@@ -48,6 +50,7 @@ public final class MarkerEditScreen extends Screen {
 			case StationMarker m -> m.stabling() ? "stabling" : "station";
 			case DepotMarker m -> "depot";
 			case SpeedMarker m -> "speed";
+			case SpotMarker m -> "spot";
 			default -> marker.getClass().getSimpleName().startsWith("Signal") ? "signal" : "route";
 		};
 	}
@@ -63,6 +66,8 @@ public final class MarkerEditScreen extends Screen {
 				button(x + i * 52, y + 28, 48, Component.literal((step > 0 ? "+" : "") + step),
 						() -> kmh = Math.max(SpeedMarker.STEP, Math.min(SpeedMarker.MAX, kmh + step)));
 			}
+		} else if (marker instanceof SpotMarker) {
+			field(x, y, 204, name, "msr3railmod.screen.spot_name", v -> name = v);
 		} else if (marker instanceof StationMarker || marker instanceof DepotMarker) {
 			boolean station = marker instanceof StationMarker;
 			field(x, y, station ? 150 : 204, name, "msr3railmod.screen.name", v -> name = v);
@@ -74,7 +79,7 @@ public final class MarkerEditScreen extends Screen {
 		}
 		button(x, y + 72, 100, Component.translatable("msr3railmod.screen.remove"), () -> send(true));
 		boolean editable = marker instanceof SpeedMarker || marker instanceof StationMarker
-				|| marker instanceof DepotMarker;
+				|| marker instanceof DepotMarker || marker instanceof SpotMarker;
 		button(x + 104, y + 72, 100, Component.translatable(editable ? "msr3railmod.screen.save"
 				: "msr3railmod.screen.back"), () -> {
 			if (editable) {

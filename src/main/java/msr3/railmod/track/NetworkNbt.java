@@ -48,6 +48,11 @@ final class NetworkNbt {
 			network.putMarker(new SignalMarker(t.getUUID("id"), t.getUUID("segment"), t.getDouble("s"),
 					direction(t), t.getUUID("creator"), t.getLong("createdAt")));
 		}
+		for (Tag entry : tag.getList("spotMarkers", Tag.TAG_COMPOUND)) {
+			CompoundTag t = (CompoundTag) entry;
+			network.putMarker(new SpotMarker(t.getUUID("id"), t.getUUID("segment"), t.getDouble("s"),
+					direction(t), t.getString("name"), t.getUUID("creator"), t.getLong("createdAt")));
+		}
 		for (Tag entry : tag.getList("routeMarkers", Tag.TAG_COMPOUND)) {
 			CompoundTag t = (CompoundTag) entry;
 			network.putMarker(new RouteMarker(t.getUUID("id"), t.getUUID("segment"), t.getDouble("s"),
@@ -93,6 +98,7 @@ final class NetworkNbt {
 		ListTag stations = new ListTag();
 		ListTag depots = new ListTag();
 		ListTag signals = new ListTag();
+		ListTag spots = new ListTag();
 		ListTag routes = new ListTag();
 		for (Marker marker : network.markers()) {
 			CompoundTag t = new CompoundTag();
@@ -117,6 +123,10 @@ final class NetworkNbt {
 					stations.add(t);
 				}
 				case SignalMarker m -> signals.add(t);
+				case SpotMarker m -> {
+					t.putString("name", m.name());
+					spots.add(t);
+				}
 				case RouteMarker m -> routes.add(t);
 				case DepotMarker m -> {
 					t.putString("name", m.name());
@@ -130,6 +140,7 @@ final class NetworkNbt {
 		tag.put("stationMarkers", stations);
 		tag.put("depotMarkers", depots);
 		tag.put("signalMarkers", signals);
+		tag.put("spotMarkers", spots);
 		tag.put("routeMarkers", routes);
 
 		ListTag list = new ListTag();

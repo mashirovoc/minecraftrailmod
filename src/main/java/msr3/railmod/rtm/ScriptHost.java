@@ -20,7 +20,10 @@ import java.util.List;
  */
 public final class ScriptHost {
 	/** data holds RTM's train state values by id (0 direction, 4 doors, 6 pantograph...). */
-	public record State(int id, long tick, int[] data, double speedKmh, int notch) {
+	public record State(int id, long tick, int[] data, double speedKmh, int notch, double[] config) {
+		public State(int id, long tick, int[] data, double speedKmh, int notch) {
+			this(id, tick, data, speedKmh, notch, new double[4]);
+		}
 	}
 
 	/** Draw the named objects with a 3x4 row-major transform. */
@@ -156,6 +159,11 @@ public final class ScriptHost {
 			data[i] = state.data()[i];
 		}
 		ScriptableObject.putProperty(object, "data", context.newArray(scope, data));
+		Object[] config = new Object[state.config().length];
+		for (int i = 0; i < config.length; i++) {
+			config[i] = state.config()[i];
+		}
+		ScriptableObject.putProperty(object, "config", context.newArray(scope, config));
 		return (NativeArray) ((Function) scope.get(name, scope)).call(context, scope, scope, new Object[] {object});
 	}
 

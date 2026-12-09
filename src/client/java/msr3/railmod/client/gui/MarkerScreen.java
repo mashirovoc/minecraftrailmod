@@ -19,6 +19,7 @@ public final class MarkerScreen extends Screen {
 	private static String station = "";
 	private static String stabling = "";
 	private static String depot = "";
+	private static String spot = "";
 	private static String platform = "1";
 	private static int length = 100;
 	private static int doors = 2;
@@ -70,6 +71,7 @@ public final class MarkerScreen extends Screen {
 					b.setMessage(lengthLabel());
 				});
 			}
+			case SPOT -> field(x, y + 28, 204, spot, "msr3railmod.screen.spot_name", v -> spot = v);
 			case SIGNAL -> {
 			}
 		}
@@ -115,7 +117,7 @@ public final class MarkerScreen extends Screen {
 
 	@Override
 	public void onClose() {
-		String name = kind == Kind.DEPOT ? depot : kind == Kind.STABLING ? stabling : station;
+		String name = kind == Kind.DEPOT ? depot : kind == Kind.STABLING ? stabling : kind == Kind.SPOT ? spot : station;
 		ClientPlayNetworking.send(new MarkerSettingsPayload(kind, kmh, true, name, platform, length, doors));
 		super.onClose();
 	}

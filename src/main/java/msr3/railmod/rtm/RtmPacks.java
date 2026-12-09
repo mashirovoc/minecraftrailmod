@@ -93,6 +93,13 @@ public final class RtmPacks {
 					} catch (IOException | RuntimeException e) {
 						LOG.warn("Skipping {} in {}: {}", name, pack.getFileName(), e.toString());
 					}
+				} else if (file.startsWith("ModelSignal_") && file.endsWith(".json")) {
+					try {
+						RtmMachine signal = parseSignal(pack, PackFiles.text(PackFiles.read(pack, name)));
+						foundMachines.put(signal.id(), signal);
+					} catch (IOException | RuntimeException e) {
+						LOG.warn("Skipping {} in {}: {}", name, pack.getFileName(), e.toString());
+					}
 				} else if (file.startsWith("ModelRail_") && file.endsWith(".json")) {
 					try {
 						RtmRail rail = parseRail(pack, PackFiles.text(PackFiles.read(pack, name)));
@@ -122,9 +129,34 @@ public final class RtmPacks {
 		if (id.isBlank() || id.length() > 64 || !root.has("model")) {
 			throw new IOException("not a machine definition");
 		}
-		if (!type.equals("Turnstile") && !type.equals("Vendor")) {
+		RtmMachine.Kind kind = switch (type) {
+			case "Turnstile" -> RtmMachine.Kind.TURNSTILE;
+			case "Vendor" -> RtmMachine.Kind.VENDOR;
+			case "Gate" -> RtmMachine.Kind.PLATFORM_DOOR;
+			default -> null;
+		};
+		if (kind == null) {
 			return null;
 		}
+		return machine(pack, id, root, kind, new Vec(0, 0, 0));
+	}
+
+	/** A signal of the RTM format (ModelSignal_*.json). */
+	static RtmMachine parseSignal(Path pack, String json) throws IOException {
+		JsonObject root = JsonParser.parseString(json).getAsJsonObject();
+		String id = root.has("signalName") ? root.get("signalName").getAsString() : "";
+		if (id.isBlank() || id.length() > 64 || !root.has("model")) {
+			throw new IOException("not a signal definition");
+		}
+		Vec body = new Vec(0, 0, 0);
+		if (root.has("modelPartsBody") && root.getAsJsonObject("modelPartsBody").has("pos")) {
+			body = vec(root.getAsJsonObject("modelPartsBody").getAsJsonArray("pos"));
+		}
+		return machine(pack, id, root, RtmMachine.Kind.SIGNAL, body);
+	}
+
+	private static RtmMachine machine(Path pack, String id, JsonObject root, RtmMachine.Kind kind, Vec body)
+			throws IOException {
 		JsonObject model = root.getAsJsonObject("model");
 		String light = "";
 		Map<String, RtmVehicle.Texture> textures = new LinkedHashMap<>();
@@ -141,7 +173,7 @@ public final class RtmPacks {
 			textures.put(t.get(0).getAsString(), new RtmVehicle.Texture(t.get(1).getAsString(), blend));
 		}
 		return new RtmMachine(id, pack, new RtmVehicle.Part(model.get("modelFile").getAsString(), textures),
-				string(model, "rendererPath"), type.equals("Turnstile"), light, string(root, "sound_OnActivate"));
+				string(model, "rendererPath"), kind, light, string(root, "sound_OnActivate"), body);
 	}
 
 	static RtmRail parseRail(Path pack, String json) throws IOException {

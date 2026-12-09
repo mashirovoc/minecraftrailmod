@@ -15,6 +15,7 @@ import msr3.railmod.track.MarkerDirection;
 import msr3.railmod.track.RouteMarker;
 import msr3.railmod.track.SignalMarker;
 import msr3.railmod.track.SpeedMarker;
+import msr3.railmod.track.SpotMarker;
 import msr3.railmod.track.StationMarker;
 import msr3.railmod.track.TrackCurve;
 import msr3.railmod.track.TrackNode;
@@ -234,6 +235,10 @@ public final class TrackRenderer {
 			TrackCurve curve = ClientTrack.NETWORK.curve(marker.segment());
 			int way = marker.direction() == MarkerDirection.BACKWARD ? -1 : 1;
 			Vec base = curve.position(marker.s()).add(curve.tangent(marker.s()).side().scale(-2.2 * way));
+			// a signal block of the world stands there instead
+			if (HeadCheck.has(context.world(), marker.id(), base.x(), base.y(), base.z())) {
+				continue;
+			}
 			int light = LevelRenderer.getLightColor(context.world(), BlockPos.containing(base.x(), base.y() + 1, base.z()));
 			cuboid(buffer, matrices, base, 0.08, 0, 3.0, 0xFF505050, light);
 			cuboid(buffer, matrices, base, 0.28, 3.0, 3.7, 0xFF202020, light);
@@ -277,6 +282,7 @@ public final class TrackRenderer {
 				case StationMarker m -> 0xFF60E0FF;
 				case DepotMarker m -> 0xFFFF80FF;
 				case SignalMarker m -> 0xFFFFFFFF;
+				case SpotMarker m -> 0xFFFFA040;
 				case RouteMarker m -> 0xFF80FF80;
 			};
 			String text = switch (marker) {
@@ -284,6 +290,7 @@ public final class TrackRenderer {
 				case StationMarker m -> m.station() + " " + m.platform();
 				case DepotMarker m -> "[" + m.name() + "]";
 				case SignalMarker m -> "S";
+				case SpotMarker m -> "◎ " + m.name();
 				case RouteMarker m -> "◇";
 			};
 			// signs stand beside the track so that trains do not hide them

@@ -72,6 +72,8 @@ public final class RailMod implements ModInitializer {
 		FareItems.register();
 		FareBlocks.register();
 		Shop.register();
+		msr3.railmod.station.StationBlocks.register();
+		msr3.railmod.signal.SignalBlocks.register();
 		msr3.railmod.vehicle.Walking.register();
 		RailNetworking.register();
 		CommandRegistrationCallback.EVENT.register((dispatcher, registries, environment) -> RailCommand.register(dispatcher));

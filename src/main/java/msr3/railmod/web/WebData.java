@@ -26,6 +26,7 @@ import msr3.railmod.track.NetworkData;
 import msr3.railmod.track.RouteMarker;
 import msr3.railmod.track.SignalMarker;
 import msr3.railmod.track.SpeedMarker;
+import msr3.railmod.track.SpotMarker;
 import msr3.railmod.track.StationMarker;
 import msr3.railmod.track.TrackCurve;
 import msr3.railmod.track.TrackNetwork;
@@ -263,6 +264,10 @@ final class WebData {
 					object.addProperty("kmh", m.kmh());
 				}
 				case SignalMarker m -> object.addProperty("kind", "signal");
+				case SpotMarker m -> {
+					object.addProperty("kind", "spot");
+					object.addProperty("name", m.name());
+				}
 				case RouteMarker m -> object.addProperty("kind", "route");
 			}
 			markers.add(object);

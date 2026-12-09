@@ -67,6 +67,17 @@ public final class RailModClient implements ClientModInitializer {
 		});
 		BlockRenderLayerMap.INSTANCE.putBlock(FareBlocks.GATE, RenderType.cutout());
 		BlockEntityRenderers.register(FareBlocks.ENTITY, MachineRenderer::new);
+		ClientPlayNetworking.registerGlobalReceiver(msr3.railmod.signal.SignalBlockPayload.TYPE, (payload, context) -> {
+			if (Minecraft.getInstance().screen instanceof msr3.railmod.client.gui.SignalBlockScreen screen) {
+				screen.update(payload);
+			} else if (payload.open()) {
+				Minecraft.getInstance().setScreen(new msr3.railmod.client.gui.SignalBlockScreen(payload));
+			}
+		});
+		BlockEntityRenderers.register(msr3.railmod.station.StationBlocks.ENTITY, msr3.railmod.client.render.StationRenderer::new);
+		BlockRenderLayerMap.INSTANCE.putBlock(msr3.railmod.station.StationBlocks.PLATFORM_DOOR_PART, RenderType.cutout());
+		ClientPlayNetworking.registerGlobalReceiver(msr3.railmod.station.DoorSoundPayload.TYPE,
+				(payload, context) -> msr3.railmod.client.audio.GateSounds.door(payload));
 		ClientPlayNetworking.registerGlobalReceiver(LookPayload.TYPE,
 				(payload, context) -> Minecraft.getInstance().setScreen(new LookScreen(payload)));
 		ClientPlayNetworking.registerGlobalReceiver(GateSoundPayload.TYPE,
@@ -90,6 +101,7 @@ public final class RailModClient implements ClientModInitializer {
 			TrackRenderer.reloadRails();
 			CarEffects.clear();
 			MachineRenderer.clear();
+			msr3.railmod.client.render.StationRenderer.clear();
 		});
 		HudRenderCallback.EVENT.register((graphics, tick) -> DriveHud.render(graphics));
 		ClientPlayNetworking.registerGlobalReceiver(DriveStatePayload.TYPE,

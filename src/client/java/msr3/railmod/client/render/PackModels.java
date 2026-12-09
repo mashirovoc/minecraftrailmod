@@ -49,6 +49,7 @@ public final class PackModels {
 	private static final Map<String, Optional<ResourceLocation>> SIGNS = new HashMap<>();
 	private static final Map<Batch, List<Wheels.Wheel>> WHEELS = new IdentityHashMap<>();
 	private static int next;
+	private static final ResourceLocation FLAT = ResourceLocation.withDefaultNamespace("textures/block/white_concrete.png");
 
 	private PackModels() {
 	}
@@ -140,6 +141,12 @@ public final class PackModels {
 	 */
 	static boolean renderMachine(RtmMachine machine, List<ScriptHost.Draw> draws, PoseStack matrices,
 			MultiBufferSource consumers, int light) {
+		return renderMachine(machine, draws, matrices, consumers, light, 0);
+	}
+
+	/** As above; with lampColor the lit parts are flat discs of that colour (signals, whose lenses have none of their own). */
+	static boolean renderMachine(RtmMachine machine, List<ScriptHost.Draw> draws, PoseStack matrices,
+			MultiBufferSource consumers, int light, int lampColor) {
 		if (draws == null || draws.isEmpty()) {
 			return render(machine.pack(), machine.model(), matrices, consumers, light);
 		}
@@ -149,12 +156,56 @@ public final class PackModels {
 		ResourceLocation lit = machine.lightTexture().isEmpty() ? null
 				: plain(machine.pack(), machine.lightTexture());
 		for (Batch batch : MODELS.get(new Key(machine.pack(), machine.model())).orElse(List.of())) {
-			VertexConsumer buffer = consumers.getBuffer(RenderType.entityCutoutNoCull(lit != null ? lit : batch.solid()));
+			// the lit parts glow: drawn as emissive, which shader packs light up as well
+			VertexConsumer buffer = consumers.getBuffer(RenderType.eyes(lampColor != 0 ? FLAT
+					: lit != null ? lit : batch.solid()));
 			for (ScriptHost.Draw draw : draws) {
 				if (draw.pass() == 2) {
 					draw.objects().forEach(object -> batch.objects().getOrDefault(object, List.of())
-							.forEach(face -> vertices(buffer, matrices.last(), face, 0xF000F0)));
+							.forEach(face -> vertices(buffer, matrices.last(), face, 0xF000F0,
+									lampColor != 0 ? lampColor : 0xFFFFFFFF)));
 				}
+			}
+		}
+		return true;
+	}
+
+	/** Distance the door part named like this slides out when open: its own width, to the right (dr) or left (dl). */
+	private static double slide(String object, List<ModelData.Face> faces) {
+		String name = object.toLowerCase();
+		double sign = name.matches("dr\\d*(_.*)?") ? 1 : name.matches("dl\\d*(_.*)?") ? -1 : 0;
+		if (sign == 0) {
+			return 0;
+		}
+		double low = Double.MAX_VALUE;
+		double high = -Double.MAX_VALUE;
+		for (ModelData.Face face : faces) {
+			for (Vec c : face.corners()) {
+				low = Math.min(low, c.x());
+				high = Math.max(high, c.x());
+			}
+		}
+		// a leaf slides about its own width; a part that spans several doors is capped at a door
+		return high > low ? sign * Math.min(high - low, 1.1) : 0;
+	}
+
+	/** A platform door: its leaves slide apart as 'open' goes from 0 to 1. */
+	static boolean renderDoor(RtmMachine machine, float open, PoseStack matrices, MultiBufferSource consumers, int light) {
+		var batches = MODELS.computeIfAbsent(new Key(machine.pack(), machine.model()), PackModels::load);
+		if (batches.isEmpty()) {
+			return false;
+		}
+		for (Batch batch : batches.get()) {
+			for (var entry : batch.objects().entrySet()) {
+				matrices.pushPose();
+				matrices.translate(slide(entry.getKey(), entry.getValue()) * open, 0, 0);
+				VertexConsumer solid = consumers.getBuffer(RenderType.entityCutoutNoCull(batch.solid()));
+				entry.getValue().forEach(face -> vertices(solid, matrices.last(), face, light));
+				if (batch.glass() != null) {
+					VertexConsumer glass = consumers.getBuffer(RenderType.entityTranslucent(batch.glass()));
+					entry.getValue().forEach(face -> vertices(glass, matrices.last(), face, light));
+				}
+				matrices.popPose();
 			}
 		}
 		return true;
@@ -173,14 +224,18 @@ public final class PackModels {
 	}
 
 	private static void vertices(VertexConsumer buffer, PoseStack.Pose pose, ModelData.Face face, int light) {
+		vertices(buffer, pose, face, light, 0xFFFFFFFF);
+	}
+
+	private static void vertices(VertexConsumer buffer, PoseStack.Pose pose, ModelData.Face face, int light, int color) {
 		Vec n = face.normal();
 		// the render type draws quads: a triangle repeats its last corner
 		for (int i = 0; i < 4; i++) {
 			int corner = Math.min(i, face.corners().length - 1);
 			Vec p = face.corners()[corner];
 			buffer.addVertex(pose, (float) p.x(), (float) p.y(), (float) p.z())
-					.setColor(0xFFFFFFFF)
-					.setUv(face.uv()[corner * 2], face.uv()[corner * 2 + 1])
+					.setColor(color)
+					.setUv(color == 0xFFFFFFFF ? face.uv()[corner * 2] : 0.5f, color == 0xFFFFFFFF ? face.uv()[corner * 2 + 1] : 0.5f)
 					.setOverlay(OverlayTexture.NO_OVERLAY)
 					.setLight(light)
 					.setNormal(pose, (float) n.x(), (float) n.y(), (float) n.z());

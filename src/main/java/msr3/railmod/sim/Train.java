@@ -468,6 +468,67 @@ public final class Train {
 		return calls.get(index - 1).departure() - now;
 	}
 
+	/** What a marker sees of one train: on it, how soon it arrives, how soon it leaves (seconds; NEVER if not). */
+	public record Probe(boolean occupied, double arrives, double departs) {
+	}
+
+	public static final double NEVER = 9999;
+
+	/** Seconds until this train leaves the stop it stands at, or NaN if it is not standing at one. */
+	public double departsIn(double now) {
+		if (phase != Phase.DOORS_OPEN && phase != Phase.DOORS_CLOSING) {
+			return Double.NaN;
+		}
+		double planned = index == 0 ? Double.NaN : calls.get(index - 1).departure();
+		return !Double.isNaN(planned) ? Math.max(0, planned - now) : Math.max(0, timer);
+	}
+
+	/**
+	 * Whether this train is on the marker, and how long until its front reaches the marker or
+	 * it leaves the platform. A platform extends behind the marker, the way trains stop at it.
+	 */
+	public Probe probe(TrackNetwork network, Marker marker, double now) {
+		Route track = lookahead != null ? lookahead : route;
+		double half = formation.length() / 2;
+		double ahead = u + half;
+		double behind = u - half;
+		double length = marker instanceof StationMarker s ? s.length() : 0;
+		boolean occupied = false;
+		double arrives = NEVER;
+		for (int i = 0; i < track.spans().size(); i++) {
+			Route.Span span = track.spans().get(i);
+			if (!span.segment().equals(marker.segment())) {
+				continue;
+			}
+			double d = span.forward() ? marker.s() - span.from() : span.from() - marker.s();
+			if (d < -1e-6 || d > span.length() + 1e-6) {
+				continue;
+			}
+			double at = track.startOf(i) + d;
+			// the platform lies behind the marker, seen from the way the marker faces
+			boolean along = marker.direction() == MarkerDirection.BOTH || (marker.direction() == MarkerDirection.FORWARD) == span.forward();
+			double from = marker.direction() == MarkerDirection.BOTH ? at - length / 2 : along ? at - length : at;
+			double to = marker.direction() == MarkerDirection.BOTH ? at + length / 2 : along ? at : at + length;
+			occupied = behind <= to + 0.5 && ahead >= from - 0.5;
+			if (RoutePoint.allows(marker, span.forward()) && at > ahead - 0.5) {
+				double distance = Math.max(0, at - ahead);
+				if (speed > 0.5) {
+					arrives = distance / speed;
+				} else if (phase == Phase.DOORS_OPEN || phase == Phase.DOORS_CLOSING) {
+					arrives = Math.max(0, Double.isNaN(untilDeparture(now)) ? timer : untilDeparture(now)) + distance / 8;
+				} else if (phase == Phase.RUNNING) {
+					arrives = distance / 8 + 5;
+				}
+			}
+			break;
+		}
+		double departs = NEVER;
+		if (marker.id().equals(currentStop()) && !Double.isNaN(departsIn(now))) {
+			departs = departsIn(now);
+		}
+		return new Probe(occupied, Math.min(NEVER, arrives), Math.min(NEVER, departs));
+	}
+
 	/** The call being approached, or the one just reached while doors are in use. */
 	public UUID currentStop() {
 		boolean atStop = phase == Phase.DOORS_OPEN || phase == Phase.DOORS_CLOSING;

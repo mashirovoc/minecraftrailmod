@@ -10,6 +10,7 @@ import msr3.railmod.track.MarkerDirection;
 import msr3.railmod.track.NetworkData;
 import msr3.railmod.track.SignalMarker;
 import msr3.railmod.track.SpeedMarker;
+import msr3.railmod.track.SpotMarker;
 import msr3.railmod.track.StationMarker;
 import msr3.railmod.track.TrackException;
 import msr3.railmod.track.TrackNetwork;
@@ -96,6 +97,9 @@ public final class MarkerToolItem extends RailToolItem {
 			// a signal always faces the way the player is looking
 			case SIGNAL -> new SignalMarker(id, hit.segment(), hit.s(),
 					facingForward ? MarkerDirection.FORWARD : MarkerDirection.BACKWARD, creator, now);
+			// a spot is told apart by its name, which a signal block's conditions use
+			case SPOT -> new SpotMarker(id, hit.segment(), hit.s(), direction,
+					name.isEmpty() ? "spot" + Integer.toHexString(id.hashCode() & 0xFFF) : name, creator, now);
 			case DEPOT -> name.isEmpty() ? null
 					: new DepotMarker(id, hit.segment(), hit.s(), direction, name, 8, creator, now,
 							Math.max(20, Math.min(400, settings.length())));

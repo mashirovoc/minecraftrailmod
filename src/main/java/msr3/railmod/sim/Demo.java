@@ -3,7 +3,11 @@ package msr3.railmod.sim;
 import msr3.railmod.RailMod;
 import msr3.railmod.net.DriveInputPayload;
 import msr3.railmod.net.RailNetworking;
+import msr3.railmod.fare.MachineEntity;
 import msr3.railmod.rtm.RtmPacks;
+import msr3.railmod.station.StationBlocks;
+import net.minecraft.core.Direction;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import msr3.railmod.schedule.ServiceTime;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
@@ -147,6 +151,8 @@ public final class Demo {
 			for (KeikyuLayout.Platform p : KeikyuLayout.PLATFORMS) {
 				platform(level, p, x, y, z);
 			}
+			guardThroughTracks(level, x, y, z);
+			placeHeads(level, data, x, y, z);
 			data.setDirty();
 		}
 		StationMarker home = data.network().markers().stream()
@@ -200,16 +206,82 @@ public final class Demo {
 		for (BlockPos pos : BlockPos.betweenClosed(x + p.x0(), y, z + p.z0(), x + p.x1(), y, z + p.z1())) {
 			level.setBlock(pos, Blocks.SMOOTH_STONE.defaultBlockState(), Block.UPDATE_ALL);
 		}
-		for (int third = 1; third <= 2; third++) {
-			BlockPos pos = new BlockPos(x + p.x0() + (p.x1() - p.x0()) * third / 3, y + 1, z + (p.z0() + p.z1()) / 2);
-			level.setBlock(pos, Blocks.OAK_SIGN.defaultBlockState().setValue(StandingSignBlock.ROTATION, 4),
-					Block.UPDATE_ALL);
-			if (level.getBlockEntity(pos) instanceof SignBlockEntity sign) {
-				for (boolean front : new boolean[] {true, false}) {
-					sign.updateText(text -> text.setMessage(1, Component.literal(p.station())), front);
+		// two name signs and two departure boards, back to back so that both sides of the island read
+		String[] readings = switch (p.station()) {
+			case "品川" -> new String[] {"しながわ", "Shinagawa"};
+			case "横浜" -> new String[] {"よこはま", "Yokohama"};
+			default -> new String[] {"みさきぐち", "Misakiguchi"};
+		};
+		Block[] things = {StationBlocks.SIGN_A, StationBlocks.BOARD_A, StationBlocks.SIGN_B, StationBlocks.BOARD_B};
+		Direction[] faces = {Direction.SOUTH, Direction.SOUTH, Direction.NORTH, Direction.NORTH};
+		int middle = z + (p.z0() + p.z1()) / 2;
+		for (int i = 0; i < things.length; i++) {
+			BlockPos pos = new BlockPos(x + p.x0() + (p.x1() - p.x0()) * (i + 1) / 5, y + 1, middle);
+			level.setBlock(pos, things[i].defaultBlockState()
+					.setValue(BlockStateProperties.HORIZONTAL_FACING, faces[i]), Block.UPDATE_ALL);
+			if (level.getBlockEntity(pos) instanceof MachineEntity entity) {
+				entity.setTexts(readings[0], readings[1]);
+			}
+		}
+	}
+
+	/** Platform doors on the Yokohama sides facing the through tracks, where the limited express passes. */
+	private static void guardThroughTracks(ServerLevel level, int x, int y, int z) {
+		String model = RtmPacks.machines().containsKey("PD_type01_A") ? "PD_type01_A" : "";
+		for (KeikyuLayout.Platform p : KeikyuLayout.PLATFORMS) {
+			if (!p.station().equals("横浜")) {
+				continue;
+			}
+			// down island (z -6..-2): its south edge faces the main track; up island (z 18..22): its north edge
+			boolean down = p.z1() < 8;
+			int edge = z + (down ? p.z1() : p.z0());
+			Direction toTrack = down ? Direction.SOUTH : Direction.NORTH;
+			for (int cx = p.x0() + 12; cx <= p.x1() - 12; cx += 22) {
+				BlockPos pos = new BlockPos(x + cx, y + 1, edge);
+				level.setBlock(pos, StationBlocks.PLATFORM_DOOR.defaultBlockState()
+						.setValue(BlockStateProperties.HORIZONTAL_FACING, toTrack)
+						.setValue(msr3.railmod.fare.Looks.CUSTOM, !model.isEmpty()), Block.UPDATE_ALL);
+				if (level.getBlockEntity(pos) instanceof MachineEntity entity) {
+					entity.setModel(model);
+					// tied to nothing: the express track is not a stop, so these stay shut
+					entity.setLink(UUID.randomUUID());
 				}
 			}
 		}
+	}
+
+	/** Signal heads beside the track near the stations (a few hundred metres each way). */
+	private static void placeHeads(ServerLevel level, NetworkData data, int x, int y, int z) {
+		int placed = 0;
+		for (var marker : data.network().markers()) {
+			if (!(marker instanceof SignalMarker) || placed >= 40) {
+				continue;
+			}
+			var curve = data.network().curve(marker.segment());
+			Vec at = curve.position(marker.s());
+			boolean near = KeikyuLayout.PLATFORMS.stream().anyMatch(p -> Math.abs(at.x() - (x + (p.x0() + p.x1()) / 2.0)) < 160);
+			if (!near) {
+				continue;
+			}
+			int way = marker.direction() == MarkerDirection.BACKWARD ? -1 : 1;
+			Vec tangent = curve.tangent(marker.s()).scale(way);
+			Vec base = at.add(curve.tangent(marker.s()).side().scale(-2.6 * way));
+			BlockPos pos = BlockPos.containing(base.x(), y, base.z());
+			if (!level.getBlockState(pos).isAir()) {
+				continue;
+			}
+			// it faces the trains coming at it
+			Direction facing = Direction.getApproximateNearest(-tangent.x(), 0, -tangent.z());
+			String model = RtmPacks.machines().containsKey("USSignal_3A") ? "USSignal_3A" : "";
+			level.setBlock(pos, StationBlocks.SIGNAL_HEAD.defaultBlockState()
+					.setValue(BlockStateProperties.HORIZONTAL_FACING, facing)
+					.setValue(msr3.railmod.fare.Looks.CUSTOM, !model.isEmpty()), Block.UPDATE_ALL);
+			if (level.getBlockEntity(pos) instanceof MachineEntity entity) {
+				entity.setModel(model);
+			}
+			placed++;
+		}
+		RailMod.LOGGER.info("Demo: placed {} signal heads", placed);
 	}
 
 	/** Seats the player in the cab as soon as the cars exist. */

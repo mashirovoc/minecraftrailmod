@@ -75,6 +75,23 @@ public final class TrainManager {
 	private static final Map<ResourceKey<Level>, Map<UUID, Running>> TRAINS = new HashMap<>();
 	private static final double BELL_SECONDS = 10;
 	private static final Map<ResourceKey<Level>, SignalSystem> SIGNALS = new HashMap<>();
+	/** What each signal shows, kept up to date whether or not anyone is looking. */
+	private static final Map<ResourceKey<Level>, Map<UUID, Integer>> ASPECTS = new HashMap<>();
+
+	private static SignalSystem system(ServerLevel level) {
+		return SIGNALS.computeIfAbsent(level.dimension(),
+				k -> new SignalSystem(id -> msr3.railmod.signal.SignalCaps.cap(level, id)));
+	}
+
+	/** The aspect a signal marker shows now, 0 stop to 4 clear; CLEAR for one that is not known. */
+	public static int aspect(ServerLevel level, UUID signal) {
+		return ASPECTS.getOrDefault(level.dimension(), Map.of()).getOrDefault(signal, SignalSystem.CLEAR);
+	}
+
+	/** Every train of the level, including those only standing in their depot. */
+	public static List<Train> every(ServerLevel level) {
+		return of(level).values().stream().map(r -> r.train).toList();
+	}
 	private static long lastTick;
 	private static double elapsed;
 	private static double debt;
@@ -206,7 +223,7 @@ public final class TrainManager {
 		// move by real elapsed time so that a slow server still keeps the timetable
 		double now = now();
 		List<UUID> finished = new ArrayList<>();
-		var authorities = SIGNALS.computeIfAbsent(level.dimension(), k -> new SignalSystem())
+		var authorities = system(level)
 				.update(network, all.stream().map(r -> r.train.occupant()).toList());
 		double[] aspectSpeeds = java.util.Arrays.stream(RailMod.config().signal.speedsKmh)
 				.mapToDouble(v -> v / 3.6).toArray();
@@ -501,17 +518,14 @@ public final class TrainManager {
 	}
 
 	private static void showSignals(ServerLevel level, TrackNetwork network) {
-		if (level.players().isEmpty()) {
-			return;
-		}
-		SignalSystem system = SIGNALS.computeIfAbsent(level.dimension(), k -> new SignalSystem());
+		SignalSystem system = system(level);
 		var occupants = of(level).values().stream().map(r -> r.train.occupant()).toList();
 		Map<UUID, Integer> aspects = new HashMap<>();
 		for (var marker : network.markers()) {
 			if (marker instanceof SignalMarker) {
-				aspects.put(marker.id(), system.display(network, RoutePlanner.from(network, new RoutePoint(
+				aspects.put(marker.id(), Math.min(system.display(network, RoutePlanner.from(network, new RoutePoint(
 						marker.segment(), marker.s(), marker.direction() != MarkerDirection.BACKWARD), 2000),
-						occupants));
+						occupants), msr3.railmod.signal.SignalCaps.cap(level, marker.id())));
 			}
 		}
 		// a train approaching a signal decides what it shows
@@ -521,7 +535,8 @@ public final class TrainManager {
 				aspects.put(authority.signal(), authority.aspect());
 			}
 		}
-		if (!aspects.isEmpty()) {
+		ASPECTS.put(level.dimension(), aspects);
+		if (!aspects.isEmpty() && !level.players().isEmpty()) {
 			var payload = new SignalPayload(aspects);
 			level.players().forEach(player -> ServerPlayNetworking.send(player, payload));
 		}

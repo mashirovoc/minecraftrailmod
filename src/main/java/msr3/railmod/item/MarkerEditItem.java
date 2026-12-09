@@ -9,6 +9,7 @@ import msr3.railmod.track.Marker;
 import msr3.railmod.track.MarkerDirection;
 import msr3.railmod.track.NetworkData;
 import msr3.railmod.track.SpeedMarker;
+import msr3.railmod.track.SpotMarker;
 import msr3.railmod.track.StationMarker;
 import msr3.railmod.track.TrackNetwork;
 import msr3.railmod.track.Vec;
@@ -78,6 +79,8 @@ public final class MarkerEditItem extends RailToolItem {
 				case StationMarker m when !name.isEmpty() && change.length() >= 20 && change.length() <= 400 ->
 						new StationMarker(m.id(), m.segment(), m.s(), m.direction(), name, change.platform().strip(),
 								change.length(), m.doors(), m.creator(), m.createdAt(), m.stabling());
+				case SpotMarker m when !name.isEmpty() -> new SpotMarker(m.id(), m.segment(), m.s(), m.direction(), name,
+						m.creator(), m.createdAt());
 				case DepotMarker m when !name.isEmpty() && change.length() >= 20 && change.length() <= 400 ->
 						new DepotMarker(m.id(), m.segment(), m.s(), m.direction(), name, m.capacity(), m.creator(),
 								m.createdAt(), change.length());

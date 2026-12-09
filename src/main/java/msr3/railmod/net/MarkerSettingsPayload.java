@@ -13,7 +13,7 @@ import net.minecraft.resources.ResourceLocation;
 public record MarkerSettingsPayload(Kind kind, int kmh, boolean oneWay, String name, String platform, int length,
 		int doors) implements CustomPacketPayload {
 	public enum Kind {
-		SPEED, STATION, STABLING, DEPOT, SIGNAL
+		SPEED, STATION, STABLING, DEPOT, SIGNAL, SPOT
 	}
 
 	public MarkerSettingsPayload as(Kind other) {

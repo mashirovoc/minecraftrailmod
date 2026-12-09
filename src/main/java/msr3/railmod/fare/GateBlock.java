@@ -35,7 +35,7 @@ import java.util.Locale;
  * A ticket gate (SPEC §13.3). Right-click with a ticket or IC card; the flaps open for
  * three seconds. A builder sneak-clicks with an empty hand to switch entry, exit, both.
  */
-public final class GateBlock extends Block implements EntityBlock {
+public final class GateBlock extends Block implements EntityBlock, BuilderBlock {
 	public enum Mode implements StringRepresentable {
 		BOTH, ENTRY, EXIT;
 

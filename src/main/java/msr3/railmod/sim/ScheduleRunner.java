@@ -198,7 +198,7 @@ public final class ScheduleRunner {
 						calculation()));
 	}
 
-	static TimetableCalculator.Settings calculation() {
+	public static TimetableCalculator.Settings calculation() {
 		var config = RailMod.config();
 		return new TimetableCalculator.Settings(config.schedule.defaultDwellSec, config.schedule.margin,
 				config.sim.lateralAccel);

@@ -112,6 +112,11 @@ function __dataMap(id) {
 	};
 }
 
+function __signalConfig() {
+	var c = __state.config || [0, 0, 0, 0];
+	return { offset: [0, 0, 0], modelPartsBody: { pos: [c[0] || 0, c[1] || 0, c[2] || 0] }, getName: function () { return ""; } };
+}
+
 function __modelObj() {
 	var textures = [];
 	for (var i = 0; i < 32; i++) { textures.push({ material: { texture: null } }); }
@@ -140,8 +145,10 @@ function __entity() {
 		func_145782_y: function () { return __state.id; },
 		func_184187_bx: function () { return null; },
 		field_70170_p: { field_73004_o: 0, field_73017_q: 0 },
-		getRotation: function () { return 0; },
+		getRotation: function () { return (__state.config && __state.config[3]) || 0; },
 		getBlockDirection: function () { return 0; },
+		getSignal: function () { return read(14); },
+		modelSet: { getConfig: function () { return __signalConfig(); } },
 		train: null,
 		getResourceState: function () { return { getDataMap: function () { return map; } }; },
 		getTrainStateData: read,

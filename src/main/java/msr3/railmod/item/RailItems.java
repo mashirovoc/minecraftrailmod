@@ -22,6 +22,8 @@ public final class RailItems {
 	public static final Item STABLING_MARKER = marker("stabling_marker", MarkerSettingsPayload.Kind.STABLING);
 	public static final Item DEPOT_MARKER = marker("depot_marker", MarkerSettingsPayload.Kind.DEPOT);
 	public static final Item SIGNAL_MARKER = marker("signal_marker", MarkerSettingsPayload.Kind.SIGNAL);
+	public static final Item SPOT_MARKER = marker("spot_marker", MarkerSettingsPayload.Kind.SPOT);
+	public static final Item SIGNAL_LINK = register("signal_link", SignalLinkItem::new);
 	public static final Item MARKER_EDIT_TOOL = register("marker_edit_tool", MarkerEditItem::new);
 	public static final Item DEPOT_TOOL = register("depot_tool", DepotToolItem::new);
 	public static final Item SCHEDULE_TOOL = register("schedule_tool", ScheduleToolItem::new);
@@ -55,7 +57,16 @@ public final class RailItems {
 							output.accept(STABLING_MARKER);
 							output.accept(DEPOT_MARKER);
 							output.accept(SIGNAL_MARKER);
+							output.accept(SPOT_MARKER);
 							output.accept(MARKER_EDIT_TOOL);
+							output.accept(msr3.railmod.signal.SignalBlocks.BLOCK);
+							output.accept(SIGNAL_LINK);
+							output.accept(msr3.railmod.station.StationBlocks.SIGNAL_HEAD);
+							output.accept(msr3.railmod.station.StationBlocks.SIGN_A);
+							output.accept(msr3.railmod.station.StationBlocks.SIGN_B);
+							output.accept(msr3.railmod.station.StationBlocks.BOARD_A);
+							output.accept(msr3.railmod.station.StationBlocks.BOARD_B);
+							output.accept(msr3.railmod.station.StationBlocks.PLATFORM_DOOR);
 							output.accept(msr3.railmod.fare.FareBlocks.GATE);
 							output.accept(msr3.railmod.fare.FareBlocks.VENDING);
 							output.accept(msr3.railmod.fare.FareBlocks.EXCHANGE);

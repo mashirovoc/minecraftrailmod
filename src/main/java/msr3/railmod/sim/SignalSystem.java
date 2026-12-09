@@ -57,6 +57,16 @@ public final class SignalSystem {
 	}
 
 	private final Map<UUID, Reservation> reservations = new HashMap<>();
+	/** The highest aspect a signal may show, set by signal blocks; CLEAR where nothing limits it. */
+	private final java.util.function.ToIntFunction<UUID> caps;
+
+	public SignalSystem() {
+		this(id -> CLEAR);
+	}
+
+	public SignalSystem(java.util.function.ToIntFunction<UUID> caps) {
+		this.caps = caps;
+	}
 
 	public Map<UUID, Authority> update(TrackNetwork network, List<Occupant> trains) {
 		Map<UUID, Footprint> occupied = new HashMap<>();
@@ -103,8 +113,8 @@ public final class SignalSystem {
 				}
 				clear++;
 			}
-			int aspect = clear == signals.size() ? CLEAR : clear;
 			Ahead next = signals.get(0);
+			int aspect = Math.min(clear == signals.size() ? CLEAR : clear, caps.applyAsInt(next.signal()));
 			double distance = next.u() - head;
 			Reservation reserved = reservations.get(train.id());
 			if (aspect > 0 && distance <= train.brakingDistance() + RESERVE_MARGIN) {

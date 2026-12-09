@@ -1,25 +1,37 @@
 package msr3.railmod.client.gui;
 
+import msr3.railmod.client.ClientTrack;
 import msr3.railmod.fare.GateBlock;
 import msr3.railmod.fare.LookPayload;
+import msr3.railmod.rtm.RtmMachine;
 import msr3.railmod.rtm.RtmPacks;
+import msr3.railmod.track.Marker;
+import msr3.railmod.track.SignalMarker;
+import msr3.railmod.track.StationMarker;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
+import java.util.UUID;
 
 /**
- * The look of a placed gate or machine, and the gate's mode. The list sits at the left
- * and the world stays clear, so each choice is seen on the block itself.
+ * Settings of a placed gate, machine, platform door, signal, name sign or board: its look
+ * (a pack model), the marker it follows, the texts of a sign, a gate's mode. The list is at
+ * the left and the world stays clear, so each choice is seen on the block itself.
  */
 public final class LookScreen extends Screen {
 	private final LookPayload start;
 	private String model;
 	private int mode;
+	private UUID link;
+	private String kana;
+	private String romaji;
 	private int page;
 
 	public LookScreen(LookPayload start) {
@@ -27,58 +39,156 @@ public final class LookScreen extends Screen {
 		this.start = start;
 		this.model = start.model();
 		this.mode = start.mode();
+		this.link = start.link();
+		this.kana = start.kana();
+		this.romaji = start.romaji();
+	}
+
+	private RtmMachine.Kind kind() {
+		return switch (start.kind()) {
+			case LookPayload.GATE -> RtmMachine.Kind.TURNSTILE;
+			case LookPayload.MACHINE -> RtmMachine.Kind.VENDOR;
+			case LookPayload.DOOR -> RtmMachine.Kind.PLATFORM_DOOR;
+			case LookPayload.SIGNAL -> RtmMachine.Kind.SIGNAL;
+			default -> null;
+		};
 	}
 
 	private List<String> choices() {
 		List<String> choices = new ArrayList<>();
 		choices.add("");
-		RtmPacks.machines().values().stream().filter(m -> m.gate() == (start.mode() >= 0))
-				.forEach(m -> choices.add(m.id()));
+		if (kind() != null) {
+			RtmPacks.machines().values().stream().filter(m -> m.kind() == kind()).forEach(m -> choices.add(m.id()));
+		}
 		return choices;
 	}
 
+	private boolean hasLink() {
+		return start.kind() == LookPayload.DOOR || start.kind() == LookPayload.SIGNAL
+				|| start.kind() == LookPayload.SIGN || start.kind() == LookPayload.BOARD;
+	}
+
+	/** Markers this block can follow, nearest first for signals and by name for stations. */
+	private List<Marker> candidates() {
+		List<Marker> found = new ArrayList<>();
+		for (Marker marker : ClientTrack.NETWORK.markers()) {
+			if (start.kind() == LookPayload.SIGNAL ? marker instanceof SignalMarker
+					: marker instanceof StationMarker s && !s.stabling()) {
+				found.add(marker);
+			}
+		}
+		if (start.kind() == LookPayload.SIGNAL) {
+			var at = new msr3.railmod.track.Vec(start.pos().getX() + 0.5, start.pos().getY(), start.pos().getZ() + 0.5);
+			found.sort(Comparator.comparingDouble(m -> ClientTrack.NETWORK.curve(m.segment()).position(m.s()).distance(at)));
+		} else {
+			found.sort(Comparator.comparing((Marker m) -> ((StationMarker) m).station())
+					.thenComparing(m -> ((StationMarker) m).platform()));
+		}
+		return found;
+	}
+
+	private Component linkLabel() {
+		if (link.equals(LookPayload.NONE)) {
+			return Component.translatable("msr3railmod.look.link_auto");
+		}
+		Marker marker = ClientTrack.NETWORK.marker(link);
+		if (marker instanceof StationMarker s) {
+			return Component.translatable("msr3railmod.look.link", s.station() + " " + s.platform());
+		}
+		if (marker instanceof SignalMarker) {
+			var p = ClientTrack.NETWORK.curve(marker.segment()).position(marker.s());
+			return Component.translatable("msr3railmod.look.link", "(" + Math.round(p.x()) + ", " + Math.round(p.z()) + ")");
+		}
+		return Component.translatable("msr3railmod.look.link_auto");
+	}
+
 	private void send() {
-		ClientPlayNetworking.send(new LookPayload(start.pos(), model, mode));
+		ClientPlayNetworking.send(new LookPayload(start.pos(), start.kind(), model, mode, link, kana, romaji));
 		rebuildWidgets();
 	}
 
 	@Override
 	protected void init() {
-		List<String> choices = choices();
-		int rows = Math.max(1, (height - 100) / 22);
-		page = Math.max(0, Math.min(page, (choices.size() - 1) / rows));
-		for (int i = 0; i < rows && page * rows + i < choices.size(); i++) {
-			String choice = choices.get(page * rows + i);
-			Component name = choice.isEmpty() ? Component.translatable("msr3railmod.look.standard")
-					: Component.literal(choice);
-			Button button = Button.builder(name, b -> {
-				model = choice;
+		int below = (hasLink() ? 1 : 0) + (start.kind() == LookPayload.SIGN ? 2 : 0)
+				+ (start.kind() == LookPayload.GATE ? 1 : 0) + 1;
+		int bottom = height - 8 - below * 24;
+		boolean models = kind() != null;
+		if (models) {
+			List<String> choices = choices();
+			int rows = Math.max(1, (bottom - 52) / 22);
+			page = Math.max(0, Math.min(page, (choices.size() - 1) / rows));
+			for (int i = 0; i < rows && page * rows + i < choices.size(); i++) {
+				String choice = choices.get(page * rows + i);
+				Component name = choice.isEmpty() ? Component.translatable("msr3railmod.look.standard")
+						: Component.literal(choice);
+				Button button = Button.builder(name, b -> {
+					model = choice;
+					send();
+				}).bounds(8, 24 + i * 22, 140, 20).build();
+				button.active = !choice.equals(model);
+				addRenderableWidget(button);
+			}
+			if (choices.size() > rows) {
+				addRenderableWidget(Button.builder(Component.literal("<"), b -> {
+					page--;
+					rebuildWidgets();
+				}).bounds(8, bottom - 24, 68, 20).build()).active = page > 0;
+				addRenderableWidget(Button.builder(Component.literal(">"), b -> {
+					page++;
+					rebuildWidgets();
+				}).bounds(80, bottom - 24, 68, 20).build()).active = page < (choices.size() - 1) / rows;
+			}
+		}
+		int y = bottom;
+		if (hasLink()) {
+			addRenderableWidget(Button.builder(linkLabel(), b -> {
+				List<Marker> list = candidates();
+				int at = -1;
+				for (int i = 0; i < list.size(); i++) {
+					if (list.get(i).id().equals(link)) {
+						at = i;
+					}
+				}
+				// automatic, then each candidate in turn
+				link = at + 1 < list.size() ? list.get(at + 1).id() : LookPayload.NONE;
 				send();
-			}).bounds(8, 24 + i * 22, 140, 20).build();
-			button.active = !choice.equals(model);
-			addRenderableWidget(button);
+			}).bounds(8, y, 220, 20).build());
+			y += 24;
 		}
-		int bottom = height - 72;
-		if (choices.size() > rows) {
-			addRenderableWidget(Button.builder(Component.literal("<"), b -> {
-				page--;
-				rebuildWidgets();
-			}).bounds(8, bottom, 68, 20).build()).active = page > 0;
-			addRenderableWidget(Button.builder(Component.literal(">"), b -> {
-				page++;
-				rebuildWidgets();
-			}).bounds(80, bottom, 68, 20).build()).active = page < (choices.size() - 1) / rows;
+		if (start.kind() == LookPayload.SIGN) {
+			addRenderableWidget(field(8, y, kana, "msr3railmod.look.kana", v -> kana = v));
+			addRenderableWidget(field(8, y + 24, romaji, "msr3railmod.look.romaji", v -> romaji = v));
+			y += 48;
 		}
-		if (start.mode() >= 0) {
+		if (start.kind() == LookPayload.GATE) {
 			String key = "msr3railmod.gate.mode." + GateBlock.Mode.values()[mode].getSerializedName();
 			addRenderableWidget(Button.builder(
 					Component.translatable("msr3railmod.gate.mode", Component.translatable(key)), b -> {
 						mode = (mode + 1) % GateBlock.Mode.values().length;
 						send();
-					}).bounds(8, bottom + 24, 140, 20).build());
+					}).bounds(8, y, 140, 20).build());
+			y += 24;
 		}
 		addRenderableWidget(Button.builder(Component.translatable("msr3railmod.screen.done"), b -> onClose())
-				.bounds(8, bottom + 48, 140, 20).build());
+				.bounds(8, y, 140, 20).build());
+	}
+
+	private EditBox field(int x, int y, String value, String hint, java.util.function.Consumer<String> changed) {
+		EditBox box = new EditBox(font, x, y, 220, 20, Component.translatable(hint));
+		box.setMaxLength(40);
+		box.setValue(value);
+		box.setHint(Component.translatable(hint));
+		box.setResponder(changed);
+		return box;
+	}
+
+	@Override
+	public void onClose() {
+		// texts are sent once, when the screen closes
+		if (start.kind() == LookPayload.SIGN) {
+			ClientPlayNetworking.send(new LookPayload(start.pos(), start.kind(), model, mode, link, kana, romaji));
+		}
+		super.onClose();
 	}
 
 	@Override
@@ -89,7 +199,7 @@ public final class LookScreen extends Screen {
 
 	@Override
 	public void renderBackground(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-		graphics.fill(0, 0, 156, height, 0xA0000000);
+		graphics.fill(0, 0, 236, height, 0xA0000000);
 	}
 
 	@Override

@@ -1,7 +1,12 @@
 package msr3.railmod.fare;
 
 import msr3.railmod.permission.RailPermissions;
+import msr3.railmod.rtm.RtmMachine;
 import msr3.railmod.rtm.RtmPacks;
+import msr3.railmod.station.StationBlock;
+import msr3.railmod.track.NetworkData;
+import msr3.railmod.track.SignalMarker;
+import msr3.railmod.track.StationMarker;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.core.BlockPos;
@@ -10,7 +15,9 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BooleanProperty;
 
-/** Choosing the look (and gate mode) of a placed block; builders only. */
+import java.util.UUID;
+
+/** Choosing the look, link and text of a placed block (and a gate's mode); builders only. */
 public final class Looks {
 	/** Set while a pack model is worn: the block's own model is then not drawn. */
 	public static final BooleanProperty CUSTOM = BooleanProperty.create("custom");
@@ -26,39 +33,94 @@ public final class Looks {
 				(payload, context) -> apply(context.player(), payload));
 	}
 
+	/** What kind of settings the block has, or -1. */
+	static int kindOf(BlockState state) {
+		if (state.getBlock() instanceof GateBlock) {
+			return LookPayload.GATE;
+		}
+		if (state.getBlock() instanceof MachineBlock) {
+			return LookPayload.MACHINE;
+		}
+		if (state.getBlock() instanceof StationBlock block) {
+			return switch (block.type()) {
+				case DOOR -> LookPayload.DOOR;
+				case SIGNAL -> LookPayload.SIGNAL;
+				case SIGN_A, SIGN_B -> LookPayload.SIGN;
+				case BOARD_A, BOARD_B -> LookPayload.BOARD;
+			};
+		}
+		return -1;
+	}
+
 	/** Opens the screen if the player may change this block; false otherwise. */
-	static boolean open(ServerPlayer player, BlockPos pos, BlockState state) {
+	public static boolean open(ServerPlayer player, BlockPos pos, BlockState state) {
 		if (!RailPermissions.can(player, RailPermissions.TRACK_EDIT)
-				|| !(player.serverLevel().getBlockEntity(pos) instanceof MachineEntity entity)) {
+				|| !(player.serverLevel().getBlockEntity(pos) instanceof MachineEntity entity)
+				|| kindOf(state) < 0) {
 			return false;
 		}
 		int mode = state.getBlock() instanceof GateBlock ? state.getValue(GateBlock.MODE).ordinal() : -1;
-		ServerPlayNetworking.send(player, new LookPayload(pos, entity.model(), mode));
+		ServerPlayNetworking.send(player, new LookPayload(pos, kindOf(state), entity.model(), mode,
+				entity.link() == null ? LookPayload.NONE : entity.link(), entity.kana(), entity.romaji()));
 		return true;
 	}
 
 	public static void apply(ServerPlayer player, LookPayload look) {
 		BlockPos pos = look.pos();
 		var level = player.serverLevel();
-		if (!level.isLoaded(pos) || player.distanceToSqr(pos.getCenter()) > 64
+		if (!level.isLoaded(pos) || player.distanceToSqr(pos.getCenter()) > 144
 				|| !RailPermissions.can(player, RailPermissions.TRACK_EDIT)
 				|| !(level.getBlockEntity(pos) instanceof MachineEntity entity)) {
 			return;
 		}
 		BlockState state = level.getBlockState(pos);
-		boolean gate = state.getBlock() instanceof GateBlock;
+		int kind = kindOf(state);
+		if (kind < 0) {
+			return;
+		}
 		if (!look.model().isEmpty()) {
-			var machine = RtmPacks.machines().get(look.model());
-			if (machine == null || machine.gate() != gate) {
+			RtmMachine machine = RtmPacks.machines().get(look.model());
+			RtmMachine.Kind wanted = switch (kind) {
+				case LookPayload.GATE -> RtmMachine.Kind.TURNSTILE;
+				case LookPayload.MACHINE -> RtmMachine.Kind.VENDOR;
+				case LookPayload.DOOR -> RtmMachine.Kind.PLATFORM_DOOR;
+				case LookPayload.SIGNAL -> RtmMachine.Kind.SIGNAL;
+				default -> null;
+			};
+			if (machine == null || machine.kind() != wanted) {
+				return;
+			}
+		}
+		// a link must point at a marker of the right kind; nil clears it
+		UUID link = look.link().equals(LookPayload.NONE) ? null : look.link();
+		if (link != null) {
+			var marker = NetworkData.get(level).network().marker(link);
+			boolean fits = kind == LookPayload.SIGNAL ? marker instanceof SignalMarker : marker instanceof StationMarker;
+			if (!fits) {
 				return;
 			}
 		}
 		entity.setModel(look.model());
+		if (kind == LookPayload.DOOR || kind == LookPayload.SIGNAL || kind == LookPayload.SIGN
+				|| kind == LookPayload.BOARD) {
+			entity.setLink(link);
+		}
+		if (kind == LookPayload.SIGN) {
+			entity.setTexts(clean(look.kana()), clean(look.romaji()));
+		}
 		BlockState next = state.setValue(CUSTOM, !look.model().isEmpty());
-		if (gate && look.mode() >= 0 && look.mode() < GateBlock.Mode.values().length) {
+		if (kind == LookPayload.GATE && look.mode() >= 0 && look.mode() < GateBlock.Mode.values().length) {
 			next = next.setValue(GateBlock.MODE, GateBlock.Mode.values()[look.mode()]);
 		}
 		level.setBlock(pos, next, Block.UPDATE_ALL);
 		level.sendBlockUpdated(pos, state, next, Block.UPDATE_ALL);
+		if (state.getBlock() instanceof StationBlock block) {
+			block.refresh(level, pos, entity);
+		}
+	}
+
+	private static String clean(String text) {
+		String stripped = text.strip();
+		return stripped.length() > 40 ? stripped.substring(0, 40) : stripped;
 	}
 }

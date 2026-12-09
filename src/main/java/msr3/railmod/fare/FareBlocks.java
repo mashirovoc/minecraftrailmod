@@ -36,7 +36,7 @@ public final class FareBlocks {
 	private FareBlocks() {
 	}
 
-	private static final class FareBlockItem extends BlockItem {
+	public static final class FareBlockItem extends BlockItem {
 		FareBlockItem(Block block, Properties properties) {
 			super(block, properties);
 		}
@@ -52,7 +52,7 @@ public final class FareBlocks {
 		}
 	}
 
-	private static Block register(String name, Function<BlockBehaviour.Properties, Block> factory) {
+	public static Block register(String name, Function<BlockBehaviour.Properties, Block> factory) {
 		ResourceLocation id = ResourceLocation.fromNamespaceAndPath(RailMod.MOD_ID, name);
 		ResourceKey<Block> key = ResourceKey.create(Registries.BLOCK, id);
 		Block block = Registry.register(BuiltInRegistries.BLOCK, key,
@@ -66,7 +66,8 @@ public final class FareBlocks {
 	public static void register() {
 		Looks.register();
 		PlayerBlockBreakEvents.BEFORE.register((level, player, pos, state, blockEntity) -> {
-			boolean ours = state.is(GATE) || state.is(VENDING) || state.is(EXCHANGE);
+			boolean ours = state.is(GATE) || state.is(VENDING) || state.is(EXCHANGE)
+					|| state.getBlock() instanceof BuilderBlock;
 			return !ours || !(player instanceof ServerPlayer serverPlayer)
 					|| RailPermissions.can(serverPlayer, RailPermissions.TRACK_EDIT);
 		});
