@@ -40,6 +40,8 @@ import java.util.UUID;
 public final class KeiseiLayout {
 	public static final int EVERY = 1000;
 	private static final int MIN_STAY = 100;
+	/** Seconds a train needs to go from the Aoto platform to the stabling track and be ready. */
+	private static final int REPOSITION = 300;
 	private static final int LOCAL_WAIT = 120;
 	/** Half a platform: the platforms are 190 m, enough for eight cars. */
 	private static final int HALF = 95;
@@ -97,6 +99,8 @@ public final class KeiseiLayout {
 	private final Map<String, UUID> marks = new LinkedHashMap<>();
 	private UUID depotNorth;
 	private UUID depotSouth;
+	private UUID depotSideN;
+	private UUID depotSideS;
 
 	private KeiseiLayout(TrackNetwork network, Vec origin, UUID creator, String rail) {
 		this.network = network;
@@ -117,7 +121,7 @@ public final class KeiseiLayout {
 			Group group = GROUPS.get(g);
 			for (int n = 1; n <= 1; n++) {
 				Formation formation = new Formation(UUID.randomUUID(), group.key() + n, group.cars(),
-						g % 2 == 0 ? l.depotNorth : l.depotSouth, models ? group.head() : "", models ? group.middle() : "");
+						new UUID[] {l.depotSideN, l.depotNorth, l.depotSouth, l.depotSideS}[g], models ? group.head() : "", models ? group.middle() : "");
 				formations.put(formation.id(), formation);
 			}
 		}
@@ -171,7 +175,8 @@ public final class KeiseiLayout {
 					}
 					s.add(stop("AotoEnd"));
 				} else {
-					s.add(stop("AotoGo"));
+					s.add(stop("Stabling"));
+					s.add(stop("USide" + AOTO));
 					for (int i = AOTO - 1; i > UENO; i--) {
 						s.add(i == SENJU ? wait("USide" + SENJU, LOCAL_WAIT) : stop("U" + i));
 					}
@@ -248,14 +253,36 @@ public final class KeiseiLayout {
 			Formation proto = formation(formations, group.key() + 1);
 			try {
 				d.add(times(network, down[g].stops(), proto, settings));
-				u.add(times(network, up[g].stops(), proto, settings));
+				try {
+					u.add(times(network, up[g].stops(), proto, settings));
+				} catch (IllegalStateException e) {
+					for (int i = 1; i < up[g].stops().size(); i++) {
+						try {
+							times(network, up[g].stops().subList(i - 1, i + 1), proto, settings);
+						} catch (IllegalStateException x) {
+							StringBuilder ok = new StringBuilder();
+							for (var s : services.values()) {
+								for (Stop p : s.stops()) {
+									try {
+										times(network, List.of(up[g].stops().get(i - 1), p), proto, settings);
+										ok.append(s.name()).append("#").append(s.stops().indexOf(p)).append(" ");
+									} catch (IllegalStateException z) {
+										// not reachable
+									}
+								}
+							}
+							throw new IllegalStateException("up leg " + i + " has no route; reachable: " + ok);
+						}
+					}
+					throw e;
+				}
 			} catch (IllegalStateException e) {
 				throw new IllegalStateException(group.key() + ": " + e.getMessage(), e);
 			}
 			downRun[g] = d.get(g).get(d.get(g).size() - 1).arrive();
 			upRun[g] = u.get(g).get(u.get(g).size() - 1).arrive();
 			// enough trains to come round again, one more for the limited express which rests where it must
-			count[g] = (int) Math.ceil((downRun[g] + upRun[g] + 2 * MIN_STAY) / (double) EVERY);
+			count[g] = (int) Math.ceil((downRun[g] + upRun[g] + (g == 0 ? REPOSITION + MIN_STAY : 2 * MIN_STAY)) / (double) EVERY);
 			List<Formation> fleet = new ArrayList<>();
 			for (int n = 1; n <= count[g]; n++) {
 				String name = group.key() + n;
@@ -287,8 +314,8 @@ public final class KeiseiLayout {
 		stay[2] = layover[2] / 2;
 		// up: the Aoto local's rest at Aoto is chosen so that the express passes in the middle of its wait
 		boolean aligned = false;
-		for (int a = MIN_STAY; a <= layover[0] - MIN_STAY && !aligned; a += 10) {
-			int arriveUp = offset[0] + downRun[0] + a + u.get(0).get(AOTO - SENJU).arrive();
+		for (int a = REPOSITION; a <= layover[0] - MIN_STAY && !aligned; a += 10) {
+			int arriveUp = offset[0] + downRun[0] + a + u.get(0).get(AOTO - SENJU + 1).arrive();
 			int need = Math.floorMod(arriveUp + LOCAL_WAIT / 2 - passAfterUp - (offset[3] + downRun[3]), EVERY);
 			for (int e = need; e <= layover[3] - MIN_STAY; e += EVERY) {
 				if (e >= MIN_STAY) {
@@ -301,13 +328,13 @@ public final class KeiseiLayout {
 		}
 		if (!aligned) {
 			// no alignment possible: rest in the middle of what is allowed
-			stay[0] = layover[0] / 2;
+			stay[0] = Math.max(REPOSITION, layover[0] / 2);
 			stay[3] = layover[3] / 2;
 			RailMod.LOGGER.warn("Keisei timetable: the express cannot pass the local at Senju-Ohashi going up");
 		}
 		// the Ueno track and the far track each service rests on
 		String[] nearTrack = {"N", "M0", "M16", "S"};
-		String[] farTrack = {"AotoSide", "TakasagoSide", "TakasagoMain", "TakasagoSide"};
+		String[] farTrack = {"Stabling", "TakasagoSide", "TakasagoMain", "TakasagoSide"};
 		int bestB = 0;
 		int bestQ = 0;
 		long best = Long.MAX_VALUE;
@@ -464,18 +491,22 @@ public final class KeiseiLayout {
 		// two crossovers east of the platforms. The stopping tracks z = -8 and 24 join the inner ones at x = 140.
 		lay(-420, 0, 140, 0);
 		lay(140, 0, 200, 0);
-		lay(200, 0, 370, 0);
+		lay(200, 0, 280, 0);
 		lay(-420, 16, 140, 16);
-		lay(140, 16, 280, 16);
+		lay(140, 16, 200, 16);
+		lay(200, 16, 280, 16);
+		// a crossing: trains can change tracks either way
 		lay(200, 0, 280, 16);
-		lay(280, 16, 290, 16);
-		lay(290, 16, 370, 0);
-		lay(-110, -8, 100, -8);
+		lay(200, 16, 280, 0);
+		lay(-260, -8, 100, -8);
 		lay(100, -8, 140, 0);
-		lay(-110, 24, 100, 24);
+		lay(-260, 24, 100, 24);
 		lay(100, 24, 140, 16);
-		depotNorth = depot(0, -250, "上野車庫1", 4);
-		depotSouth = depot(16, -250, "上野車庫2", 4);
+		// each service starts from a depot on its own track, so that its first run needs no shunting
+		depotNorth = depot(0, -250, "上野車庫2", 4);
+		depotSouth = depot(16, -250, "上野車庫3", 4);
+		depotSideN = depot(-8, -100, "上野車庫1", 4);
+		depotSideS = depot(24, -100, "上野車庫4", 4);
 		for (double z : new double[] {0, 16}) {
 			signal(z, -150, east);
 			signal(z, 101, east);
@@ -495,8 +526,8 @@ public final class KeiseiLayout {
 		platform("UenoEndS", 24, -HALF, west, UENO, "4", DoorSide.LEFT);
 
 		// to Senju-Ohashi
-		lay(370, 0, CENTRE[SENJU] - 210, 0);
-		lay(290, 16, CENTRE[SENJU] - 210, 16);
+		lay(280, 0, CENTRE[SENJU] - 210, 0);
+		lay(280, 16, CENTRE[SENJU] - 210, 16);
 		for (int i = 1; i < SENJU; i++) {
 			simple(i);
 		}
@@ -526,14 +557,25 @@ public final class KeiseiLayout {
 		signal(-8, c - 101, west);
 
 		// Aoto to Takasago, with the stabling siding branching off at x = 5780
-		lay(CENTRE[AOTO] + 210, 0, 5780, 0);
-		lay(CENTRE[AOTO] + 210, 16, 5900, 16);
+		lay(CENTRE[AOTO] + 210, 0, 5650, 0);
+		lay(CENTRE[AOTO] + 210, 16, 5650, 16);
+		// a crossing east of Aoto: trains that end there go on to the stabling track and come back on the up side
+		lay(5650, 0, 5730, 0);
+		lay(5650, 16, 5730, 16);
+		lay(5650, 0, 5730, 16);
+		lay(5650, 16, 5730, 0);
+		lay(5730, 0, 5780, 0);
+		lay(5730, 16, 5900, 16);
+		signal(0, 5635, east);
+		signal(16, 5745, west);
 		signal(16, CENTRE[AOTO] + 225, west);
 		lay(5780, 0, 5820, -14);
 		lay(5820, -14, 6020, -14);
 		Straight siding = at(-14, 5900);
-		network.putMarker(new StationMarker(UUID.randomUUID(), siding.segment().id(), 6010 - siding.x0(), east,
+		UUID stabling = UUID.randomUUID();
+		network.putMarker(new StationMarker(stabling, siding.segment().id(), 5920 - siding.x0(), MarkerDirection.BOTH,
 				"留置線", "1", HALF * 2, DoorSide.RIGHT, creator, 0, true));
+		marks.put("Stabling", stabling);
 		lay(5780, 0, 5900, 0);
 		// Takasago: the same crossing west of the station
 		lay(5900, 0, 5980, 0);
