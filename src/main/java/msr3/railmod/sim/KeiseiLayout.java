@@ -7,6 +7,7 @@ import msr3.railmod.schedule.Service;
 import msr3.railmod.schedule.Stop;
 import msr3.railmod.track.Anchor;
 import msr3.railmod.track.DepotMarker;
+import msr3.railmod.track.DirectionMarker;
 import msr3.railmod.track.DoorSide;
 import msr3.railmod.track.MarkerDirection;
 import msr3.railmod.track.RouteMarker;
@@ -535,26 +536,16 @@ public final class KeiseiLayout {
 		fourTracks(SENJU);
 		through("PassDown", 0, CENTRE[SENJU], east);
 		through("PassUp", 16, CENTRE[SENJU], west);
-		// Senju-Ohashi to Aoto; the Aoto crossover sits at x = 5000 / 5080
-		lay(CENTRE[SENJU] + 210, 0, 5000, 0);
-		lay(CENTRE[SENJU] + 210, 16, 5000, 16);
+		// Senju-Ohashi to Aoto: plain double track, no points
+		lay(CENTRE[SENJU] + 210, 0, CENTRE[AOTO] - 210, 0);
+		lay(CENTRE[SENJU] + 210, 16, CENTRE[AOTO] - 210, 16);
 		signal(16, CENTRE[SENJU] + 225, west);
 		for (int i = SENJU + 1; i < AOTO; i++) {
 			simple(i);
 		}
-		// Aoto: a crossing of two crossovers, so that trains can change tracks either way
-		lay(5000, 0, 5080, 0);
-		lay(5000, 16, 5080, 16);
-		lay(5000, 16, 5080, 0);
-		lay(5000, 0, 5080, 16);
-		lay(5080, 0, CENTRE[AOTO] - 210, 0);
-		lay(5080, 16, CENTRE[AOTO] - 210, 16);
-		signal(0, 5140, west);
 		fourTracks(AOTO);
 		marks.put("AotoEnd", marks.get("DSide" + AOTO));
 		c = CENTRE[AOTO];
-		platform("AotoGo", -8, c - HALF, west, AOTO, "1", DoorSide.RIGHT);
-		signal(-8, c - 101, west);
 
 		// Aoto to Takasago, with the stabling siding branching off at x = 5780
 		lay(CENTRE[AOTO] + 210, 0, 5650, 0);
@@ -562,7 +553,6 @@ public final class KeiseiLayout {
 		// a crossing east of Aoto: trains that end there go on to the stabling track and come back on the up side
 		lay(5650, 0, 5730, 0);
 		lay(5650, 16, 5730, 16);
-		lay(5650, 0, 5730, 16);
 		lay(5650, 16, 5730, 0);
 		lay(5730, 0, 5780, 0);
 		lay(5730, 16, 5900, 16);
@@ -594,6 +584,23 @@ public final class KeiseiLayout {
 		platform("TakasagoGoSide", -8, c - HALF, west, TAKASAGO, "1", DoorSide.RIGHT);
 		platform("TakasagoGoMain", 0, c - HALF, west, TAKASAGO, "2", DoorSide.LEFT);
 		signal(-8, c - 101, west);
+		oneWay();
+	}
+
+	/**
+	 * Direction markers on the mains between the stations: trains are only planned the right way along them,
+	 * so the double track stays double. The short pieces trains cross over or back out on are left free.
+	 */
+	private void oneWay() {
+		for (Straight s : straights) {
+			boolean main = s.x0() >= 280 && s.x1() <= 5980 && (s.z() == 0 || s.z() == 16);
+			// the track west of the stabling siding is where trains come back from it
+			boolean backOut = s.z() == 0 && s.x0() == 5730 && s.x1() == 5780;
+			if (main && !backOut) {
+				network.putMarker(new DirectionMarker(UUID.randomUUID(), s.segment().id(), (s.x1() - s.x0()) / 2,
+						s.z() == 0 ? MarkerDirection.FORWARD : MarkerDirection.BACKWARD, creator, 0));
+			}
+		}
 	}
 
 	/** A station with an island platform between the two mains. */

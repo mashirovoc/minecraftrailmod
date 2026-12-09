@@ -238,6 +238,9 @@ public final class RoutePlanner {
 		double startLength = network.curve(first.segment()).length();
 		double toExit = first.forward() ? startLength - s : s;
 		for (Edge edge : next(network, first)) {
+			if (!allowed(network, edge)) {
+				continue;
+			}
 			best.put(edge, toExit);
 			queue.add(new Entry(edge, toExit));
 		}
@@ -258,7 +261,7 @@ public final class RoutePlanner {
 			}
 			double through = entry.distance() + network.curve(edge.segment()).length();
 			for (Edge onward : next(network, edge)) {
-				if (through < best.getOrDefault(onward, Double.MAX_VALUE)) {
+				if (allowed(network, onward) && through < best.getOrDefault(onward, Double.MAX_VALUE)) {
 					best.put(onward, through);
 					previous.put(onward, edge);
 					queue.add(new Entry(onward, through));
@@ -266,6 +269,17 @@ public final class RoutePlanner {
 			}
 		}
 		return null;
+	}
+
+	/** False if a direction marker on the segment forbids travelling that way. */
+	private static boolean allowed(TrackNetwork network, Edge edge) {
+		for (Marker marker : network.markers()) {
+			if (marker instanceof msr3.railmod.track.DirectionMarker one && one.segment().equals(edge.segment())
+					&& one.direction() != MarkerDirection.BOTH && (one.direction() == MarkerDirection.FORWARD) != edge.forward()) {
+				return false;
+			}
+		}
+		return true;
 	}
 
 	/** Speed limit (km/h) in force where the point is, found by looking back along the track. */

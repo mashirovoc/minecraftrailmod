@@ -284,6 +284,7 @@ public final class TrackRenderer {
 				case SignalMarker m -> 0xFFFFFFFF;
 				case SpotMarker m -> 0xFFFFA040;
 				case RouteMarker m -> 0xFF80FF80;
+				case msr3.railmod.track.DirectionMarker m -> 0xFFB0B0FF;
 			};
 			String text = switch (marker) {
 				case SpeedMarker m -> Integer.toString(m.kmh());
@@ -292,6 +293,7 @@ public final class TrackRenderer {
 				case SignalMarker m -> "S";
 				case SpotMarker m -> "◎ " + m.name();
 				case RouteMarker m -> "◇";
+				case msr3.railmod.track.DirectionMarker m -> m.direction() == msr3.railmod.track.MarkerDirection.BACKWARD ? "◀" : "▶";
 			};
 			// signs stand beside the track so that trains do not hide them
 			if (marker instanceof StationMarker) {

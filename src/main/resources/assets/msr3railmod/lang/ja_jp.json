@@ -19,6 +19,7 @@
   "msr3railmod.look.romaji": "ローマ字",
   "msr3railmod.signal.title": "シグナルブロック",
   "item.msr3railmod.spot_marker": "スポットマーカー",
+  "item.msr3railmod.direction_marker": "方向マーカー",
   "msr3railmod.screen.kind.spot": "スポットマーカー",
   "msr3railmod.screen.spot_name": "スポットの名前(条件式で使う)",
   "msr3railmod.drive.waiting": "待機中です。車庫から出庫すると運転できます",

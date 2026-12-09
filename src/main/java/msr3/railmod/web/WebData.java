@@ -276,6 +276,10 @@ final class WebData {
 					object.addProperty("name", m.name());
 				}
 				case RouteMarker m -> object.addProperty("kind", "route");
+				case msr3.railmod.track.DirectionMarker m -> {
+					object.addProperty("kind", "direction");
+					object.addProperty("forward", m.direction() != MarkerDirection.BACKWARD);
+				}
 			}
 			markers.add(object);
 		}

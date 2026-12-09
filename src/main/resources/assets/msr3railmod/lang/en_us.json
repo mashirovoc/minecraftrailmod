@@ -19,6 +19,7 @@
   "msr3railmod.look.romaji": "Romaji",
   "msr3railmod.signal.title": "Signal Block",
   "item.msr3railmod.spot_marker": "Spot Marker",
+  "item.msr3railmod.direction_marker": "Direction Marker",
   "msr3railmod.screen.kind.spot": "Spot Marker",
   "msr3railmod.screen.spot_name": "Spot name (used in conditions)",
   "msr3railmod.drive.waiting": "Waiting in the depot: dispatch it to drive",

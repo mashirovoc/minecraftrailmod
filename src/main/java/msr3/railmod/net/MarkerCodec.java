@@ -7,6 +7,7 @@ import msr3.railmod.track.MarkerDirection;
 import msr3.railmod.track.RouteMarker;
 import msr3.railmod.track.SignalMarker;
 import msr3.railmod.track.SpeedMarker;
+import msr3.railmod.track.DirectionMarker;
 import msr3.railmod.track.SpotMarker;
 import msr3.railmod.track.StationMarker;
 import net.minecraft.network.FriendlyByteBuf;
@@ -23,6 +24,7 @@ final class MarkerCodec {
 			case SignalMarker m -> 3;
 			case RouteMarker m -> 4;
 			case SpotMarker m -> 5;
+			case DirectionMarker m -> 6;
 		});
 		buf.writeUUID(marker.id());
 		buf.writeUUID(marker.segment());
@@ -32,6 +34,8 @@ final class MarkerCodec {
 		buf.writeLong(marker.createdAt());
 		switch (marker) {
 			case RouteMarker m -> {
+			}
+			case DirectionMarker m -> {
 			}
 			case SignalMarker m -> {
 			}
@@ -71,6 +75,7 @@ final class MarkerCodec {
 					buf.readVarInt());
 			case 3 -> new SignalMarker(id, segment, s, direction, creator, createdAt);
 			case 4 -> new RouteMarker(id, segment, s, direction, creator, createdAt);
+			case 6 -> new DirectionMarker(id, segment, s, direction, creator, createdAt);
 			case 5 -> new SpotMarker(id, segment, s, direction, buf.readUtf(), creator, createdAt);
 			default -> throw new IllegalArgumentException("Unknown marker type " + type);
 		};
