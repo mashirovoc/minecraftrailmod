@@ -39,6 +39,8 @@ public final class Train {
 	}
 
 	private static final double CLOSING_SECONDS = 4.5;
+	/** From shutting the doors to the brakes letting go: a real train does not jump away. */
+	private static final double RELEASE_SECONDS = 2.5;
 	private static final double STOP_WINDOW = 5;
 
 	private final Formation formation;
@@ -51,6 +53,9 @@ public final class Train {
 	private SpeedProfile profile;
 	private double u;
 	private double speed;
+	/** Seconds left until the brakes let go; negative when not waiting for that. */
+	private double release = -1;
+	private boolean released;
 	private double timer;
 	private double waited;
 	private boolean flipped;
@@ -234,8 +239,11 @@ public final class Train {
 				}
 				timer -= dt;
 				waited += dt;
-				if (timer <= CLOSING_SECONDS && due(now, CLOSING_SECONDS)) {
-					phase = Phase.DOORS_CLOSING;
+				if (timer <= CLOSING_SECONDS && due(now, CLOSING_SECONDS + RELEASE_SECONDS)) {
+					// changing ends at the same platform: the doors stay as they are
+					if (!(turnsHere(network) && planNext(network))) {
+						phase = Phase.DOORS_CLOSING;
+					}
 				}
 			}
 			case DOORS_CLOSING -> {
@@ -245,7 +253,7 @@ public final class Train {
 				}
 				timer -= dt;
 				waited += dt;
-				if (timer <= 0 && due(now, 0)) {
+				if (timer <= 0 && due(now, RELEASE_SECONDS)) {
 					double planned = index == 0 ? Double.NaN : calls.get(index - 1).departure();
 					if (!Double.isNaN(planned)) {
 						delay = Math.max(0, now - planned);
@@ -261,6 +269,15 @@ public final class Train {
 		}
 	}
 
+	/** Whether the next stop is only a change of ends where the train stands. */
+	private boolean turnsHere(TrackNetwork network) {
+		if (index >= calls.size()) {
+			return false;
+		}
+		List<Marker> targets = targets(network, calls.get(index));
+		return targets != null && turnsInPlace(network, route.point(route.length()), targets);
+	}
+
 	/** Whether the timetable allows departing 'lead' seconds from now. */
 	private boolean due(double now, double lead) {
 		double departure = index == 0 ? Double.NaN : calls.get(index - 1).departure();
@@ -274,6 +291,21 @@ public final class Train {
 				: Math.sqrt(signalSpeed * signalSpeed
 						+ 2 * vehicle.deceleration() * Math.max(0, authority.distance() - 3)));
 		target = Math.min(target, signalled);
+		if (speed < 0.01 && target > 0.001) {
+			if (!released) {
+				if (release < 0) {
+					release = RELEASE_SECONDS;
+				}
+				release -= dt;
+				if (release > 0) {
+					return;
+				}
+				released = true;
+			}
+		} else if (speed >= 0.01) {
+			released = false;
+			release = -1;
+		}
 		// never slows harder than the emergency brake, e.g. when taking over from a driver
 		speed = Math.max(target, speed - 1.3 * dt);
 		moveForward(speed * dt);
@@ -293,6 +325,8 @@ public final class Train {
 	private void arrive(TrackNetwork network) {
 		u = manual ? u : route.length();
 		speed = 0;
+		released = false;
+		release = -1;
 		index++;
 		if (index >= calls.size()) {
 			phase = Phase.DONE;
@@ -604,7 +638,8 @@ public final class Train {
 			if (phase != Phase.RUNNING) {
 				double lead = phase == Phase.DOORS_OPEN ? CLOSING_SECONDS : 0;
 				double departure = index == 0 ? Double.NaN : calls.get(index - 1).departure();
-				double wait = Math.max(timer - lead, Double.isNaN(departure) ? 0 : departure - lead - time);
+				double early = lead + RELEASE_SECONDS;
+				double wait = Math.max(timer - lead, Double.isNaN(departure) ? 0 : departure - early - time);
 				step = Math.max(0.05, wait);
 			}
 			step = Math.min(step, to - time);

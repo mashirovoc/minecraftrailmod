@@ -280,6 +280,50 @@ public final class CarEntity extends Entity {
 			float radians = getYRot() * Mth.DEG_TO_RAD;
 			rolledBefore = rolled;
 			rolled += -(getX() - fromX) * Mth.sin(radians) + (getZ() - fromZ) * Mth.cos(radians);
+		} else if ((leftDoorOpen() || doorOpen(false)) && getPassengers().size() < seatsLeft()) {
+			boardWalkers();
+		}
+	}
+
+	private boolean leftDoorOpen() {
+		return doorOpen(true);
+	}
+
+	private int seatsLeft() {
+		RtmVehicle vehicle = RtmPacks.vehicles().get(model());
+		return (vehicle == null ? VehicleSpec.BUILT_IN : vehicle.spec()).seats();
+	}
+
+	/** Nobody walks back on in the first seconds after getting off: game time by entity id. */
+	private static final Map<Integer, Long> NO_BOARDING = new ConcurrentHashMap<>();
+
+	@Override
+	protected void removePassenger(Entity passenger) {
+		super.removePassenger(passenger);
+		NO_BOARDING.put(passenger.getId(), level().getGameTime() + 50);
+	}
+
+	/** Players who walk into an open doorway of a standing car get on, instead of falling between. */
+	private void boardWalkers() {
+		if (speed() > 1) {
+			return;
+		}
+		int turn = reversed() && vehicle() != null ? -1 : 1;
+		for (Player player : level().players()) {
+			if (player.isPassenger() || player.isSpectator() || player.isShiftKeyDown()
+					|| NO_BOARDING.getOrDefault(player.getId(), 0L) > level().getGameTime()
+					|| player.distanceTo(this) > carLength() / 2 + 3) {
+				continue;
+			}
+			Vec3 at = toLocal(player.position());
+			double height = player.getY() - (getY() + floorHeight());
+			if (Math.abs(at.x) > 1.0 && Math.abs(at.x) < 2.6 && height > -1.3 && height < 1.6
+					&& interior().inDoorway(at.z * turn, 0.1) && doorOpen(at.x > 0)) {
+				double[] range = walkRange();
+				double[] spot = standingPlace(Math.signum(at.x) * 0.9, Mth.clamp(at.z, range[0], range[1]));
+				setRider(player.getId(), (float) spot[0], (float) spot[1], false);
+				player.startRiding(this);
+			}
 		}
 	}
 

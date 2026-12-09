@@ -62,7 +62,6 @@ public final class StationRenderer implements BlockEntityRenderer<MachineEntity>
 		switch (block.type()) {
 			case SIGN_A, SIGN_B -> {
 				matrices.translate(0, 0, 0.35);
-				posts(matrices, consumers, full, 1.18, 1.62);
 				if (block.type() == StationBlock.Type.SIGN_A) {
 					Displays.signA(matrices, consumers, font, full, 1.62, entity.info(), entity.kana(), entity.romaji());
 				} else {
@@ -71,7 +70,6 @@ public final class StationRenderer implements BlockEntityRenderer<MachineEntity>
 			}
 			case BOARD_A, BOARD_B -> {
 				matrices.translate(0, 0, 0.35);
-				posts(matrices, consumers, full, 1.18, 1.62);
 				if (block.type() == StationBlock.Type.BOARD_A) {
 					Displays.boardA(matrices, consumers, font, 1.62, entity.info());
 				} else {
@@ -94,12 +92,6 @@ public final class StationRenderer implements BlockEntityRenderer<MachineEntity>
 		return 96;
 	}
 
-	/** Two thin posts at both ends of a panel that is 'top' high. */
-	private static void posts(PoseStack matrices, MultiBufferSource consumers, int light, double x, double top) {
-		for (double side : new double[] {-x, x}) {
-			box(matrices, consumers, light, 0xFF404448, side - 0.03, 0, -0.04, side + 0.03, top - 0.55, 0.0);
-		}
-	}
 
 	static void box(PoseStack matrices, MultiBufferSource consumers, int light, int color, double x0, double y0,
 			double z0, double x1, double y1, double z1) {

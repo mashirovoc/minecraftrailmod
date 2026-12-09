@@ -171,7 +171,8 @@ class TrainTest {
 		for (double now = 900; now < 1200 && Double.isNaN(arrived); now += 0.05) {
 			Train.Phase before = train.phase();
 			train.tick(network, 0.05, now);
-			if (before == Train.Phase.DOORS_CLOSING && train.phase() == Train.Phase.RUNNING && train.reached() == 1) {
+			// the brakes let go a moment after the doors shut, so departure is the first movement
+			if (Double.isNaN(departed) && train.reached() == 1 && train.phase() == Train.Phase.RUNNING && train.speed() > 0) {
 				departed = now;
 			}
 			if (train.reached() == 2 && Double.isNaN(arrived)) {
