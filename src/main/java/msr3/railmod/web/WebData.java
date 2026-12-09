@@ -24,6 +24,7 @@ import msr3.railmod.track.DepotMarker;
 import msr3.railmod.track.Marker;
 import msr3.railmod.track.NetworkData;
 import msr3.railmod.track.RouteMarker;
+import msr3.railmod.track.MarkerDirection;
 import msr3.railmod.track.SignalMarker;
 import msr3.railmod.track.SpeedMarker;
 import msr3.railmod.track.SpotMarker;
@@ -240,6 +241,8 @@ final class WebData {
 		TrackNetwork network = data.network();
 		JsonObject root = new JsonObject();
 		root.add("track", track(network));
+		root.add("trains", trains(level, network));
+		root.add("signalBlocks", signalBlocks(level));
 		JsonArray markers = new JsonArray();
 		for (Marker marker : network.markers()) {
 			Vec p = position(network, marker);
@@ -263,7 +266,11 @@ final class WebData {
 					object.addProperty("kind", "speed");
 					object.addProperty("kmh", m.kmh());
 				}
-				case SignalMarker m -> object.addProperty("kind", "signal");
+				case SignalMarker m -> {
+					object.addProperty("kind", "signal");
+					object.addProperty("aspect", TrainManager.aspect(level, m.id()));
+					object.addProperty("forward", m.direction() != MarkerDirection.BACKWARD);
+				}
 				case SpotMarker m -> {
 					object.addProperty("kind", "spot");
 					object.addProperty("name", m.name());
@@ -371,6 +378,72 @@ final class WebData {
 		return root;
 	}
 
+	private static JsonArray signalBlocks(ServerLevel level) {
+		JsonArray blocks = new JsonArray();
+		for (var entity : msr3.railmod.signal.SignalBlocks.all(level)) {
+			JsonObject object = new JsonObject();
+			object.addProperty("x", entity.getBlockPos().getX());
+			object.addProperty("y", entity.getBlockPos().getY());
+			object.addProperty("z", entity.getBlockPos().getZ());
+			object.addProperty("power", entity.power());
+			JsonArray links = new JsonArray();
+			for (var link : entity.links()) {
+				JsonObject l = new JsonObject();
+				Object[] what = msr3.railmod.signal.SignalBlocks.describe(level, link);
+				l.addProperty("alias", link.alias());
+				l.addProperty("kind", (Integer) what[0]);
+				l.addProperty("label", (String) what[1]);
+				var reading = entity.readings().get(link.alias());
+				if (reading != null) {
+					l.addProperty("occupied", reading.occupied());
+					l.addProperty("passes", Math.round(reading.passes()));
+					l.addProperty("departs", Math.round(reading.departs()));
+					l.addProperty("aspect", reading.aspect());
+				}
+				links.add(l);
+			}
+			object.add("links", links);
+			JsonArray rules = new JsonArray();
+			for (int i = 0; i < entity.rules().size(); i++) {
+				var rule = entity.rules().get(i);
+				JsonObject r = new JsonObject();
+				r.addProperty("expr", rule.expr());
+				r.addProperty("cap", rule.cap());
+				r.addProperty("power", rule.power());
+				r.addProperty("error", i < entity.errors().size() ? entity.errors().get(i) : "");
+				rules.add(r);
+			}
+			object.add("rules", rules);
+			blocks.add(object);
+		}
+		return blocks;
+	}
+
+	/** A signal block's rules and link names from the web page. */
+	private static String signalBlock(ServerLevel level, JsonObject edit) {
+		net.minecraft.core.BlockPos pos = new net.minecraft.core.BlockPos(edit.get("x").getAsInt(), edit.get("y").getAsInt(),
+				edit.get("z").getAsInt());
+		if (!level.isLoaded(pos) || !(level.getBlockEntity(pos) instanceof msr3.railmod.signal.SignalControlEntity entity)) {
+			return "not_found";
+		}
+		var aliases = new ArrayList<String>();
+		for (JsonElement a : edit.getAsJsonArray("aliases")) {
+			aliases.add(a.getAsString());
+		}
+		var rules = new ArrayList<msr3.railmod.signal.SignalControlEntity.Rule>();
+		for (JsonElement r : edit.getAsJsonArray("rules")) {
+			JsonObject o = r.getAsJsonObject();
+			rules.add(new msr3.railmod.signal.SignalControlEntity.Rule(o.get("expr").getAsString(),
+					o.get("cap").getAsInt(), o.get("power").getAsInt()));
+		}
+		if (aliases.size() > msr3.railmod.signal.SignalControlEntity.MAX_LINKS
+				|| rules.size() > msr3.railmod.signal.SignalControlEntity.MAX_RULES) {
+			return "invalid";
+		}
+		msr3.railmod.signal.SignalBlocks.apply(level, entity, aliases, rules);
+		return null;
+	}
+
 	static Role needed(String op) {
 		return op.equals("deleteMarker") || op.equals("renameStation") ? Role.BUILDER : Role.ADMIN;
 	}
@@ -385,6 +458,7 @@ final class WebData {
 				case "putService", "deleteService", "addDepartures", "copyDepartures", "deleteDeparture",
 						"assignDeparture" -> ScheduleEditor.execute(level, tag(edit), user);
 				case "register", "deleteFormation", "dispatch", "recall", "sign" -> depot(level, edit);
+				case "signalBlock" -> signalBlock(level, edit);
 				case "deleteMarker" -> deleteMarker(level, data, uuid(edit, "id"));
 				case "renameStation" -> renameStation(level, data, uuid(edit, "id"), edit);
 				case "setRole" -> {

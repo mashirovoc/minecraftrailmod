@@ -208,10 +208,19 @@ public final class SignalControlEntity extends BlockEntity {
 	}
 
 	@Override
+	public void setLevel(net.minecraft.world.level.Level next) {
+		super.setLevel(next);
+		if (next instanceof ServerLevel server) {
+			SignalBlocks.loaded(server).add(worldPosition.immutable());
+		}
+	}
+
+	@Override
 	public void setRemoved() {
 		super.setRemoved();
 		if (level instanceof ServerLevel server) {
 			SignalCaps.clear(server, worldPosition);
+			SignalBlocks.loaded(server).remove(worldPosition);
 		}
 	}
 

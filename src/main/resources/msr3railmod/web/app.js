@@ -12,7 +12,8 @@ const ERRORS = {
   depot_in_use: '編成がある車庫は削除できません', depot_short: '車庫の長さより長い編成です', not_found: '見つかりません'
 };
 const state = { me: { role: 'VISITOR', name: null }, map: null, ed: null, tab: 'map', station: null, service: 0,
-  draft: null, formation: null, depot: null, build: [], buildPick: '', buildSel: -1, timer: null };
+  draft: null, formation: null, depot: null, build: [], buildPick: '', buildSel: -1, timer: null,
+  pick: null, sig: { sel: null, dirty: false, draft: null, key: '' } };
 
 function h(tag, props, ...children) {
   const node = document.createElement(tag);
@@ -125,11 +126,12 @@ class MapView {
 }
 
 // ---- passenger map ----
-let passengerView, boardBox, trainPrev = {}, trainTime = 0;
+let passengerView, boardBox, trainBox, trainFilter = '', trainPrev = {}, trainTime = 0;
 function mapPage(root) {
   const canvas = h('canvas');
   boardBox = h('aside', { class: 'right' });
-  root.append(h('div', { class: 'stage' }, canvas, h('div', { class: 'hint' }, 'ドラッグで移動・ホイールで拡大・駅をクリックで発車案内')), boardBox);
+  trainBox = h('aside', { class: 'left' });
+  root.append(trainBox, h('div', { class: 'stage' }, canvas, h('div', { class: 'hint' }, 'ドラッグで移動・ホイールで拡大・駅をクリックで発車案内・列車は一覧から')), boardBox);
   passengerView = new MapView(canvas, (g, v) => {
     const m = state.map;
     if (!m) return;
@@ -143,6 +145,7 @@ function mapPage(root) {
     m.trains.forEach(t => {
       const p = trainPrev[t.name] || t;
       const x = p.x + (t.x - p.x) * f, z = p.z + (t.z - p.z) * f;
+      if (t.name === state.pick) v.dot(g, x, z, 15, 'rgba(61,139,253,.25)', '#3d8bfd');
       v.dot(g, x, z, 8, t.delay >= 30 ? '#ff6b6b' : '#ffd866', '#0f141b');
       v.label(g, x, z, t.name, '#ffd866', 22);
     });
@@ -151,7 +154,21 @@ function mapPage(root) {
     state.station = hit ? hit.name : null;
     board(); passengerView.render();
   });
-  requestAnimationFrame(() => { passengerView.fit(state.map && state.map.track); passengerView.render(); board(); });
+  requestAnimationFrame(() => { passengerView.fit(state.map && state.map.track); passengerView.render(); board(); trainList(); });
+}
+/** The trains, listed beside the map; a click centres the map on one. */
+function trainList() {
+  if (!trainBox || !state.map) return;
+  const search = h('input', { class: 'search', placeholder: '列車を探す', value: trainFilter,
+    oninput: e => { trainFilter = e.target.value; trainList(); } });
+  trainBox.replaceChildren(h('h2', {}, '列車一覧 (' + state.map.trains.length + ')'), search);
+  const shown = state.map.trains.filter(t => t.name.includes(trainFilter));
+  if (!shown.length) trainBox.append(h('div', { class: 'dim' }, state.map.trains.length ? '見つかりません' : 'いまは走っていません'));
+  shown.forEach(t => trainBox.append(h('div', { class: 'item' + (t.name === state.pick ? ' sel' : ''),
+    onclick: () => { state.pick = t.name; if (passengerView) { passengerView.cx = t.x; passengerView.cz = t.z; passengerView.scale = Math.max(passengerView.scale, 0.6); passengerView.render(); } trainList(); } },
+    h('span', { class: 'lamp', style: 'color:' + (t.delay >= 30 ? '#ff6b6b' : t.stopped ? '#ffd866' : '#3ddc84') }),
+    h('div', { class: 'grow' }, h('div', {}, t.name), h('div', { class: 'dim' }, t.next ? (t.stopped ? t.next + ' 停車中' : '次は ' + t.next) : '回送')),
+    h('div', { class: t.delay >= 30 ? 'bad' : 'dim' }, t.stopped ? '' : t.speed + ' km/h'))));
 }
 function board() {
   if (!boardBox || !state.map) return;
@@ -188,6 +205,7 @@ async function loadMap() {
   if (state.tab === 'map' && passengerView) {
     if (first || !passengerView.scale) passengerView.fit(next.track);
     board();
+    trainList();
   }
 }
 
@@ -558,7 +576,7 @@ function equipmentPage(root) {
         h('td', {}, p.role === 'ADMIN' ? h('span', { class: 'dim' }, 'サーバー管理者') :
           h('button', { class: 'small', onclick: () => edit({ op: 'setRole', player: p.id, builder: p.role !== 'BUILDER' }) }, p.role === 'BUILDER' ? 'ビジターにする' : 'ビルダーにする'))))));
   }
-  const kinds = { station: '駅', stabling: '留置線', depot: '車庫', speed: '制限速度', signal: '信号', route: '経由点' };
+  const kinds = { station: '駅', stabling: '留置線', depot: '車庫', speed: '制限速度', signal: '信号', route: '経由点', spot: 'スポット' };
   page.append(h('h2', {}, 'マーカー'), h('table', { class: 'board' }, state.ed.markers.map(m => {
     const station = m.kind === 'station' || m.kind === 'stabling';
     const name = station ? h('input', { value: m.station, size: 14 }) : null, platform = station ? h('input', { value: m.platform, size: 4 }) : null;
@@ -566,27 +584,191 @@ function equipmentPage(root) {
     return h('tr', {}, h('td', {}, h('span', { class: 'badge' }, kinds[m.kind])),
       h('td', {}, station ? h('span', { class: 'row' }, name, platform, '番線', length, 'm',
         h('button', { class: 'small', onclick: () => edit({ op: 'renameStation', id: m.id, station: name.value, platform: platform.value, length: +length.value || 0 }) }, '変更'))
-        : m.kind === 'depot' ? m.name : m.kind === 'speed' ? m.kmh + ' km/h' : ''),
+        : m.kind === 'depot' || m.kind === 'spot' ? m.name : m.kind === 'speed' ? m.kmh + ' km/h' : ''),
       h('td', { class: 'dim' }, Math.round(m.x) + ', ' + Math.round(m.z)),
       h('td', {}, h('button', { class: 'small danger', onclick: () => { if (confirm('このマーカーを削除しますか?')) edit({ op: 'deleteMarker', id: m.id }, '削除しました'); } }, '削除')));
   })));
 }
 
+// ---- signals: a CTC board of the line, signal blocks and their rules ----
+const ASPECT = ['#ff4d4d', '#ffb020', '#ffd84d', '#a6e22e', '#3ddc84'];
+const ASPECT_NAME = ['停止', '警戒', '注意', '減速', '進行'];
+const CAPS = ['制限なし', '停止(赤)', '警戒(YY)', '注意(Y)', '減速(YG)'];
+let sigView, sigList, sigSide, sigLive = {};
+const blockKey = b => b.x + ',' + b.y + ',' + b.z;
+const sigBlocks = () => (state.ed && state.ed.signalBlocks) || [];
+const sigMarkers = kind => (state.ed ? state.ed.markers.filter(m => m.kind === kind) : []);
+const sigSelected = () => sigBlocks().find(b => blockKey(b) === state.sig.sel) || null;
+function signalsPage(root) {
+  const canvas = h('canvas');
+  sigList = h('aside', { class: 'left' });
+  sigSide = h('aside', { class: 'right wide' });
+  root.append(sigList, h('div', { class: 'stage' }, canvas, h('div', { class: 'hint' }, 'シグナルブロック(□)や信号(●)をクリックして選択')), sigSide);
+  sigView = new MapView(canvas, drawCtc, (x, y) => {
+    let best = null, bestD = 16;
+    sigBlocks().forEach(b => { const p = sigView.screen(b.x + 0.5, b.z + 0.5), d = Math.hypot(p[0] - x, p[1] - y); if (d < bestD) { bestD = d; best = blockKey(b); } });
+    if (best) { state.sig.sel = best; state.sig.dirty = false; sigPanels(); sigView.render(); }
+  });
+  requestAnimationFrame(() => { sigView.fit(state.ed.track); sigView.render(); sigPanels(); });
+}
+function drawCtc(g, v) {
+  const ed = state.ed;
+  if (!ed) return;
+  ed.track.forEach(t => v.line(g, t.points, '#364250', 3));
+  const seen = {};
+  ed.markers.forEach(m => {
+    if ((m.kind === 'station') && !seen[m.station + m.platform]) { seen[m.station + m.platform] = 1; v.dot(g, m.x, m.z, 5, '#fff', '#18202b'); v.label(g, m.x, m.z, m.station + ' ' + m.platform, '#9fb4cc', -11); }
+    if (m.kind === 'spot') {
+      const [sx, sy] = v.screen(m.x, m.z);
+      g.fillStyle = '#ffa040'; g.beginPath(); g.moveTo(sx, sy - 7); g.lineTo(sx + 7, sy); g.lineTo(sx, sy + 7); g.lineTo(sx - 7, sy); g.closePath(); g.fill();
+      v.label(g, m.x, m.z, m.name, '#ffb866', 20);
+    }
+    if (m.kind === 'signal') {
+      const color = ASPECT[Math.max(0, Math.min(4, m.aspect))];
+      v.dot(g, m.x, m.z, 7, color, '#0f141b');
+    }
+  });
+  const sel = sigSelected();
+  sigBlocks().forEach(b => {
+    const [sx, sy] = v.screen(b.x + 0.5, b.z + 0.5);
+    g.fillStyle = b.power > 0 ? '#ff6b6b' : '#3fd0f0';
+    g.fillRect(sx - 7, sy - 7, 14, 14);
+    g.lineWidth = 2; g.strokeStyle = sel && blockKey(sel) === blockKey(b) ? '#fff' : '#0f141b'; g.strokeRect(sx - 7, sy - 7, 14, 14);
+  });
+  (ed.trains || []).forEach(t => {
+    v.dot(g, t.x, t.z, 8, t.delay >= 30 ? '#ff6b6b' : '#ffd866', '#0f141b');
+    v.label(g, t.x, t.z, t.name, '#ffd866', 22);
+  });
+}
+const readingChips = l => !('aspect' in l) ? [h('span', { class: 'live' }, '-')] : [
+  h('span', { class: 'badge' + (l.occupied ? ' on' : '') }, l.occupied ? '在線' : 'なし'),
+  h('span', { class: 'live' }, l.passes >= 9999 ? '-' : l.passes + 's'),
+  h('span', { class: 'live' }, l.departs >= 9999 ? '-' : l.departs + 's')];
+function sigPanels() {
+  if (!sigList) return;
+  const blocks = sigBlocks(), signals = sigMarkers('signal');
+  sigList.replaceChildren(h('h2', {}, 'シグナルブロック (' + blocks.length + ')'));
+  if (!blocks.length) sigList.append(h('div', { class: 'dim' }, 'まだありません。ゲーム内でシグナルブロックを置くと、ここに出ます'));
+  blocks.forEach(b => sigList.append(h('div', { class: 'item' + (blockKey(b) === state.sig.sel ? ' sel' : ''),
+    onclick: () => { state.sig.sel = blockKey(b); state.sig.dirty = false; if (sigView) { sigView.cx = b.x; sigView.cz = b.z; sigView.render(); } sigPanels(); } },
+    h('span', { class: 'lamp', style: 'color:' + (b.power > 0 ? '#ff6b6b' : '#3fd0f0') }),
+    h('div', { class: 'grow' }, h('div', { class: 'mono' }, b.x + ', ' + b.y + ', ' + b.z), h('div', { class: 'dim' }, '接続 ' + b.links.length + ' ・ ルール ' + b.rules.length)),
+    b.power > 0 ? h('span', { class: 'badge on' }, '赤石 ' + b.power) : null)));
+  sigList.append(h('h3', {}, '信号 (' + signals.length + ')'));
+  signals.forEach(m => sigList.append(h('div', { class: 'item', onclick: () => { if (sigView) { sigView.cx = m.x; sigView.cz = m.z; sigView.render(); } } },
+    h('span', { class: 'lamp', style: 'color:' + ASPECT[Math.max(0, Math.min(4, m.aspect))] }),
+    h('div', { class: 'grow mono' }, Math.round(m.x) + ', ' + Math.round(m.z)), h('span', { class: 'dim' }, ASPECT_NAME[Math.max(0, Math.min(4, m.aspect))]))));
+  sigDetail();
+}
+function sigDetail() {
+  if (!sigSide) return;
+  const block = sigSelected();
+  sigLive = {};
+  if (!block) { sigSide.replaceChildren(h('h2', {}, 'シグナルブロック'), h('div', { class: 'dim' }, '左の一覧か地図で選んでください。'),
+    h('h3', {}, '使い方'), h('div', { class: 'dim' }, '1. シグナルリンクでブロックを選び、マーカー・信号機をクリックして接続'),
+    h('div', { class: 'dim' }, '2. ここで条件式を書く  例: cross.passes < 30'), h('div', { class: 'dim' }, '3. 条件が成り立つ間、信号を制限し、赤石を出す')); return; }
+  const admin = state.me.role === 'ADMIN';
+  const key = blockKey(block);
+  if (state.sig.key !== key || !state.sig.draft || !state.sig.dirty) {
+    state.sig.key = key;
+    state.sig.draft = { aliases: block.links.map(l => l.alias), rules: block.rules.map(r => ({ expr: r.expr, cap: r.cap, power: r.power })) };
+    state.sig.dirty = false;
+  }
+  const d = state.sig.draft;
+  const dirty = () => { state.sig.dirty = true; };
+  sigSide.replaceChildren(h('div', { class: 'row' }, h('h2', { class: 'grow mono' }, block.x + ', ' + block.y + ', ' + block.z),
+    h('span', { id: 'sig-power', class: 'badge' + (block.power > 0 ? ' on' : '') }, '赤石 ' + block.power)));
+  sigSide.append(h('h3', {}, '接続(読み取るもの)'));
+  if (!block.links.length) sigSide.append(h('div', { class: 'dim' }, 'つながっていません'));
+  const grid = h('div', { class: 'sig-grid' });
+  if (block.links.length) grid.append(h('span', { class: 'dim' }, '名前'), h('span', { class: 'dim' }, '対象'), h('span', { class: 'dim' }, '在線'), h('span', { class: 'dim' }, '通過まで'), h('span', { class: 'dim' }, '出発まで'), h('span', {}));
+  block.links.forEach((l, i) => {
+    const alias = h('input', { class: 'mono', value: d.aliases[i], size: 9, maxLength: 16, disabled: !admin, oninput: e => { d.aliases[i] = e.target.value; dirty(); } });
+    const cells = h('span', { class: 'row' }), pass = h('span', { class: 'live' }), dep = h('span', { class: 'live' });
+    sigLive[l.alias] = { cells, pass, dep };
+    grid.append(alias, h('span', {}, l.label), cells, pass, dep,
+      admin ? h('button', { class: 'small danger', title: '接続を外す', onclick: () => { d.aliases[i] = ''; dirty(); saveSignalBlock(block); } }, '×') : h('span', {}));
+    liveFill(l);
+  });
+  sigSide.append(grid);
+  sigSide.append(h('h3', {}, 'ルール(条件式)'),
+    h('div', { class: 'legend' }, h('span', {}, '名前.occupied(在線)'), h('span', {}, '名前.passes(通過まで)'), h('span', {}, '名前.departs(出発まで)'), h('span', {}, '名前.aspect(信号)'), h('span', {}, 'and / or / not / < > ==')));
+  const rules = h('div', { class: 'rule-grid' });
+  d.rules.forEach((r, i) => {
+    const err = block.rules[i] && block.rules[i].error && !state.sig.dirty ? block.rules[i].error : '';
+    rules.append(
+      h('input', { class: 'expr', value: r.expr, placeholder: 'cross.passes < 30', disabled: !admin, oninput: e => { r.expr = e.target.value; dirty(); } }),
+      h('select', { disabled: !admin, onchange: e => { r.cap = +e.target.value; dirty(); } }, CAPS.map((c, k) => h('option', { value: k - 1, selected: k - 1 === r.cap }, c))),
+      h('select', { disabled: !admin, onchange: e => { r.power = +e.target.value; dirty(); } }, [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15].map(p => h('option', { value: p, selected: p === r.power }, '赤石 ' + p))),
+      admin ? h('button', { class: 'small danger', onclick: () => { d.rules.splice(i, 1); dirty(); sigDetail(); } }, '×') : h('span', {}),
+      err ? h('div', { class: 'err' }, err) : null);
+  });
+  sigSide.append(rules);
+  if (admin) sigSide.append(h('div', { class: 'row' },
+    h('button', { onclick: () => { if (d.rules.length < 12) { d.rules.push({ expr: '', cap: -1, power: 0 }); dirty(); sigDetail(); } } }, '+ ルール'),
+    h('button', { class: 'primary', onclick: () => saveSignalBlock(block) }, '保存')));
+  else sigSide.append(h('div', { class: 'dim' }, '編集はアドミンだけができます'));
+}
+function liveFill(l) {
+  const c = sigLive[l.alias];
+  if (!c) return;
+  const chips = readingChips(l);
+  c.cells.replaceChildren(chips[0]);
+  c.pass.textContent = chips[1] ? chips[1].textContent : '';
+  c.dep.textContent = chips[2] ? chips[2].textContent : '';
+}
+async function saveSignalBlock(block) {
+  const d = state.sig.draft;
+  state.sig.dirty = false;
+  await edit({ op: 'signalBlock', x: block.x, y: block.y, z: block.z, aliases: d.aliases, rules: d.rules }, '保存しました');
+}
+/** Every two seconds: the numbers move in place, so that what is being typed is not lost. */
+async function sigRefresh() {
+  try { state.ed = await api('editor'); } catch (e) { return; }
+  if (!sigView) return;
+  sigView.render();
+  const block = sigSelected();
+  const shape = JSON.stringify(sigBlocks().map(b => [blockKey(b), b.links.length, b.rules.length, b.power]));
+  if (shape !== state.sig.shape || (!state.sig.dirty && block && JSON.stringify(block.rules) !== state.sig.rules)) {
+    state.sig.shape = shape; state.sig.rules = block ? JSON.stringify(block.rules) : '';
+    sigPanels();
+  } else if (block) {
+    block.links.forEach(liveFill);
+    const badge = document.getElementById('sig-power');
+    if (badge) { badge.textContent = '赤石 ' + block.power; badge.className = 'badge' + (block.power > 0 ? ' on' : ''); }
+  }
+}
+
 // ---- shell ----
+
 const PAGES = { map: ['路線図', mapPage, 'VISITOR'], routes: ['路線', routesPage, 'ADMIN'], timetable: ['ダイヤ', timetablePage, 'ADMIN'],
-  duty: ['運用', dutyPage, 'ADMIN'], vehicles: ['車両', vehiclesPage, 'ADMIN'], equipment: ['設備・メンバー', equipmentPage, 'BUILDER'] };
+  duty: ['運用', dutyPage, 'ADMIN'], vehicles: ['車両', vehiclesPage, 'ADMIN'], signals: ['信号', signalsPage, 'BUILDER'], equipment: ['設備・メンバー', equipmentPage, 'BUILDER'] };
+const SVG = 'http://www.w3.org/2000/svg';
+// small line icons of the mod's own
+const ICONS = { map: ['M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z', 'M9 4v14', 'M15 6v14'], routes: ['M4 19c4 0 4-14 8-14s4 14 8 14', 'M4 19h.01', 'M20 19h.01'],
+  timetable: ['M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z', 'M12 7v5l3 2'], duty: ['M4 6h16v14H4z', 'M4 10h16', 'M8 3v4', 'M16 3v4'],
+  vehicles: ['M6 4h12a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z', 'M4 11h16', 'M8 20l2-3', 'M16 20l-2-3'],
+  signals: ['M9 3h6a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z', 'M12 7h.01', 'M12 10h.01', 'M12 13h.01', 'M12 17v4'],
+  equipment: ['M14 7a4 4 0 0 0-5 5l-6 6 3 3 6-6a4 4 0 0 0 5-5l-3 2-2-2z'] };
+function icon(name) {
+  const svg = document.createElementNS(SVG, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  (ICONS[name] || []).forEach(d => { const p = document.createElementNS(SVG, 'path'); p.setAttribute('d', d); svg.append(p); });
+  return svg;
+}
 const RANK = { VISITOR: 0, BUILDER: 1, ADMIN: 2 };
 function show() {
   const allowed = Object.entries(PAGES).filter(([, p]) => RANK[state.me.role] >= RANK[p[2]]);
   if (!allowed.some(([k]) => k === state.tab)) state.tab = 'map';
-  $('tabs').replaceChildren(...allowed.map(([key, p]) => h('button', { class: key === state.tab ? 'on' : '', onclick: () => { state.tab = key; state.draft = null; location.hash = key; reload(); } }, p[0])));
+  $('tabs').replaceChildren(...allowed.map(([key, p]) => h('button', { class: key === state.tab ? 'on' : '', title: p[0], onclick: () => { state.tab = key; state.draft = null; location.hash = key; reload(); } }, h('span', { class: 'pill' }, icon(key)), p[0])));
+  $('title').textContent = PAGES[state.tab][0];
   $('account').replaceChildren(state.me.name
     ? h('span', { class: 'row' }, h('span', {}, state.me.name), h('span', { class: 'badge' }, { ADMIN: 'アドミン', BUILDER: 'ビルダー', VISITOR: 'ビジター' }[state.me.role]),
       h('button', { class: 'small', onclick: async () => { await api('logout', {}); state.ed = null; await start(); } }, 'ログアウト'))
     : h('button', { class: 'primary', onclick: loginDialog }, 'ログイン'));
   const view = $('view');
   view.replaceChildren();
-  passengerView = null; boardBox = null;
+  passengerView = null; boardBox = null; trainBox = null; sigView = null; sigList = null; sigSide = null; state.sig.shape = '';
   PAGES[state.tab][1](view);
 }
 async function reload() {
@@ -642,6 +824,7 @@ async function start() {
   await start();
   setInterval(async () => {
     if (state.tab === 'map') { try { await loadMap(); } catch (e) { /* the game may be closed */ } }
+    else if (state.tab === 'signals') await sigRefresh();
   }, 2000);
   const animate = () => { if (state.tab === 'map' && passengerView) passengerView.render(); requestAnimationFrame(animate); };
   animate();

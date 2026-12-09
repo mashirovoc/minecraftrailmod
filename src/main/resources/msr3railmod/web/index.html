@@ -7,13 +7,22 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<header>
-  <div class="brand"><span class="mark"></span>MSR3 鉄道</div>
-  <nav id="tabs"></nav>
-  <div id="clock"></div>
-  <div id="account"></div>
-</header>
-<main id="view"></main>
+<div id="shell">
+  <nav id="rail">
+    <div class="brand"><span class="mark"></span><b>MSR3</b></div>
+    <div id="tabs"></div>
+    <div class="grow"></div>
+    <div id="clock"></div>
+  </nav>
+  <div id="col">
+    <header>
+      <h1 id="title"></h1>
+      <div class="grow"></div>
+      <div id="account"></div>
+    </header>
+    <main id="view"></main>
+  </div>
+</div>
 <div id="toast"></div>
 <script src="app.js"></script>
 </body>

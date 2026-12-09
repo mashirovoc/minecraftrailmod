@@ -38,7 +38,44 @@ public final class SignalBlocks {
 	/** Who has which block's screen open, to keep it up to date. */
 	private static final Map<UUID, BlockPos> VIEWERS = new HashMap<>();
 
+	private static final Map<net.minecraft.resources.ResourceKey<net.minecraft.world.level.Level>,
+			java.util.Set<BlockPos>> LOADED = new java.util.concurrent.ConcurrentHashMap<>();
+
 	private SignalBlocks() {
+	}
+
+	/** Positions of the signal blocks that are loaded in the level. */
+	static java.util.Set<BlockPos> loaded(ServerLevel level) {
+		return LOADED.computeIfAbsent(level.dimension(), k -> java.util.concurrent.ConcurrentHashMap.newKeySet());
+	}
+
+	/** The loaded signal blocks, for the web page. */
+	public static List<SignalControlEntity> all(ServerLevel level) {
+		List<SignalControlEntity> found = new ArrayList<>();
+		for (BlockPos pos : loaded(level)) {
+			if (level.isLoaded(pos) && level.getBlockEntity(pos) instanceof SignalControlEntity entity) {
+				found.add(entity);
+			}
+		}
+		found.sort(java.util.Comparator.comparingLong(e -> e.getBlockPos().asLong()));
+		return found;
+	}
+
+	/** What a link stands for, as text, and its kind (0 spot, 1 station, 2 signal marker, 3 signal block, 4 gone). */
+	public static Object[] describe(ServerLevel level, SignalControlEntity.Link link) {
+		var network = NetworkData.get(level).network();
+		if (link.head() != null) {
+			return new Object[] {3, "信号機 " + link.head().toShortString()};
+		}
+		Marker marker = network.marker(link.marker());
+		if (marker instanceof SpotMarker m) {
+			return new Object[] {0, "スポット " + m.name()};
+		} else if (marker instanceof StationMarker m) {
+			return new Object[] {1, (m.stabling() ? "留置 " : "駅 ") + m.station() + " " + m.platform()};
+		} else if (marker instanceof SignalMarker) {
+			return new Object[] {2, "信号"};
+		}
+		return new Object[] {4, "?"};
 	}
 
 	public static void register() {
@@ -87,24 +124,9 @@ public final class SignalBlocks {
 		var network = NetworkData.get(level).network();
 		List<SignalBlockPayload.LinkInfo> links = new ArrayList<>();
 		for (var link : entity.links()) {
-			int kind = 4;
-			String label = "?";
-			if (link.head() != null) {
-				kind = 3;
-				label = "信号機 " + link.head().toShortString();
-			} else {
-				Marker marker = network.marker(link.marker());
-				if (marker instanceof SpotMarker m) {
-					kind = 0;
-					label = "スポット " + m.name();
-				} else if (marker instanceof StationMarker m) {
-					kind = 1;
-					label = (m.stabling() ? "留置 " : "駅 ") + m.station() + " " + m.platform();
-				} else if (marker instanceof SignalMarker) {
-					kind = 2;
-					label = "信号";
-				}
-			}
+			Object[] what = describe(level, link);
+			int kind = (Integer) what[0];
+			String label = (String) what[1];
 			var reading = entity.readings().get(link.alias());
 			links.add(new SignalBlockPayload.LinkInfo(link.alias(), kind, label, reading == null ? "" : reading.describe()));
 		}
@@ -122,18 +144,27 @@ public final class SignalBlocks {
 		if (entity == null) {
 			return;
 		}
+		apply(player.serverLevel(), entity, edit.aliases(), edit.rules());
+		ServerPlayNetworking.send(player, snapshot(player.serverLevel(), edit.pos(), entity, false));
+	}
+
+	/**
+	 * Changes a block's links and rules: aliases are the links' names in their order, "" to take
+	 * one away. Used by the screen and by the web page.
+	 */
+	public static void apply(ServerLevel level, SignalControlEntity entity, List<String> aliases,
+			List<SignalControlEntity.Rule> rules) {
 		var old = new ArrayList<>(entity.links());
 		List<SignalControlEntity.Link> links = new ArrayList<>();
-		for (int i = 0; i < old.size() && i < edit.aliases().size(); i++) {
-			String alias = edit.aliases().get(i).strip();
+		for (int i = 0; i < old.size() && i < aliases.size(); i++) {
+			String alias = aliases.get(i).strip();
 			if (!alias.isEmpty()) {
 				var link = new SignalControlEntity.Link(alias, old.get(i).marker(), old.get(i).head());
 				// a bad or doubled name keeps the old one
 				links.add(link.valid() && links.stream().noneMatch(l -> l.alias().equals(alias)) ? link : old.get(i));
 			}
 		}
-		entity.replace(links, edit.rules());
-		entity.evaluate(player.serverLevel());
-		ServerPlayNetworking.send(player, snapshot(player.serverLevel(), edit.pos(), entity, false));
+		entity.replace(links, rules);
+		entity.evaluate(level);
 	}
 }
