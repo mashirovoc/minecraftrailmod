@@ -188,7 +188,7 @@ public final class CarRenderer extends EntityRenderer<CarEntity, CarRenderer.Sta
 		}
 		double distance = client.gameRenderer.getMainCamera().getPosition()
 				.distanceToSqr(client.level.getEntity(state.entity).position());
-		return distance > 70 * 70 ? 2 : distance > 28 * 28 ? 1 : 0;
+		return distance > 80 * 80 ? 3 : distance > 40 * 40 ? 2 : distance > 18 * 18 ? 1 : 0;
 	}
 
 	/** The pack vehicle, if the entity has one and this client has its pack. */

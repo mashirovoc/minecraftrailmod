@@ -96,6 +96,8 @@ public final class PackModels {
 
 	/** Faces by object that are big enough to be seen from far away. */
 	private static final Map<Batch, Map<String, List<ModelData.Face>>> BIG = new java.util.concurrent.ConcurrentHashMap<>();
+	/** The smallest face drawn at each level of detail, in square metres. */
+	private static final double[] SMALLEST = {0, 0.01, 0.05, 0.2};
 
 	private static double area(ModelData.Face face) {
 		Vec[] c = face.corners();
@@ -111,16 +113,17 @@ public final class PackModels {
 
 	private static List<ModelData.Face> faces(Batch batch, String object, int detail) {
 		var all = batch.objects().getOrDefault(object, List.of());
-		if (detail < 2 || all.size() < 200) {
+		if (detail < 1 || all.isEmpty()) {
 			return all;
 		}
+		double smallest = SMALLEST[Math.min(detail, SMALLEST.length - 1)];
 		return BIG.computeIfAbsent(batch, b -> new java.util.concurrent.ConcurrentHashMap<>())
-				.computeIfAbsent(object, o -> all.stream().filter(face -> area(face) >= 0.06).toList());
+				.computeIfAbsent(object + "#" + detail, o -> all.stream().filter(face -> area(face) >= smallest).toList());
 	}
 
 	/**
-	 * How much of the car is drawn: 0 all, 1 without the inside (from a distance nobody sees it, and it is most of
-	 * the faces), 2 also without small parts, for cars far away.
+	 * How much of the car is drawn, by distance: 0 all of it, then without the inside (nobody sees it from afar,
+	 * and it is most of the faces) and without ever larger small parts.
 	 */
 	static boolean render(Path pack, RtmVehicle.Part part, List<ScriptHost.Draw> draws, PoseStack matrices,
 			MultiBufferSource consumers, int light, int detail) {
