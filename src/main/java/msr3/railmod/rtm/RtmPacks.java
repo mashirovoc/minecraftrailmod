@@ -63,6 +63,7 @@ public final class RtmPacks {
 				packs = files.filter(p -> Files.isDirectory(p) || p.toString().toLowerCase().endsWith(".zip"))
 						.sorted().toList();
 			}
+			PackFiles.setAll(packs);
 			for (Path pack : packs) {
 				loadPack(pack, found, foundRails, foundMachines, true);
 			}
@@ -203,7 +204,8 @@ public final class RtmPacks {
 			} else if (root.has("bogieModel2")) {
 				model = root.getAsJsonObject("bogieModel2");
 			}
-			if (model != null) {
+			// some packs name a Java class for the bogie, which cannot be used
+			if (model != null && !string(model, "modelFile").toLowerCase().endsWith(".class")) {
 				bogies.add(new RtmVehicle.Bogie(part(model), vec(positions.get(i).getAsJsonArray())));
 			}
 		}

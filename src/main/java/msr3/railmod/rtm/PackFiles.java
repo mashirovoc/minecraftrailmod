@@ -50,8 +50,45 @@ public final class PackFiles {
 		return names;
 	}
 
-	/** Reads the file whose name is 'path' or ends with "/path". */
-	public static synchronized byte[] read(Path pack, String path) throws IOException {
+	/** Every pack folder or zip loaded, so that a pack can use the files of another one (RTM shares them). */
+	private static volatile List<Path> all = List.of();
+
+	public static void setAll(List<Path> packs) {
+		all = List.copyOf(packs);
+	}
+
+	/**
+	 * Reads the file whose name is 'path' or ends with "/path", in this pack or else in
+	 * another loaded one: packs often build on the models and textures of another.
+	 */
+	public static byte[] read(Path pack, String path) throws IOException {
+		try {
+			return readOwn(pack, path);
+		} catch (IOException first) {
+			if (!String.valueOf(first.getMessage()).startsWith("not in the pack")) {
+				throw first;
+			}
+			Path outer = outer(pack);
+			for (Path other : all) {
+				if (!other.equals(outer)) {
+					try {
+						return readOwn(other, path);
+					} catch (IOException ignored) {
+						// not there either
+					}
+				}
+			}
+			throw first;
+		}
+	}
+
+	private static Path outer(Path pack) {
+		String name = pack.getFileName().toString();
+		int mark = name.indexOf('!');
+		return mark < 0 ? pack : pack.resolveSibling(name.substring(0, mark));
+	}
+
+	private static synchronized byte[] readOwn(Path pack, String path) throws IOException {
 		if (inner(pack) != null) {
 			for (var entry : nested(pack).entrySet()) {
 				if (entry.getKey().equals(path) || entry.getKey().endsWith("/" + path)) {

@@ -268,6 +268,10 @@ public final class PackModels {
 			for (var entry : byMaterial.entrySet()) {
 				// machine packs name one texture "default" for every material
 				RtmVehicle.Texture texture = part.textures().getOrDefault(entry.getKey(), part.textures().get("default"));
+				if (texture == null && entry.getKey().isEmpty() && !part.textures().isEmpty()) {
+					// faces without a material take the first texture
+					texture = part.textures().values().iterator().next();
+				}
 				if (texture == null) {
 					RailMod.LOGGER.warn("{}: no texture for material {}", part.modelFile(), entry.getKey());
 					continue;

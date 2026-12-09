@@ -35,8 +35,14 @@ final class PackSounds {
 		String domain = colon < 0 ? "minecraft" : key.sound().substring(0, colon);
 		String name = key.sound().substring(colon + 1);
 		try {
-			JsonObject index = JsonParser.parseString(PackFiles.text(
-					PackFiles.read(key.pack(), "assets/" + domain + "/sounds.json"))).getAsJsonObject();
+			// the index is usually next to the domain folder, but some packs put it in sounds/
+			byte[] raw;
+			try {
+				raw = PackFiles.read(key.pack(), "assets/" + domain + "/sounds.json");
+			} catch (IOException e) {
+				raw = PackFiles.read(key.pack(), "assets/" + domain + "/sounds/sounds.json");
+			}
+			JsonObject index = JsonParser.parseString(PackFiles.text(raw)).getAsJsonObject();
 			String file = name.replace('.', '/');
 			if (index.has(name)) {
 				JsonElement first = index.getAsJsonObject(name).getAsJsonArray("sounds").get(0);

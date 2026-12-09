@@ -49,6 +49,8 @@ var renderer = {
 	getTick: function () { return __state.tick; },
 	isSwitchRail: function () { return false; },
 	renderStaticParts: function () {},
+	currentMatId: 0,
+	sigmoid: function (x) { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); },
 	// machines: how far the gate has moved, and turning about a point
 	getMovingCount: function () { return __state.data[15] || 0; },
 	rotate: function (angle, axis, x, y, z) {
@@ -58,6 +60,30 @@ var renderer = {
 	}
 };
 var RTMCore = { VERSION: "1.7.10" };
+// drawing helpers of the original mod: the custom quads some scripts paint (LED panels) are left out
+var __tessellator = { startDrawingQuads: function () {}, startDrawing: function () {}, addVertexWithUV: function () {},
+	addVertex: function () {}, setColorRGBA: function () {}, setColorRGBA_F: function () {}, setColorRGBA_I: function () {},
+	setColorOpaque_F: function () {}, setBrightness: function () {}, setNormal: function () {}, draw: function () {} };
+var NGTTessellator = { instance: __tessellator };
+var NGTUtilClient = { bindTexture: function () {}, getMinecraft: function () { return { field_71071_by: null, field_71439_g: null }; } };
+var NGTUtil = { getClientPlayer: function () { return null; } };
+var notch = null;
+function ResourceLocation(domain, path) { this.domain = domain; this.path = path === undefined ? domain : path; }
+function Vector3f(x, y, z) { this.x = x || 0; this.y = y || 0; this.z = z || 0; }
+Vector3f.prototype.set = function (x, y, z) { this.x = x; this.y = y; this.z = z; return this; };
+Vector3f.prototype.length = function () { return Math.sqrt(this.x * this.x + this.y * this.y + this.z * this.z); };
+Vector3f.prototype.lengthSquared = function () { return this.x * this.x + this.y * this.y + this.z * this.z; };
+Vector3f.prototype.normalise = function () { var l = this.length() || 1; this.x /= l; this.y /= l; this.z /= l; return this; };
+Vector3f.add = function (a, b) { return new Vector3f(a.x + b.x, a.y + b.y, a.z + b.z); };
+Vector3f.sub = function (a, b) { return new Vector3f(a.x - b.x, a.y - b.y, a.z - b.z); };
+Vector3f.dot = function (a, b) { return a.x * b.x + a.y * b.y + a.z * b.z; };
+Vector3f.prototype.getX = function () { return this.x; };
+Vector3f.prototype.getY = function () { return this.y; };
+Vector3f.prototype.getZ = function () { return this.z; };
+var ModelObj = { textures: [] };
+for (var __i = 0; __i < 32; __i++) { ModelObj.textures.push({ material: { texture: null } }); }
+Vector3f.cross = function (a, b) { return new Vector3f(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x); };
+String.prototype.contains = function (part) { return this.indexOf(part) >= 0; };
 var TrainState = { getStateType: function (id) { return id; } };
 var Packages = {
 	org: { lwjgl: { opengl: {} } },
@@ -67,6 +93,14 @@ var Packages = {
 	} }
 };
 function importPackage() {}
+function __package(path) {
+	var node = Packages, parts = path.split('.');
+	for (var i = 0; i < parts.length; i++) {
+		if (parts[i].length === 0) { continue; }
+		if (node[parts[i]] === undefined) { node[parts[i]] = {}; }
+		node = node[parts[i]];
+	}
+}
 
 function __dataMap(id) {
 	var values = __maps[id] || (__maps[id] = {});
@@ -78,18 +112,48 @@ function __dataMap(id) {
 	};
 }
 
+function __modelObj() {
+	var textures = [];
+	for (var i = 0; i < 32; i++) { textures.push({ material: { texture: null } }); }
+	return { textures: textures };
+}
+
+function __modelSet(name) {
+	var cfg = { getName: function () { return name; }, name: name, offset: [0, 0, 0], modelPartsBody: { pos: [0, 0, 0] } };
+	return { getConfig: function () { return cfg; }, config: cfg };
+}
+
+function __bogie() {
+	return { rotationYaw: 0, rotationPitch: 0, prevRotationYaw: 0, prevRotationPitch: 0, field_70177_z: 0, field_70125_t: 0,
+		motionX: 0, motionY: 0, motionZ: 0, getSpeed: function () { return __state.speed / 72; } };
+}
+
 function __entity() {
 	var map = __dataMap(__state.id);
 	var read = function (id) { return __state.data[id] || 0; };
-	return {
+	var self;
+	var panto = read(6) ? 40 : 0;
+	self = {
+		pantograph_F: panto, pantograph_B: panto, complessorActive: false,
+		isControlCar: function () { return !!read(13); },
+		getBogie: function () { return __bogie(); },
+		func_145782_y: function () { return __state.id; },
+		func_184187_bx: function () { return null; },
+		field_70170_p: { field_73004_o: 0, field_73017_q: 0 },
+		getRotation: function () { return 0; },
+		getBlockDirection: function () { return 0; },
+		train: null,
 		getResourceState: function () { return { getDataMap: function () { return map; } }; },
 		getTrainStateData: read,
 		getVehicleState: read,
 		getNotch: function () { return __state.notch; },
 		getSpeed: function () { return __state.speed / 72; },
-		getFormation: function () { return {}; },
-		getEntityId: function () { return __state.id; }
+		getFormation: function () { return { size: function () { return 4; }, get: function () { return { train: self }; }, getNotch: function () { return __state.notch; } }; },
+		getEntityId: function () { return __state.id; },
+		inTunnel: function () { return false; }
 	};
+	self.train = self;
+	return self;
 }
 
 function __reset() {
@@ -118,6 +182,8 @@ function __sound(state) {
 		getEntity: function () { return entity; },
 		getSpeed: function () { return state.speed; },
 		getNotch: function () { return state.notch; },
+		inTunnel: function () { return false; },
+		isComplessorActive: function () { return false; },
 		playSound: function (domain, name, volume, pitch, loop) {
 			if (__sounds.length < 200) {
 				__sounds.push({ stop: false, sound: domain + ":" + name, volume: volume, pitch: pitch, loop: !!loop });

@@ -26,7 +26,7 @@ import java.util.Set;
  * game has few channels for streamed sounds.
  */
 public final class CarEffects {
-	private record ScriptKey(Path pack, String file) {
+	private record ScriptKey(Path pack, String file, String model) {
 	}
 
 	private static final Map<ScriptKey, Optional<ScriptHost>> SCRIPTS = new HashMap<>();
@@ -142,6 +142,7 @@ public final class CarEffects {
 		data[4] = doors(car);
 		data[6] = 1; // pantograph up, which many packs use to switch the lights on
 		data[8] = car.sign();
+		data[13] = car.end() != 0 ? 1 : 0;
 		return new ScriptHost.State(car.getId(), tick, data, car.speed(), car.notch());
 	}
 
@@ -149,10 +150,10 @@ public final class CarEffects {
 		if (file.isEmpty()) {
 			return null;
 		}
-		ScriptKey key = new ScriptKey(vehicle.pack(), file);
+		ScriptKey key = new ScriptKey(vehicle.pack(), file, vehicle.id());
 		ScriptHost host = SCRIPTS.computeIfAbsent(key, k -> {
 			try {
-				return Optional.of(new ScriptHost(PackFiles.text(PackFiles.read(k.pack(), k.file()))));
+				return Optional.of(new ScriptHost(PackFiles.text(PackFiles.read(k.pack(), k.file())), k.model()));
 			} catch (IOException e) {
 				RailMod.LOGGER.warn("Cannot read script {}: {}", k.file(), e.toString());
 				return Optional.empty();

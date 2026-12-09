@@ -60,12 +60,28 @@ public final class ScriptHost {
 	private String failure;
 
 	public ScriptHost(String source) {
+		this(source, "");
+	}
+
+	/** name is the model's own name, which some scripts use to pick their settings. */
+	public ScriptHost(String source, String name) {
 		run(context -> {
 			scope = context.initSafeStandardObjects();
 			context.evaluateString(scope, api(), "rtm-api", 1, null);
+			// scripts import Java packages by name; make every one they mention an empty object
+			var mentioned = new java.util.LinkedHashSet<String>();
+			var matcher = java.util.regex.Pattern.compile("Packages\\.([A-Za-z0-9_.]{1,120})").matcher(source);
+			while (matcher.find() && mentioned.size() < 300) {
+				mentioned.add(matcher.group(1));
+			}
+			for (String path : mentioned) {
+				context.evaluateString(scope, "__package('" + path + "');", "rtm-api", 1, null);
+			}
 			context.evaluateString(scope, source, "pack-script", 1, null);
 			if (scope.get("init", scope) instanceof Function init) {
-				init.call(context, scope, scope, new Object[] {null, null});
+				Object modelSet = ((Function) scope.get("__modelSet", scope)).call(context, scope, scope, new Object[] {name});
+				Object modelObj = ((Function) scope.get("__modelObj", scope)).call(context, scope, scope, new Object[0]);
+				init.call(context, scope, scope, new Object[] {modelSet, modelObj});
 			}
 			return null;
 		});
