@@ -116,16 +116,4 @@ table.grid input:focus { outline: 2px solid var(--accent); outline-offset: -2px;
 table.grid input.hand { font-weight: 700; color: #ffe08a; }
 table.grid input.changed { background: #2c4a7855; }
 table.grid input[readonly] { color: var(--dim); }
-/* line diagram */
-table.diagram { border-collapse: collapse; }
-table.diagram th { font-weight: 600; vertical-align: bottom; padding: 4px 2px 8px; min-width: 56px; }
-table.diagram .st { writing-mode: vertical-rl; margin: 0 auto; }
-table.diagram .st.transfer { color: #ffd866; }
-table.diagram td { text-align: center; padding: 6px 0; position: relative; }
-table.diagram td.seg::before, table.diagram td.seg::after { content: ''; position: absolute; top: calc(50% - 3px); height: 6px; width: 50%; }
-table.diagram td.left::before { left: 0; background: var(--route, #888); }
-table.diagram td.right::after { right: 0; background: var(--route, #888); }
-table.diagram .stop, table.diagram .skip { position: relative; z-index: 1; display: inline-block; border-radius: 50%; }
-table.diagram .stop { width: 14px; height: 14px; background: #fff; border: 3px solid #0f141b; }
-table.diagram .skip { width: 6px; height: 6px; background: #0f141b; }
 table.grid td select { border: 0; background: transparent; width: 100%; padding: 4px; }

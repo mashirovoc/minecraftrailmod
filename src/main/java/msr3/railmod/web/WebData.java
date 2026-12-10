@@ -99,6 +99,7 @@ final class WebData {
 			line.addProperty("group", group == null ? service.id().toString() : group.id().toString());
 			line.addProperty("groupName", group == null ? service.name() : group.name());
 			line.addProperty("groupColor", color(group == null ? service.typeColor() : group.color()));
+			line.addProperty("lined", group != null);
 			line.addProperty("symbol", group == null ? "" : group.symbol());
 			lines.add(line);
 

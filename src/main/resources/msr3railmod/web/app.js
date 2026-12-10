@@ -220,48 +220,77 @@ function lineGroups(m) {
   });
   return [...groups.values()].map(g => ({ ...g, color: g.color, groupName: g.name }));
 }
-/** Every station of a line in order: the longest route's, with the others' stations slotted in. */
-function lineStations(group) {
-  const sorted = [...group.routes].sort((a, b) => b.stations.length - a.stations.length);
-  const all = [...sorted[0].stations];
-  sorted.slice(1).forEach(r => {
-    const backwards = all.indexOf(r.stations[0]) > all.indexOf(r.stations[r.stations.length - 1]);
-    const list = backwards ? [...r.stations].reverse() : r.stations;
-    list.forEach((s, i) => {
-      if (all.includes(s)) return;
-      const before = list.slice(0, i).reverse().find(x => all.includes(x));
-      all.splice(before === undefined ? 0 : all.indexOf(before) + 1, 0, s);
-    });
-  });
-  return all;
-}
-function diagramPage(root) {
-  const page = h('section', { class: 'page' });
-  root.append(page);
-  const m = state.map;
-  const groups = m ? lineGroups(m) : [];
-  if (!groups.length) { page.append(h('div', { class: 'dim' }, 'まだ路線がありません')); return; }
-  const where = {};
-  groups.forEach(g => lineStations(g).forEach(s => where[s] = (where[s] || 0) + 1));
+/** Lines to draw: routes over the same stations are one stroke. */
+function tubeLines(m) {
+  const groups = lineGroups(m).map(g => {
+    const longest = g.routes.reduce((x, y) => y.stations.length > x.stations.length ? y : x);
+    return { name: g.name, color: g.color, symbol: g.symbol, lined: g.routes.some(r => r.lined), paths: g.routes.map(r => r.stations),
+      stations: new Set(g.routes.flatMap(r => r.stations)), longest: longest.stations };
+  }).sort((x, y) => (y.lined - x.lined) || y.stations.size - x.stations.size);
+  const lines = [];
   groups.forEach(g => {
-    const stations = lineStations(g);
-    const table = h('table', { class: 'diagram' });
-    table.append(h('tr', {}, h('th', {}), stations.map(s => h('th', {}, h('div', { class: 'st' + (where[s] > 1 ? ' transfer' : '') }, s)))));
-    const seen = new Set();
-    g.routes.forEach(r => {
-      // one row per stopping pattern: the two directions of a route usually share one
-      const key = r.type + '|' + [...r.stations].sort().join(',');
-      if (seen.has(key)) return;
-      seen.add(key);
-      const ends = r.stations.map(s => stations.indexOf(s));
-      const from = Math.min(...ends), to = Math.max(...ends);
-      table.append(h('tr', {}, h('td', {}, h('span', { class: 'type', style: 'background:' + r.color }, r.type || r.name)),
-        stations.map((s, i) => h('td', { class: 'seg' + (i > from ? ' left' : '') + (i < to ? ' right' : ''), style: '--route:' + g.color },
-          i >= from && i <= to ? h('span', { class: r.stations.includes(s) ? 'stop' : 'skip' }) : null))));
-    });
-    page.append(h('h2', {}, h('span', { class: 'chip', style: 'background:' + g.color }), ' ', (g.symbol ? g.symbol + ' ' : '') + g.name),
-      h('div', { class: 'scroll' }, table));
+    // a route that only runs over another's stations is drawn as part of it, unless it was made a line of its own
+    const host = !g.lined && lines.find(l => [...g.stations].every(s => l.stations.has(s)));
+    if (!host) lines.push(g);
   });
+  return lines.map(l => {
+    // the pairs of neighbouring stations: from the fullest pattern first, so a skipping one adds no second stroke
+    const edges = [], joined = new Map(), root = s => { while (joined.has(s) && joined.get(s) !== s) s = joined.get(s); return s; };
+    [...l.paths].sort((x, y) => y.length - x.length).forEach(path => path.forEach((s, i) => {
+      if (!i) return;
+      const p = path[i - 1], rp = root(p), rs = root(s);
+      if (rp === rs) return;
+      joined.set(rp, rs); joined.set(rs, rs);
+      edges.push([p, s]);
+    }));
+    return { ...l, edges };
+  });
+}
+/** A line between two points of the screen that only runs straight or at 45 degrees. */
+function octilinear(a, b) {
+  const dx = b[0] - a[0], dy = b[1] - a[1], d = Math.min(Math.abs(dx), Math.abs(dy));
+  return [a, [a[0] + Math.sign(dx) * d, a[1] + Math.sign(dy) * d], b];
+}
+let tubeView;
+function diagramPage(root) {
+  const m = state.map;
+  const lines = m ? tubeLines(m) : [];
+  if (!lines.length) { root.append(h('section', { class: 'page' }, h('div', { class: 'dim' }, 'まだ路線がありません'))); return; }
+  const canvas = h('canvas');
+  const legend = h('aside', {}, h('h2', {}, '路線'), lines.map(l => h('div', { class: 'item' }, h('span', { class: 'chip', style: 'background:' + l.color }),
+    h('span', { class: 'grow' }, (l.symbol ? l.symbol + ' ' : '') + l.name))));
+  root.append(legend, h('div', { class: 'stage tube' }, canvas, h('div', { class: 'hint' }, 'ドラッグで移動・ホイールで拡大。駅はワールドの位置に置いています')));
+  const at = Object.fromEntries(m.stations.map(s => [s.name, s]));
+  tubeView = new MapView(canvas, (g, v) => {
+    const WIDTH = 9, shared = {};
+    const key = (p, q) => [p, q].sort().join('|');
+    lines.forEach((l, n) => l.edges.forEach(([p, q]) => (shared[key(p, q)] = shared[key(p, q)] || []).push(n)));
+    g.lineCap = 'round'; g.lineJoin = 'round';
+    lines.forEach((l, n) => l.edges.forEach(([p, q]) => {
+      if (!at[p] || !at[q]) return;
+      // lines over the same stretch run side by side, in the same order whichever way it is walked
+      const [from, to] = [p, q].sort().map(s => v.screen(at[s].x, at[s].z));
+      const all = shared[key(p, q)], off = (all.indexOf(n) - (all.length - 1) / 2) * WIDTH;
+      const len = Math.hypot(to[0] - from[0], to[1] - from[1]) || 1, ox = -(to[1] - from[1]) / len * off, oy = (to[0] - from[0]) / len * off;
+      const bend = octilinear(from, to);
+      g.strokeStyle = l.color; g.lineWidth = WIDTH;
+      g.beginPath();
+      bend.forEach((pt, i) => i ? g.lineTo(pt[0] + ox, pt[1] + oy) : g.moveTo(pt[0] + ox, pt[1] + oy));
+      g.stroke();
+    }));
+    m.stations.forEach(s => {
+      const through = lines.filter(l => l.stations.has(s.name)).length;
+      if (!through) return;
+      v.dot(g, s.x, s.z, through > 1 ? 10 : 7, '#fff', '#0f141b');
+      const [x, y] = v.screen(s.x, s.z);
+      // names slant upwards, so that neighbours do not run into each other
+      g.save(); g.translate(x + 6, y - 14); g.rotate(-Math.PI / 4);
+      g.font = (through > 1 ? '700 ' : '500 ') + '13px system-ui, sans-serif'; g.textAlign = 'left';
+      g.lineWidth = 4; g.strokeStyle = '#0f141b'; g.strokeText(s.name, 0, 0); g.fillStyle = '#e8edf3'; g.fillText(s.name, 0, 0);
+      g.restore();
+    });
+  });
+  requestAnimationFrame(() => { tubeView.fit([{ points: m.stations.map(s => [s.x, s.z]) }]); tubeView.render(); });
 }
 
 // ---- route editor ----
