@@ -125,7 +125,7 @@
   "msr3railmod.screen.rail": "レールの種類",
   "msr3railmod.screen.rail.builtin": "内蔵 %smm",
   "msr3railmod.screen.sign": "行先: %s ▶",
-  "itemGroup.msr3railmod": "MSR3 鉄道",
+  "itemGroup.msr3railmod": "MSR3鉄道",
   "msr3railmod.command.reload.success": "設定を再読み込みしました",
   "msr3railmod.command.reload.failure": "設定の再読み込みに失敗しました: %s",
   "msr3railmod.command.info": "データ版 %s / サーバー時刻 %s (%s)",
@@ -270,7 +270,7 @@
   "block.msr3railmod.fluorescent_lamp": "蛍光灯",
   "item.msr3railmod.platform_tool": "ホーム設置ツール",
   "msr3railmod.tool.platform": "ホーム: %s本を変更しました",
-  "itemGroup.msr3railmod.roads": "msr3道路",
+  "itemGroup.msr3railmod.roads": "MSR3道路",
   "item.msr3railmod.road_tool": "道路ツール",
   "item.msr3railmod.road_floor_tool": "道路の床ツール",
   "item.msr3railmod.road_spawn_marker": "車の出現マーカー",
@@ -301,8 +301,6 @@
   "msr3railmod.road.no_way": "前の停留所から道がつながっていません",
   "msr3railmod.road.drive_on": "運転開始: W加速 S制動・後退 A/Dハンドル Shift降車",
   "msr3railmod.road.drive_off": "運転をやめました",
-  "msr3railmod.road.bus_chosen": "バス: %s(%s/%s)",
-  "msr3railmod.road.bus_out": "バスを出しました。右クリックで運転",
   "msr3railmod.road.speed": "%skm/h",
   "item.msr3railmod.bus_depot_marker": "バス車庫マーカー",
   "item.msr3railmod.bus_tool": "バス運行ツール",
@@ -313,5 +311,8 @@
   "msr3railmod.bus.error.time": "時刻が正しくありません",
   "msr3railmod.bus.error.gone": "対象がもうありません",
   "item.msr3railmod.road_crossing_stop_marker": "踏切停止線",
-  "msr3railmod.road.no_rail": "近くに線路がありません"
+  "msr3railmod.road.no_rail": "近くに線路がありません",
+  "msr3railmod.road.board_first": "バスに乗ってから使います(バスは運行ツールの「出庫」で出します)",
+  "msr3railmod.bus.error.out": "そのバスはもう出ています",
+  "msr3railmod.bus.error.far": "車庫の近くで操作してください"
 }

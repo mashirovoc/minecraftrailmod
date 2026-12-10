@@ -20,7 +20,9 @@ final class BusEditor {
 			return;
 		}
 		RoadData data = RoadData.get(player.serverLevel());
-		String error = apply(data, edit);
+		String op = edit.getString("op");
+		String error = op.equals("bus_out") ? RoadTraffic.bringOut(player.serverLevel(), data, edit.getUUID("id"))
+				: op.equals("bus_in") ? RoadTraffic.takeIn(player.serverLevel(), edit.getUUID("id")) : apply(data, edit);
 		if (error != null) {
 			player.displayClientMessage(Component.translatable("msr3railmod.bus.error." + error), true);
 			return;

@@ -115,7 +115,9 @@ public final class BusScreen extends Screen {
 		for (BusUnit bus : paged(units(), left)) {
 			rows.add(new Row(y, bus.name() + "  " + depotName(bus.depot()) + "  " + short_(bus.vehicle())));
 			int at = models.indexOf(bus.vehicle());
-			button("車種変更", left + 210, y, 60, () -> {
+			button("出庫", left + 172, y, 30, () -> send("bus_out", t -> t.putUUID("id", bus.id())));
+			button("入庫", left + 204, y, 30, () -> send("bus_in", t -> t.putUUID("id", bus.id())));
+			button("車種", left + 236, y, 36, () -> {
 				String next = models.isEmpty() ? "" : models.get(Math.floorMod(at + 1, models.size()));
 				send("bus_model", t -> {
 					t.putUUID("id", bus.id());
@@ -143,7 +145,7 @@ public final class BusScreen extends Screen {
 
 	private static String short_(String vehicle) {
 		String name = vehicle.isEmpty() ? "標準" : vehicle.replace("HojyoCars_", "");
-		return name.length() > 26 ? name.substring(0, 26) : name;
+		return name.length() > 14 ? name.substring(0, 14) : name;
 	}
 
 	private void routes(int left) {

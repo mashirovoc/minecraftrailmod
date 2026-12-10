@@ -41,6 +41,8 @@ public final class RoadTraffic {
 		/** Departures already gone, and the car of each bus that is out. */
 		final Set<UUID> left = new HashSet<>();
 		final Map<UUID, RoadSim.Car> out = new HashMap<>();
+		/** Buses brought out by hand, by their unit. */
+		final Map<UUID, RoadCarEntity> parked = new HashMap<>();
 		long revision = -1;
 	}
 
@@ -68,6 +70,53 @@ public final class RoadTraffic {
 			ServerPlayNetworking.send(player,
 					new RoadStatePayload(traffic == null ? List.of() : List.copyOf(traffic.closed.keySet())));
 		}
+	}
+
+	/** Stands a bus at its depot, to be driven by hand. Returns what is wrong, or null. */
+	static String bringOut(ServerLevel level, RoadData data, UUID unit) {
+		BusUnit bus = data.buses().get(unit);
+		if (bus == null) {
+			return "gone";
+		}
+		Traffic traffic = LEVELS.computeIfAbsent(level, l -> new Traffic());
+		RoadCarEntity there = traffic.parked.get(unit);
+		if (there != null && !there.isRemoved() || traffic.out.containsKey(unit)) {
+			return "out";
+		}
+		var home = data.layout().marker(bus.depot());
+		if (home == null) {
+			return "no_depot";
+		}
+		Vec at = data.lines().curve(home.segment()).position(home.s());
+		Vec ahead = data.lines().curve(home.segment()).tangent(home.s());
+		if (!level.isPositionEntityTicking(BlockPos.containing(at.x(), at.y(), at.z()))) {
+			return "far";
+		}
+		RoadCarEntity entity = new RoadCarEntity(Roads.CAR, level);
+		entity.setVehicle(bus.vehicle(), true);
+		entity.makeDrivable();
+		entity.moveTo(at.x(), at.y(), at.z(), (float) (Mth.atan2(-ahead.x(), ahead.z()) * Mth.RAD_TO_DEG), 0);
+		level.addFreshEntity(entity);
+		traffic.parked.put(unit, entity);
+		traffic.driven.add(entity);
+		return null;
+	}
+
+	/** Takes a bus off the road, wherever it is. */
+	static String takeIn(ServerLevel level, UUID unit) {
+		Traffic traffic = LEVELS.get(level);
+		if (traffic == null) {
+			return "gone";
+		}
+		RoadCarEntity parked = traffic.parked.remove(unit);
+		if (parked != null) {
+			parked.discard();
+		}
+		RoadSim.Car car = traffic.out.remove(unit);
+		if (car != null) {
+			traffic.sim.remove(car);
+		}
+		return parked == null && car == null ? "gone" : null;
 	}
 
 	/** A player takes a bus off its route: the simulation lets go of it. */
@@ -120,7 +169,7 @@ public final class RoadTraffic {
 		boolean changed = false;
 		for (RoadMarker marker : data.markers().values()) {
 			if (marker.kind() == RoadMarker.Kind.CROSSING
-					&& trains.stream().anyMatch(t -> t.passesWithin(marker.position(), 160, 5))) {
+					&& trains.stream().anyMatch(t -> t.passesWithin(marker.position(), 160, marker.value() / 10.0 + 5))) {
 				changed |= traffic.closed.put(marker.id(), now + 40) == null;
 			}
 		}
@@ -166,9 +215,10 @@ public final class RoadTraffic {
 		traffic.left.removeIf(id -> !data.departures().containsKey(id)
 				|| !BusTimes.due(data.departures().get(id).time(), now));
 		traffic.out.values().removeIf(car -> !traffic.sim.cars().contains(car));
+		traffic.parked.values().removeIf(RoadCarEntity::isRemoved);
 		for (BusDeparture departure : data.departures().values()) {
 			if (!BusTimes.due(departure.time(), now) || traffic.left.contains(departure.id())
-					|| traffic.out.containsKey(departure.bus())) {
+					|| traffic.out.containsKey(departure.bus()) || traffic.parked.containsKey(departure.bus())) {
 				continue;
 			}
 			BusUnit bus = data.buses().get(departure.bus());

@@ -300,13 +300,15 @@ public final class RoadClient {
 		down = Math.max(0, Math.min(1, down + (closed ? ticks - since > 60 ? seconds / 4 : 0 : -seconds / 4)));
 		ARMS.put(id, down);
 		Vec ahead = placed.ahead();
+		// how far the outer tracks are from the middle
+		double half = placed.marker().value() / 10.0;
 		boolean paired = PLACED.stream().anyMatch(o -> o != placed && o.marker().kind() == RoadMarker.Kind.CROSSING
 				&& o.at().distance(placed.at()) < 12 && o.ahead().x() * ahead.x() + o.ahead().z() * ahead.z() < -0.5);
 		// the stop line, unless one was placed
 		boolean marked = PLACED.stream().anyMatch(o -> o.marker().kind() == RoadMarker.Kind.CROSSING_STOP
-				&& o.at().distance(placed.at()) < 15);
+				&& o.at().distance(placed.at()) < half + 15);
 		if (!marked) {
-			Vec line = placed.at().add(ahead.scale(-5.5));
+			Vec line = placed.at().add(ahead.scale(-half - 5.5));
 			stripe(consumers.getBuffer(RenderType.entityCutoutNoCull(WHITE)), matrices, line.add(left.scale(-1.9)),
 					line.add(left.scale(1.9)), 0.2, 0.012, 0xFFF0F0F0, light);
 		}
@@ -317,7 +319,7 @@ public final class RoadClient {
 			}
 			// on the way in the post stands on the left, on the way out on the other side
 			Vec side = left.scale(-end);
-			Vec post = placed.at().add(ahead.scale(end * 4.3)).add(side.scale(2.9));
+			Vec post = placed.at().add(ahead.scale(end * (half + 4.3))).add(side.scale(2.9));
 			Vec facing = ahead.scale(end);
 			boolean[] drawn = {false};
 			model(matrices, post, facing,
@@ -331,7 +333,7 @@ public final class RoadClient {
 				}
 			}
 			// the barrier machine and its arm, striped, swinging from upright down across the lane
-			Vec foot = placed.at().add(ahead.scale(end * 3.6)).add(side.scale(2.7));
+			Vec foot = placed.at().add(ahead.scale(end * (half + 3.6))).add(side.scale(2.7));
 			box(buffer, matrices, foot, left, ahead, 0, 0, 0, 0.2, 1.05, 0.2, 0xFF3A3E42, light);
 			double angle = (1 - down) * Math.PI / 2 * 0.95;
 			Vec pivot = foot.add(new Vec(0, 0.95, 0));

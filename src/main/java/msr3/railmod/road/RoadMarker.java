@@ -7,7 +7,8 @@ import java.util.UUID;
 /**
  * Something placed on a road. It is kept by position, not by segment, so that splitting or redrawing a road
  * leaves it where it was. value depends on the kind: seconds between cars (SPAWN), km/h (SPEED), the signal's
- * group (SIGNAL). name is a bus stop's or a depot's.
+ * group (SIGNAL), or for a CROSSING
+ * half the width of its tracks in tenths of a metre. name is a bus stop's or a depot's.
  */
 public record RoadMarker(UUID id, Kind kind, Vec position, int value, String name) {
 	public enum Kind {

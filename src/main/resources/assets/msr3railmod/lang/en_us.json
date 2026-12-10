@@ -270,7 +270,7 @@
   "block.msr3railmod.fluorescent_lamp": "Fluorescent Lamp",
   "item.msr3railmod.platform_tool": "Platform Tool",
   "msr3railmod.tool.platform": "Platform: %s changed",
-  "itemGroup.msr3railmod.roads": "msr3 Roads",
+  "itemGroup.msr3railmod.roads": "MSR3 Road",
   "item.msr3railmod.road_tool": "Road Tool",
   "item.msr3railmod.road_floor_tool": "Road Floor Tool",
   "item.msr3railmod.road_spawn_marker": "Car Spawn Marker",
@@ -301,8 +301,6 @@
   "msr3railmod.road.no_way": "No road leads there from the last stop",
   "msr3railmod.road.drive_on": "Driving: W faster, S brake or reverse, A/D steer, sneak to leave",
   "msr3railmod.road.drive_off": "Let go of the wheel",
-  "msr3railmod.road.bus_chosen": "Bus: %s (%s/%s)",
-  "msr3railmod.road.bus_out": "Bus out. Use it to drive",
   "msr3railmod.road.speed": "%s km/h",
   "item.msr3railmod.bus_depot_marker": "Bus Depot Marker",
   "item.msr3railmod.bus_tool": "Bus Operation Tool",
@@ -313,5 +311,8 @@
   "msr3railmod.bus.error.time": "Not a time of day",
   "msr3railmod.bus.error.gone": "It is gone",
   "item.msr3railmod.road_crossing_stop_marker": "Crossing Stop Line",
-  "msr3railmod.road.no_rail": "No rails there"
+  "msr3railmod.road.no_rail": "No rails there",
+  "msr3railmod.road.board_first": "Board a bus first (bring one out on the operation screen)",
+  "msr3railmod.bus.error.out": "That bus is already out",
+  "msr3railmod.bus.error.far": "Come nearer to the depot"
 }

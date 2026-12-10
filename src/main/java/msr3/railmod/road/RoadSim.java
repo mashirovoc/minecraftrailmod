@@ -241,7 +241,7 @@ public final class RoadSim {
 		// how far it may go before it has to stand, and whether it stands for a good reason
 		double clear = Math.min(inTheWay(layout, around, car, positions), 1000);
 		boolean waiting = false;
-		record Rails(RoadMarker marker, double distance) {
+		record Rails(RoadMarker marker, double distance, double half) {
 		}
 		List<Rails> rails = new ArrayList<>();
 		List<Double> lines = new ArrayList<>();
@@ -254,7 +254,7 @@ public final class RoadSim {
 				double distance = offset + placed.s() - front;
 				RoadMarker marker = placed.marker();
 				switch (marker.kind()) {
-					case CROSSING -> rails.add(new Rails(marker, distance));
+					case CROSSING -> rails.add(new Rails(marker, distance, marker.value() / 10.0));
 					case CROSSING_STOP -> lines.add(distance);
 					case SIGNAL, CROSSWALK -> {
 						// too close to stop for a light that has just changed: carry on
@@ -302,9 +302,10 @@ public final class RoadSim {
 		clear = Math.min(clear, crossings(layout, car, clear, braking, wanted));
 		// level crossings last: whether the far side is free depends on all the rest
 		for (Rails crossing : rails) {
-			double stop = crossing.distance() - 5.5;
+			double near = crossing.distance() - crossing.half();
+			double stop = near - 5.5;
 			for (double line : lines) {
-				if (line < crossing.distance() && line > crossing.distance() - 15) {
+				if (line < near && line > near - 15) {
 					stop = line;
 				}
 			}
@@ -323,7 +324,7 @@ public final class RoadSim {
 						car.waited = 0;
 					}
 				}
-			} else if (around.closed().test(crossing.marker()) || clear < crossing.distance() + 3 + car.length) {
+			} else if (around.closed().test(crossing.marker()) || clear < crossing.distance() + crossing.half() + 3 + car.length) {
 				waiting |= around.closed().test(crossing.marker());
 				clear = Math.min(clear, Math.max(0, stop));
 			}

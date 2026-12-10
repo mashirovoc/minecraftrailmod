@@ -30,19 +30,38 @@ public final class RoadMarkerItem extends RoadItem {
 		return values.length == 0 ? 0 : values[chosen.getOrDefault(player.getUUID(), first)];
 	}
 
-	private static Vec onRails(ServerPlayer player, RoadData data, msr3.railmod.track.TrackNetwork.Hit road) {
+	/** Puts the crossing on this road and on any lane beside it, so one click does both ways. */
+	private boolean placeCrossing(ServerPlayer player, RoadData data, msr3.railmod.track.TrackNetwork.Hit road) {
 		var rails = msr3.railmod.track.NetworkData.get(player.serverLevel()).network();
-		var curve = data.lines().curve(road.segment());
-		Vec best = null;
-		double distance = 3;
-		for (double s = Math.max(0, road.s() - 10); s <= Math.min(curve.length(), road.s() + 10); s += 0.25) {
-			var rail = rails.nearestSegment(curve.position(s), 3);
-			if (rail != null && rail.distance() < distance) {
-				distance = rail.distance();
-				best = curve.position(s);
+		var roads = data.lines();
+		Crossings.Site site = Crossings.find(rails, roads.curve(road.segment()), road.s());
+		if (site == null) {
+			message(player, "msr3railmod.road.no_rail");
+			return false;
+		}
+		add(data, site);
+		for (var segment : roads.segments()) {
+			if (segment.id().equals(road.segment())) {
+				continue;
+			}
+			var curve = roads.curve(segment.id());
+			double s = curve.closest(site.centre());
+			if (curve.position(s).distance(site.centre()) < 12) {
+				Crossings.Site beside = Crossings.find(rails, curve, s);
+				if (beside != null && beside.centre().distance(site.centre()) < 12) {
+					add(data, beside);
+				}
 			}
 		}
-		return best;
+		message(player, "msr3railmod.road.marker");
+		return true;
+	}
+
+	private static void add(RoadData data, Crossings.Site site) {
+		data.markers().values().removeIf(m -> m.kind() == RoadMarker.Kind.CROSSING && m.position().distance(site.centre()) < 3);
+		RoadMarker marker = new RoadMarker(UUID.randomUUID(), RoadMarker.Kind.CROSSING, site.centre(),
+				(int) Math.round(site.half() * 10), "");
+		data.markers().put(marker.id(), marker);
 	}
 
 	@Override
@@ -51,7 +70,8 @@ public final class RoadMarkerItem extends RoadItem {
 		Vec found = hit == null ? null : data.lines().curve(hit.segment()).position(hit.s());
 		Vec at = found;
 		if (player.isShiftKeyDown()) {
-			if (at != null && data.markers().values().removeIf(m -> m.kind() == kind && m.position().distance(found) < 3)) {
+			if (aim != null && data.markers().values().removeIf(m -> m.kind() == kind && Math.hypot(m.position().x() - aim.x(),
+					m.position().z() - aim.z()) < (kind == RoadMarker.Kind.CROSSING ? m.value() / 10.0 + 9 : 4))) {
 				// routes cannot call at a stop that is gone
 				data.routes().values().removeIf(r -> r.stops().stream().anyMatch(id -> !data.markers().containsKey(id)));
 				data.buses().values().removeIf(b -> !data.markers().containsKey(b.depot()));
@@ -70,12 +90,7 @@ public final class RoadMarkerItem extends RoadItem {
 			return false;
 		}
 		if (kind == RoadMarker.Kind.CROSSING) {
-			// the crossing is where the road meets the rails, wherever near it the click was
-			at = onRails(player, data, hit);
-			if (at == null) {
-				message(player, "msr3railmod.road.no_rail");
-				return false;
-			}
+			return placeCrossing(player, data, hit);
 		}
 		String name = "";
 		if (kind == RoadMarker.Kind.BUS_STOP || kind == RoadMarker.Kind.BUS_DEPOT) {

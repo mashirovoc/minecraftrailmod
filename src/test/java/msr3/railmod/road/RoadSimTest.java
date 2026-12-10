@@ -155,6 +155,24 @@ class RoadSimTest {
 	}
 
 	@Test
+	void oneCrossingSpansADoubleTrackButNotAFarOne() throws TrackException {
+		road(0, 0, 200, 0);
+		TrackNetwork rails = new TrackNetwork();
+		for (double x : new double[] {60, 64, 120}) {
+			Vec north = new Vec(0, 0, 1);
+			rails.connect(new Anchor(Anchor.Kind.FREE, new Vec(x, 0, -50), north, null),
+					new Anchor(Anchor.Kind.FREE, new Vec(x, 0, 50), north, null), new TrackLimits(20, 60));
+		}
+		var curve = roads.curve(roads.segments().iterator().next().id());
+		Crossings.Site site = Crossings.find(rails, curve, 58);
+		assertNotNull(site);
+		assertEquals(62, site.centre().x(), 0.6);
+		assertEquals(2, site.half(), 0.6);
+		assertEquals(120, Crossings.find(rails, curve, 118).centre().x(), 0.6);
+		assertNull(Crossings.find(rails, curve, 20));
+	}
+
+	@Test
 	void timetableTimes() {
 		assertEquals(List.of(25200, 25800, 26400), BusTimes.every(25200, 26400, 600));
 		assertEquals(List.of(86100, 300), BusTimes.every(86100, 300, 600));
