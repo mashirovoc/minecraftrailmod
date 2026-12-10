@@ -328,6 +328,7 @@ public final class TrainManager {
 				car.setYRot(yaw);
 				car.setXRot(pitch);
 				car.setDoors(left, right);
+				car.setTrain(train.formation().id().hashCode());
 				car.setFront(i == 0 ? 1 : i == running.cars.length - 1 ? -1 : 0, sign);
 				car.setMotion((float) (train.speed() * 3.6), running.shownNotch,
 						i == (train.frontIsFirstCar() ? 0 : running.cars.length - 1));

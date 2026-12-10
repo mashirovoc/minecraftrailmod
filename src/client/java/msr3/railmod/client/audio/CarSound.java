@@ -41,6 +41,11 @@ final class CarSound extends AbstractTickableSoundInstance {
 		return new CarSound(on(car), PACK, data, loop, volume, pitch);
 	}
 
+	/** A sound whose place is asked for every tick, such as a train that is heard from its nearest car. */
+	static CarSound moving(Supplier<Vec3> at, SoundEvent event, byte[] data, boolean loop, float volume, float pitch) {
+		return new CarSound(at, data == null ? event : PACK, data, loop, volume, pitch);
+	}
+
 	/** A one-off sound at a fixed place: a pack's data, or else the game sound. */
 	static CarSound at(Vec3 place, SoundEvent fallback, byte[] data, float volume, float pitch) {
 		return new CarSound(() -> place, data == null ? fallback : PACK, data, false, volume, pitch);

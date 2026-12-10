@@ -129,6 +129,18 @@ public final class CarEntity extends Entity {
 			SynchedEntityData.defineId(CarEntity.class, EntityDataSerializers.FLOAT);
 	private static final EntityDataAccessor<Integer> END =
 			SynchedEntityData.defineId(CarEntity.class, EntityDataSerializers.INT);
+	/** Which train the car belongs to, so that a train sounds as one thing; 0 when unknown. */
+	private static final EntityDataAccessor<Integer> TRAIN =
+			SynchedEntityData.defineId(CarEntity.class, EntityDataSerializers.INT);
+
+	public int train() {
+		return entityData.get(TRAIN);
+	}
+
+	public void setTrain(int train) {
+		entityData.set(TRAIN, train);
+	}
+
 	private static final EntityDataAccessor<Integer> SIGN =
 			SynchedEntityData.defineId(CarEntity.class, EntityDataSerializers.INT);
 	private boolean turned;
@@ -166,6 +178,7 @@ public final class CarEntity extends Entity {
 		builder.define(PITCH, 0f);
 		builder.define(END, 0);
 		builder.define(SIGN, 0);
+		builder.define(TRAIN, 0);
 		builder.define(RIDERS, new CompoundTag());
 	}
 

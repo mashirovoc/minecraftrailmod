@@ -9,6 +9,7 @@ import msr3.railmod.vehicle.CarEntity;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.minecraft.client.Minecraft;
 import net.minecraft.sounds.SoundEvents;
+import net.minecraft.world.phys.Vec3;
 
 import java.io.IOException;
 import java.nio.file.Path;
@@ -21,9 +22,9 @@ import java.util.Optional;
 import java.util.Set;
 
 /**
- * Once a tick: runs the vehicle scripts (door movement and sounds). Motor and door
- * sounds are played for one car only, the one ridden or else the nearest, because the
- * game has few channels for streamed sounds.
+ * Once a tick: runs the vehicle scripts (door movement and sounds). Motor and door sounds belong to a train, not
+ * to a car: the nearest few trains each have one voice, heard from the car nearest the listener, so that walking
+ * through a train changes nothing but where it comes from.
  */
 public final class CarEffects {
 	private record ScriptKey(Path pack, String file, String model) {
@@ -32,16 +33,26 @@ public final class CarEffects {
 	private static final Map<ScriptKey, Optional<ScriptHost>> SCRIPTS = new HashMap<>();
 	private static final Set<ScriptKey> REPORTED = new HashSet<>();
 	private static final Map<Integer, List<ScriptHost.Draw>> DRAWS = new HashMap<>();
-	private static final Map<String, CarSound> LOOPS = new HashMap<>();
-	private static final Map<String, Long> LAST = new HashMap<>();
+	/** What one train is sounding. */
+	private static final class Voice {
+		final Map<String, CarSound> loops = new HashMap<>();
+		final Map<String, Long> last = new HashMap<>();
+		/** Where the nearest car of the train is; null once the train is gone. */
+		Vec3 at;
+		/** The model whose script is running. */
+		String model;
+		int lastDoors;
+		int soundDoors;
+		/** Ticks left in which one-off sounds are dropped, while the script catches up with the doors. */
+		int settling = 10;
+	}
+
+	private static final Map<Integer, Voice> VOICES = new HashMap<>();
+	/** Trains heard at once. */
+	private static final int HEARD = 3;
 	private static final Set<Integer> KNOWN = new HashSet<>();
 	private static final double HEARING = 96;
 	private static long tick;
-	private static int soundCar = -1;
-	private static int lastDoors;
-	private static int soundDoors;
-	/** Ticks left in which one-off sounds are dropped, after turning to another car. */
-	private static int settling;
 	/** Names of the sounds started so far, for the in-game test. */
 	public static final Set<String> PLAYED = new HashSet<>();
 
@@ -64,13 +75,15 @@ public final class CarEffects {
 	/** The sounds the game is actually playing now, for the in-game test. */
 	public static List<String> audible() {
 		var manager = Minecraft.getInstance().getSoundManager();
-		return LOOPS.entrySet().stream().filter(e -> manager.isActive(e.getValue())).map(Map.Entry::getKey).toList();
+		return VOICES.values().stream().flatMap(v -> v.loops.entrySet().stream())
+				.filter(e -> manager.isActive(e.getValue())).map(Map.Entry::getKey).toList();
 	}
 
 	/** The loudest of those sounds after distance fading, for the in-game test. */
 	public static float loudest() {
 		var manager = Minecraft.getInstance().getSoundManager();
-		return (float) LOOPS.values().stream().filter(manager::isActive).mapToDouble(CarSound::getVolume).max().orElse(0);
+		return (float) VOICES.values().stream().flatMap(v -> v.loops.values().stream()).filter(manager::isActive)
+				.mapToDouble(CarSound::getVolume).max().orElse(0);
 	}
 
 	/** What the car's render script drew on the last tick, or null without a script. */
@@ -90,7 +103,7 @@ public final class CarEffects {
 		}
 		tick++;
 		Set<Integer> present = new HashSet<>();
-		CarEntity nearest = null;
+		Map<Integer, List<CarEntity>> trains = new HashMap<>();
 		for (var entity : client.level.entitiesForRendering()) {
 			if (!(entity instanceof CarEntity car)) {
 				continue;
@@ -99,14 +112,7 @@ public final class CarEffects {
 			if (!DRAWS.containsKey(car.getId()) || car.distanceTo(client.player) < 64 || (tick + car.getId()) % 4 == 0) {
 				animate(car);
 			}
-			if (client.player.getVehicle() == car) {
-				nearest = car;
-			} else if (client.player.getVehicle() != nearest || nearest == null) {
-				double distance = car.distanceTo(client.player);
-				if (distance < HEARING && (nearest == null || distance < nearest.distanceTo(client.player))) {
-					nearest = car;
-				}
-			}
+			trains.computeIfAbsent(car.train() != 0 ? car.train() : -car.getId(), k -> new ArrayList<>()).add(car);
 		}
 		for (int gone : KNOWN) {
 			if (!present.contains(gone)) {
@@ -117,18 +123,47 @@ public final class CarEffects {
 		KNOWN.clear();
 		KNOWN.addAll(present);
 
-		int next = nearest == null ? -1 : nearest.getId();
-		if (next != soundCar) {
-			stopSounds();
-			soundCar = next;
-			// a script remembers each car's doors from before: let it catch up in silence
-			settling = 10;
-			lastDoors = nearest == null ? 0 : doors(nearest);
-			soundDoors = lastDoors;
+		voices(client, trains);
+	}
+
+	/** How far the listener is from the nearest car of a train; nothing for the train they are in. */
+	private static double away(Minecraft client, List<CarEntity> cars) {
+		return cars.stream().mapToDouble(c -> client.player.getVehicle() == c ? 0 : c.distanceTo(client.player)).min()
+				.orElse(Double.MAX_VALUE);
+	}
+
+	private static void voices(Minecraft client, Map<Integer, List<CarEntity>> trains) {
+		List<Integer> heard = trains.keySet().stream().filter(k -> away(client, trains.get(k)) < HEARING)
+				.sorted(java.util.Comparator.comparingDouble(k -> away(client, trains.get(k)))).limit(HEARD).toList();
+		for (var it = VOICES.entrySet().iterator(); it.hasNext();) {
+			var entry = it.next();
+			if (!heard.contains(entry.getKey())) {
+				silence(entry.getValue());
+				SCRIPTS.values().forEach(host -> host.ifPresent(h -> h.forget(entry.getKey())));
+				it.remove();
+			}
 		}
-		if (nearest != null) {
-			sound(client, nearest);
-			settling = Math.max(0, settling - 1);
+		for (int key : heard) {
+			List<CarEntity> cars = trains.get(key);
+			// one car speaks for the train, always the same one: its front car, or else the first made
+			CarEntity speaker = cars.stream().min(java.util.Comparator.<CarEntity>comparingInt(x -> x.lead() ? 0 : 1)
+					.thenComparingInt(CarEntity::getId)).orElseThrow();
+			CarEntity closest = cars.stream().min(java.util.Comparator.comparingDouble(
+					x -> client.player.getVehicle() == x ? 0 : x.distanceTo(client.player))).orElseThrow();
+			Voice voice = VOICES.get(key);
+			if (voice == null) {
+				voice = new Voice();
+				voice.lastDoors = doors(speaker);
+				voice.soundDoors = voice.lastDoors;
+				VOICES.put(key, voice);
+			}
+			if (voice.model != null && !voice.model.equals(speaker.model())) {
+				silence(voice);
+			}
+			voice.model = speaker.model();
+			voice.at = new Vec3(closest.getX(), closest.getY() + 1.5, closest.getZ());
+			sound(client, key, voice, speaker);
+			voice.settling = Math.max(0, voice.settling - 1);
 		}
 	}
 
@@ -182,15 +217,17 @@ public final class CarEffects {
 		}
 	}
 
-	private static void sound(Minecraft client, CarEntity car) {
+	private static void sound(Minecraft client, int key, Voice voice, CarEntity car) {
 		RtmVehicle vehicle = RtmPacks.vehicles().get(car.model());
 		ScriptHost host = vehicle == null ? null : script(vehicle, vehicle.soundScript());
 		if (host != null) {
 			// sound scripts expect one side to change at a time: step through in two ticks
 			int target = doors(car);
-			soundDoors = (soundDoors ^ target) == 3 ? soundDoors ^ 2 : target;
-			ScriptHost.State state = state(car);
-			state.data()[4] = soundDoors;
+			voice.soundDoors = (voice.soundDoors ^ target) == 3 ? voice.soundDoors ^ 2 : target;
+			ScriptHost.State of = state(car);
+			// the script keeps its memory by train, not by car
+			ScriptHost.State state = new ScriptHost.State(key, of.tick(), of.data(), of.speedKmh(), of.notch());
+			state.data()[4] = voice.soundDoors;
 			List<ScriptHost.Sound> commands = host.sounds(state);
 			if (commands != null) {
 				// a script that stops a loop and starts it again in one step means to keep it going
@@ -201,23 +238,23 @@ public final class CarEffects {
 					}
 				});
 				commands.stream().filter(c -> !(c.stop() && kept.contains(c.sound())))
-						.forEach(command -> apply(client, car, vehicle, command));
+						.forEach(command -> apply(client, voice, vehicle, command));
 			}
 			return;
 		}
 		// built-in sounds: rolling noise and the doors
 		float speed = car.speed();
-		loop(client, "rolling", () -> new CarSound(car, SoundEvents.MINECART_RIDING, true, 0.1f, 1),
+		loop(client, voice, "rolling", () -> CarSound.moving(() -> voice.at, SoundEvents.MINECART_RIDING, null, true, 0.1f, 1),
 				speed < 1 ? 0 : Math.min(0.6f, speed / 100), 0.7f + Math.min(1, speed / 100));
 		int doors = doors(car);
-		if (settling > 0) {
-			lastDoors = doors;
+		if (voice.settling > 0) {
+			voice.lastDoors = doors;
 		}
-		if (doors != lastDoors) {
-			var event = (doors & ~lastDoors) != 0 ? SoundEvents.IRON_DOOR_OPEN : SoundEvents.IRON_DOOR_CLOSE;
-			client.getSoundManager().play(new CarSound(car, event, false, 1, 0.9f).heardUpTo(Falloff.DOORS));
+		if (doors != voice.lastDoors) {
+			var event = (doors & ~voice.lastDoors) != 0 ? SoundEvents.IRON_DOOR_OPEN : SoundEvents.IRON_DOOR_CLOSE;
+			client.getSoundManager().play(CarSound.moving(() -> voice.at, event, null, false, 1, 0.9f).heardUpTo(Falloff.DOORS));
 			PLAYED.add(event.location().toString());
-			lastDoors = doors;
+			voice.lastDoors = doors;
 		}
 	}
 
@@ -228,9 +265,9 @@ public final class CarEffects {
 		return compressor ? command.volume() * 0.25f : command.volume();
 	}
 
-	private static void apply(Minecraft client, CarEntity car, RtmVehicle vehicle, ScriptHost.Sound command) {
+	private static void apply(Minecraft client, Voice voice, RtmVehicle vehicle, ScriptHost.Sound command) {
 		if (command.stop()) {
-			CarSound playing = LOOPS.remove(command.sound());
+			CarSound playing = voice.loops.remove(command.sound());
 			if (playing != null) {
 				playing.end();
 			}
@@ -239,13 +276,14 @@ public final class CarEffects {
 		java.util.function.Supplier<CarSound> create = () -> {
 			byte[] data = PackSounds.bytes(vehicle.pack(), command.sound());
 			return data == null ? null
-					: CarSound.ofPack(car, data, command.loop(), level(command), command.pitch());
+					: CarSound.moving(() -> voice.at, null, data, command.loop(), level(command), command.pitch());
 		};
 		if (command.loop()) {
-			loop(client, command.sound(), create, level(command), command.pitch());
-		} else if (command.volume() > 0.02f && settling == 0 && tick - LAST.getOrDefault(command.sound(), -1000L) > 60) {
+			loop(client, voice, command.sound(), create, level(command), command.pitch());
+		} else if (command.volume() > 0.02f && voice.settling == 0
+				&& tick - voice.last.getOrDefault(command.sound(), -1000L) > 60) {
 			// the same one-off sound is not repeated within three seconds: a script may ask for it every step
-			LAST.put(command.sound(), tick);
+			voice.last.put(command.sound(), tick);
 			CarSound sound = create.get();
 			if (sound != null && command.sound().contains("door")) {
 				sound.heardUpTo(Falloff.DOORS);
@@ -253,19 +291,19 @@ public final class CarEffects {
 			if (sound != null) {
 				client.getSoundManager().play(sound);
 				PLAYED.add(command.sound());
-				LOOPS.put(command.sound(), sound);
+				voice.loops.put(command.sound(), sound);
 			}
 		}
 	}
 
 	/** Keeps one looping sound per name, running only while it can be heard. */
-	private static void loop(Minecraft client, String name, java.util.function.Supplier<CarSound> create,
+	private static void loop(Minecraft client, Voice voice, String name, java.util.function.Supplier<CarSound> create,
 			float volume, float pitch) {
-		CarSound playing = LOOPS.get(name);
+		CarSound playing = voice.loops.get(name);
 		if (volume <= 0.02f) {
 			if (playing != null) {
 				playing.end();
-				LOOPS.remove(name);
+				voice.loops.remove(name);
 			}
 			return;
 		}
@@ -277,15 +315,20 @@ public final class CarEffects {
 			playing.set(volume, pitch);
 			client.getSoundManager().play(playing);
 			PLAYED.add(name);
-			LOOPS.put(name, playing);
+			voice.loops.put(name, playing);
 		} else {
 			playing.set(volume, pitch);
 		}
 	}
 
+	private static void silence(Voice voice) {
+		new ArrayList<>(voice.loops.values()).forEach(CarSound::end);
+		voice.loops.clear();
+	}
+
 	private static void stopSounds() {
-		new ArrayList<>(LOOPS.values()).forEach(CarSound::end);
-		LOOPS.clear();
+		VOICES.values().forEach(CarEffects::silence);
+		VOICES.clear();
 	}
 
 	public static void horn(int carId) {
