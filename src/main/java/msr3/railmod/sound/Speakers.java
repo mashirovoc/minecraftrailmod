@@ -90,6 +90,9 @@ public final class Speakers {
 			}
 			out.put(event, SpeakerEntity.list(sounds));
 		}
+		for (String event : SpeakerEntity.TIMED) {
+			out.putInt(event + "Sec", Math.max(0, Math.min(SpeakerEntity.MAX_LEAD, in.getInt(event + "Sec"))));
+		}
 		int every = in.getInt("every");
 		out.putInt("every", every <= 0 ? 0 : Math.max(20, Math.min(3600, every)));
 		if (in.hasUUID("link")) {

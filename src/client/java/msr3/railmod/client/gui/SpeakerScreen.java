@@ -22,6 +22,7 @@ import java.util.List;
  */
 public final class SpeakerScreen extends Screen {
 	private static final String[] TABS = {"接近放送", "接近メロディー", "発車メロディー", "発車放送", "定期放送"};
+	private static final int[] LEADS = {3, 5, 7, 10, 15, 20, 25, 30, 40, 50, 60, 90, 120};
 	private static final int[] EVERY = {0, 30, 60, 120, 180, 300, 600};
 
 	private final SpeakerPayload start;
@@ -123,6 +124,22 @@ public final class SpeakerScreen extends Screen {
 					List<String> next = sounds();
 					next.remove(index);
 					set(next);
+				});
+			}
+			if (tab < SpeakerEntity.TIMED.length) {
+				String event = SpeakerEntity.EVENTS[tab];
+				int lead = SpeakerEntity.lead(data, event);
+				String when = (tab < 2 ? "停車の " : "発車の ") + lead + " 秒前" + (tab == 1 ? "から停車まで" : "");
+				button(when, left + 204, 46 + sounds.size() * 22, 196, () -> {
+					int next = LEADS[0];
+					for (int value : LEADS) {
+						if (value > lead) {
+							next = value;
+							break;
+						}
+					}
+					data.putInt(event + "Sec", next);
+					rebuildWidgets();
 				});
 			}
 			button("+ 音を追加", left, 46 + sounds.size() * 22, 100, () -> {

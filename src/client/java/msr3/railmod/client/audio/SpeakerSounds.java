@@ -17,11 +17,16 @@ import java.util.Map;
 public final class SpeakerSounds {
 	private static final class Speaker {
 		final Deque<String> waiting = new ArrayDeque<>();
+		/** Played over again while looping; empty otherwise. */
+		java.util.List<String> again = java.util.List.of();
 		CarSound playing;
 		int since;
 	}
 
-	private static final Map<BlockPos, Speaker> SPEAKERS = new HashMap<>();
+	private record Channel(BlockPos pos, int channel) {
+	}
+
+	private static final Map<Channel, Speaker> SPEAKERS = new HashMap<>();
 	private static final int MAX_WAITING = 32;
 
 	private SpeakerSounds() {
@@ -29,7 +34,16 @@ public final class SpeakerSounds {
 
 	public static void register() {
 		ClientPlayNetworking.registerGlobalReceiver(PlaySoundsPayload.TYPE, (payload, context) -> {
-			Speaker speaker = SPEAKERS.computeIfAbsent(payload.pos(), p -> new Speaker());
+			Speaker speaker = SPEAKERS.computeIfAbsent(new Channel(payload.pos(), payload.channel()), p -> new Speaker());
+			if (payload.sounds().isEmpty()) {
+				speaker.waiting.clear();
+				speaker.again = java.util.List.of();
+				if (speaker.playing != null) {
+					speaker.playing.end();
+				}
+				return;
+			}
+			speaker.again = payload.loop() ? java.util.List.copyOf(payload.sounds()) : java.util.List.of();
 			payload.sounds().forEach(s -> {
 				if (speaker.waiting.size() < MAX_WAITING) {
 					speaker.waiting.add(s);
@@ -52,6 +66,9 @@ public final class SpeakerSounds {
 				continue;
 			}
 			speaker.playing = null;
+			if (speaker.waiting.isEmpty()) {
+				speaker.waiting.addAll(speaker.again);
+			}
 			String next = speaker.waiting.poll();
 			if (next == null) {
 				it.remove();
@@ -59,7 +76,7 @@ public final class SpeakerSounds {
 			}
 			byte[] data = SoundPacks.bytes(next);
 			if (data != null) {
-				speaker.playing = CarSound.at(entry.getKey().getCenter(), SoundEvents.NOTE_BLOCK_BELL.value(), data, 1, 1)
+				speaker.playing = CarSound.at(entry.getKey().pos().getCenter(), SoundEvents.NOTE_BLOCK_BELL.value(), data, 1, 1)
 						.heardUpTo(Falloff.DOORS * 2);
 				speaker.since = 0;
 				client.getSoundManager().play(speaker.playing);

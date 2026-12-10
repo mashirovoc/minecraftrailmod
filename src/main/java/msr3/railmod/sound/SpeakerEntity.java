@@ -31,15 +31,20 @@ public final class SpeakerEntity extends BlockEntity {
 	public static final String[] EVENTS = {"approach", "approachMelody", "departMelody", "depart", "periodic"};
 	public static final int MAX_SOUNDS = 8;
 	private static final double HEARD = 80;
-	/** Announce a train this long before it stops. */
-	private static final double APPROACH_SECONDS = 25;
-	/** Play the departure melody this long before the doors are due to shut and the train to leave. */
-	private static final double MELODY_SECONDS = 15;
+	/** The events with a time of their own, and how many seconds ahead of the stop or departure they come unless set. */
+	public static final String[] TIMED = {"approach", "approachMelody", "departMelody", "depart"};
+	public static final int[] DEFAULT_LEAD = {25, 15, 15, 7};
+	public static final int MAX_LEAD = 180;
+	/** Roughly how hard a train brakes, for guessing when it will stop. */
+	private static final double BRAKING = 1;
 
 	private CompoundTag config = new CompoundTag();
 	/** What has been played for which stop of which train, so that nothing is said twice. */
 	private final Set<String> done = new LinkedHashSet<>();
 	private long nextPeriodic;
+	/** The train the approach melody is playing for, and the stop it is coming to; null when silent. */
+	private UUID melodyFor;
+	private int melodyStop;
 
 	public SpeakerEntity(BlockPos pos, BlockState state) {
 		super(Speakers.ENTITY, pos, state);
@@ -77,11 +82,29 @@ public final class SpeakerEntity extends BlockEntity {
 		return list;
 	}
 
-	private void play(ServerLevel level, List<String> sounds) {
-		if (sounds.isEmpty()) {
-			return;
+	/** Seconds ahead an event comes, as set or by default. */
+	public static int lead(CompoundTag config, String event) {
+		int set = config.getInt(event + "Sec");
+		for (int i = 0; i < TIMED.length; i++) {
+			if (TIMED[i].equals(event)) {
+				return set > 0 ? set : DEFAULT_LEAD[i];
+			}
 		}
-		var payload = new PlaySoundsPayload(worldPosition, sounds);
+		return set;
+	}
+
+	private void play(ServerLevel level, List<String> sounds) {
+		if (!sounds.isEmpty()) {
+			send(level, new PlaySoundsPayload(worldPosition, PlaySoundsPayload.VOICE, false, sounds));
+		}
+	}
+
+	private void stopMelody(ServerLevel level) {
+		melodyFor = null;
+		send(level, new PlaySoundsPayload(worldPosition, PlaySoundsPayload.MELODY, false, List.of()));
+	}
+
+	private void send(ServerLevel level, PlaySoundsPayload payload) {
 		PlayerLookup.around(level, worldPosition.getCenter(), HEARD).forEach(p -> ServerPlayNetworking.send(p, payload));
 	}
 
@@ -99,25 +122,47 @@ public final class SpeakerEntity extends BlockEntity {
 			return;
 		}
 		double now = TrainManager.now();
+		boolean coming = false;
 		for (Train train : TrainManager.trains(level)) {
+			if (train.formation().id().equals(melodyFor) && train.reached() == melodyStop
+					&& train.phase() == Train.Phase.RUNNING) {
+				coming = true;
+			}
 			UUID stop = train.currentStop();
 			if (!(network.marker(stop) instanceof StationMarker at) || !at.station().equals(platform.station())
 					|| !at.platform().equals(platform.platform())) {
 				continue;
 			}
 			String call = train.formation().id() + ":" + train.reached();
-			if (train.phase() == Train.Phase.RUNNING && train.speed() > 1
-					&& train.distanceToStop() <= Math.max(60, train.speed() * APPROACH_SECONDS) && done.add(call + ":a")) {
-				List<String> both = new ArrayList<>(sounds("approach"));
-				both.addAll(sounds("approachMelody"));
-				play(level, both);
+			if (train.phase() == Train.Phase.RUNNING && train.speed() > 0.5) {
+				// the way left at this speed, and the longer it takes while braking to a stand
+				double eta = train.distanceToStop() / train.speed() + train.speed() / (2 * BRAKING);
+				if (eta <= lead(config, "approach") && done.add(call + ":a")) {
+					play(level, sounds("approach"));
+				}
+				if (eta <= lead(config, "approachMelody") && !sounds("approachMelody").isEmpty() && done.add(call + ":t")) {
+					melodyFor = train.formation().id();
+					melodyStop = train.reached();
+					coming = true;
+					send(level, new PlaySoundsPayload(worldPosition, PlaySoundsPayload.MELODY, true, sounds("approachMelody")));
+				}
 			}
-			if (train.phase() == Train.Phase.DOORS_OPEN && train.departsIn(now) <= MELODY_SECONDS && done.add(call + ":m")) {
-				play(level, sounds("departMelody"));
+			boolean standing = train.phase() == Train.Phase.DOORS_OPEN || train.phase() == Train.Phase.DOORS_CLOSING;
+			if (standing) {
+				// without a timetabled departure, the shutting of the doors is the only sign
+				double left = train.departsIn(now);
+				boolean closing = train.phase() == Train.Phase.DOORS_CLOSING;
+				if ((left <= lead(config, "departMelody") || Double.isNaN(left) && closing) && done.add(call + ":m")) {
+					play(level, sounds("departMelody"));
+				}
+				if ((left <= lead(config, "depart") || Double.isNaN(left) && closing) && done.add(call + ":d")) {
+					play(level, sounds("depart"));
+				}
 			}
-			if (train.phase() == Train.Phase.DOORS_CLOSING && done.add(call + ":d")) {
-				play(level, sounds("depart"));
-			}
+		}
+		// the train has stopped (or is gone): the melody ends
+		if (melodyFor != null && !coming) {
+			stopMelody(level);
 		}
 		while (done.size() > 200) {
 			done.remove(done.iterator().next());
