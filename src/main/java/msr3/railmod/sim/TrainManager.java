@@ -288,7 +288,8 @@ public final class TrainManager {
 		boolean left = train.doorsOpen(network, true);
 		boolean right = train.doorsOpen(network, false);
 		Formation registered = NetworkData.get(level).formations().get(train.formation().id());
-		int sign = registered == null ? train.formation().sign() : registered.sign();
+		var set = train.state();
+		int sign = set.sign() >= 0 ? set.sign() : registered == null ? train.formation().sign() : registered.sign();
 		// automatic operation has no handle: show what it is doing
 		double change = train.speed() - running.lastSpeed;
 		running.lastSpeed = train.speed();
@@ -328,6 +329,7 @@ public final class TrainManager {
 				car.setYRot(yaw);
 				car.setXRot(pitch);
 				car.setDoors(left, right);
+				car.setEquipment(set.lightsOn(), set.pantographUp());
 				car.setTrain(train.formation().id().hashCode());
 				car.setFront(i == 0 ? 1 : i == running.cars.length - 1 ? -1 : 0, sign);
 				car.setMotion((float) (train.speed() * 3.6), running.shownNotch,

@@ -181,7 +181,8 @@ public final class CarEffects {
 		int[] data = new int[16];
 		data[0] = car.lead() ? 0 : 1;
 		data[4] = doors(car);
-		data[6] = 1; // pantograph up, which many packs use to switch the lights on
+		data[6] = car.pantographUp() ? 1 : 0; // many packs switch their lamps on this too
+		data[11] = car.lights() ? 0 : 1; // RTM's interior light setting: 0 is the lit default
 		data[8] = car.sign();
 		data[13] = car.end() != 0 ? 1 : 0;
 		return new ScriptHost.State(car.getId(), tick, data, car.speed(), car.notch());

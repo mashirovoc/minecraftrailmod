@@ -274,10 +274,11 @@ function selectService(index) {
   state.service = index;
   const s = state.ed.services[index];
   state.draft = s ? { ...JSON.parse(JSON.stringify(s)), vias: [], dirty: false } : null;
+  if (state.draft && !state.draft.state) state.draft.state = [-1, -1, -1];
 }
 function newService() {
   state.draft = { id: crypto.randomUUID(), version: 0, name: '路線 ' + (state.ed.services.length + 1), type: '普通',
-    color: '#3d8bfd', stops: [], departures: [], vias: [], dirty: true };
+    color: '#3d8bfd', stops: [], departures: [], vias: [], state: [-1, -1, -1], dirty: true };
   state.service = state.ed.services.length;
   renderRoutes();
 }
@@ -370,6 +371,8 @@ function renderRoutes() {
     h('input', { class: 'grow', value: d.name, maxLength: 32, oninput: e => change('name', e.target.value) }),
     h('input', { value: d.type, maxLength: 16, style: 'width:80px', oninput: e => change('type', e.target.value) }),
     h('input', { type: 'color', value: d.color, oninput: e => change('color', e.target.value) })),
+    h('h3', {}, '車両の状態(このルートの初期値)'),
+    h('div', { style: 'display:flex;flex-direction:column;gap:6px' }, stateSelects(d.state, state.formation, ['オン(初期)', '上げ(初期)', '編成の設定'], () => { d.dirty = true; })),
     h('h3', {}, '停車駅(ドラッグで並べ替え)'));
   const list = h('div', { class: 'stoplist', style: 'display:flex;flex-direction:column;gap:6px' });
   let timed = 0;
@@ -394,12 +397,32 @@ function renderRoutes() {
   else if (!d.dirty && !d.times) routeSide.append(h('div', { class: 'bad' }, '経路がつながっていないため、所要時間を計算できません'));
   routeSide.append(h('div', { class: 'row' },
     h('button', { class: 'primary grow', onclick: () => {
-      const { id, version, name, type, color, stops, vias } = d;
+      const { id, version, name, type, color, stops, vias, state: cab } = d;
       state.draft = null;
-      edit({ op: 'putService', service: { id, version, name, type, color, stops }, vias: vias.filter(v => stops.some(s => s.platform === v.id)) });
+      edit({ op: 'putService', service: { id, version, name, type, color, stops, state: cab }, vias: vias.filter(v => stops.some(s => s.platform === v.id)) });
     } }, d.dirty ? '保存する' : '保存'),
     d.version > 0 ? h('button', { class: 'danger', onclick: () => { if (confirm(d.name + ' を削除しますか?')) { state.draft = null; edit({ op: 'deleteService', id: d.id }, '削除しました'); } } }, '削除') : null));
   routeView.render();
+}
+
+// ---- how the cars are set up: lights, pantograph, destination sign ----
+/** The sign names of the vehicle at the head of a formation (or of any formation). */
+function signNames(formationId) {
+  const forms = state.ed.formations;
+  const picked = [forms.find(f => f.id === formationId), ...forms].filter(Boolean);
+  for (const f of picked) {
+    const head = f.units && f.units[0] && state.ed.vehicles.find(v => v.id === f.units[0].model);
+    if (head && head.signs && head.signs.length) return head.signs;
+  }
+  return [];
+}
+/** Three selects over a [lights, pantograph, sign] array; 'unset' names what -1 stands for. */
+function stateSelects(value, formationId, unset, change) {
+  const select = (i, options, title) => h('select', { title, onchange: e => { value[i] = +e.target.value; change(); } },
+    options.map(([v, label]) => h('option', { value: v, selected: v === value[i] }, label)));
+  return [select(0, [[-1, '室内灯: ' + unset[0]], [1, '室内灯 オン'], [0, '室内灯 オフ']], '室内灯'),
+    select(1, [[-1, 'パンタ: ' + unset[1]], [1, 'パンタ 上げ'], [0, 'パンタ 下げ']], 'パンタグラフ'),
+    select(2, [[-1, '幕: ' + unset[2]], ...signNames(formationId).map((n, k) => [k, n])], '行先・方向幕')];
 }
 
 // ---- timetable ----
@@ -478,6 +501,10 @@ function timeGrid(page, s) {
       });
       table.append(row);
     });
+    // detail settings, a row each: lights, pantograph, sign
+    ['室内灯', 'パンタ', '方向幕'].forEach((label, k) => table.append(h('tr', {}, h('th', {}, label),
+      grid.deps.map(d => { if (!d.state) d.state = [-1, -1, -1]; return h('td', {}, stateSelects(d.state, d.formation, ['ルート通り', 'ルート通り', 'ルート通り'], () => { grid.dirty.add(d.id); draw(); })[k]); }),
+      h('td', {}))));
     box.replaceChildren(table);
     bar.replaceChildren(h('button', { class: 'primary', disabled: !grid.dirty.size, onclick: save }, '保存' + (grid.dirty.size ? '(' + grid.dirty.size + '本変更)' : '')),
       h('button', { disabled: !grid.dirty.size, onclick: () => { grid.dirty.clear(); state.grid = null; show(); } }, '元に戻す'),
@@ -490,7 +517,7 @@ function timeGrid(page, s) {
     if (!d) {
       const time = i === 0 ? readTime(raw, null) : null;
       if (time === null || c > grid.deps.length) { if (raw) toast(ERRORS.time, true); return; }
-      d = { id: crypto.randomUUID(), time, formation: state.formation, times: [] };
+      d = { id: crypto.randomUUID(), time, formation: state.formation, times: [], state: [-1, -1, -1] };
       grid.deps.push(d); grid.dirty.add(d.id);
       return;
     }
@@ -502,7 +529,7 @@ function timeGrid(page, s) {
     grid.dirty.add(d.id);
   };
   const save = async () => {
-    const departures = grid.deps.filter(d => grid.dirty.has(d.id)).map(d => ({ id: d.id, time: d.time, formation: d.formation, times: d.times }));
+    const departures = grid.deps.filter(d => grid.dirty.has(d.id)).map(d => ({ id: d.id, time: d.time, formation: d.formation, times: d.times, state: d.state }));
     grid.dirty.clear();
     state.grid = null;
     await edit({ op: 'setDepartures', id: s.id, departures }, '保存しました');

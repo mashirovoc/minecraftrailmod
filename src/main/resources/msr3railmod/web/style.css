@@ -128,3 +128,4 @@ table.diagram td.right::after { right: 0; background: var(--route, #888); }
 table.diagram .stop, table.diagram .skip { position: relative; z-index: 1; display: inline-block; border-radius: 50%; }
 table.diagram .stop { width: 14px; height: 14px; background: #fff; border: 3px solid #0f141b; }
 table.diagram .skip { width: 6px; height: 6px; background: #0f141b; }
+table.grid td select { border: 0; background: transparent; width: 100%; padding: 4px; }

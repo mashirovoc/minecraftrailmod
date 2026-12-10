@@ -51,6 +51,25 @@ public final class PackModels {
 
 	/** Which end of its train the car being drawn is: 1 the front, 2 the back, 0 neither. Set before drawing it. */
 	static int end;
+	/** The car being drawn: whether its interior lights are on, and its pantograph raised. */
+	static boolean interiorLit = true;
+	static boolean pantographUp = true;
+
+	/** A lowered pantograph: its parts pressed down towards their own foot. */
+	private static float[] folded(Batch batch, String object, float[] m) {
+		if (pantographUp || !object.toLowerCase(java.util.Locale.ROOT).contains("panta")) {
+			return m;
+		}
+		double foot = batch.objects().getOrDefault(object, List.of()).stream()
+				.flatMap(f -> java.util.Arrays.stream(f.corners())).mapToDouble(Vec::y).min().orElse(0);
+		float squash = 0.12f;
+		float[] out = m.clone();
+		for (int row = 0; row < 3; row++) {
+			out[row * 4 + 3] += out[row * 4 + 1] * (float) (foot * (1 - squash));
+			out[row * 4 + 1] *= squash;
+		}
+		return out;
+	}
 
 	private static ResourceLocation[] lights(Path pack, String file) {
 		ResourceLocation[] lights = new ResourceLocation[3];
@@ -234,7 +253,7 @@ public final class PackModels {
 							if (detail >= 1 && interior(object)) {
 								continue;
 							}
-							if (!drawBaked(batch, object, matrices, draw.matrix(), draw.fullBright() ? 0xF000F0 : light,
+							if (!drawBaked(batch, object, matrices, folded(batch, object, draw.matrix()), draw.fullBright() && interiorLit ? 0xF000F0 : light,
 									RenderType.entityCutoutNoCull(batch.solid()))) {
 								break;
 							}
@@ -282,7 +301,7 @@ public final class PackModels {
 	private static void layers(Batch batch, List<ScriptHost.Draw> draws, PoseStack matrices, int light, int detail) {
 		for (ScriptHost.Draw draw : draws) {
 			int layer = draw.pass() - 2;
-			if (layer < 0 || layer > 2 || batch.lights()[layer] == null || layer > 0 && layer != end
+			if (layer < 0 || layer > 2 || batch.lights()[layer] == null || layer > 0 && layer != end || layer == 0 && !interiorLit
 					|| !draw.objects().isEmpty() && draw.objects().get(0).equals("@quad")) {
 				continue;
 			}
@@ -327,7 +346,7 @@ public final class PackModels {
 			place(matrices, draw.matrix());
 			for (String object : draw.objects()) {
 				String name = object.toLowerCase(java.util.Locale.ROOT);
-				if (!(name.contains("light") || name.contains("lamp")) || !done.add(object)) {
+				if (!(name.contains("light") || name.contains("lamp")) || !interiorLit && name.contains("interior") || !done.add(object)) {
 					continue;
 				}
 				// asked for each time: drawing a quad in between changes the render type

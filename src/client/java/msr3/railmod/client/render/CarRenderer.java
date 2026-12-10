@@ -31,6 +31,8 @@ public final class CarRenderer extends EntityRenderer<CarEntity, CarRenderer.Sta
 		int end;
 		boolean lead;
 		int sign;
+		boolean lights = true;
+		boolean pantograph = true;
 		double rolled;
 	}
 
@@ -66,6 +68,8 @@ public final class CarRenderer extends EntityRenderer<CarEntity, CarRenderer.Sta
 		state.end = car.end();
 		state.lead = car.lead();
 		state.sign = car.sign();
+		state.lights = car.lights();
+		state.pantograph = car.pantographUp();
 		state.rolled = car.rolled(partialTick);
 	}
 
@@ -204,6 +208,8 @@ public final class CarRenderer extends EntityRenderer<CarEntity, CarRenderer.Sta
 		}
 		matrices.translate(0, CarEntity.MODEL_HEIGHT, 0);
 		var draws = CarEffects.draws(state.entity);
+		PackModels.interiorLit = state.lights;
+		PackModels.pantographUp = state.pantograph;
 		PackModels.end = state.end == 0 ? 0 : state.lead ? 1 : 2;
 		boolean drawn = draws == null ? PackModels.render(vehicle.pack(), vehicle.body(), matrices, consumers, light)
 				: PackModels.render(vehicle.pack(), vehicle.body(), draws, matrices, consumers, light, detail(state));

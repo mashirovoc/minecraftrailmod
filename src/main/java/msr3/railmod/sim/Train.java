@@ -1,13 +1,22 @@
 package msr3.railmod.sim;
 
+import msr3.railmod.schedule.CarState;
 import msr3.railmod.track.DepotMarker;
+import msr3.railmod.schedule.CarState;
 import msr3.railmod.track.DoorSide;
+import msr3.railmod.schedule.CarState;
 import msr3.railmod.track.Marker;
+import msr3.railmod.schedule.CarState;
 import msr3.railmod.track.MarkerDirection;
+import msr3.railmod.schedule.CarState;
 import msr3.railmod.track.StationMarker;
+import msr3.railmod.schedule.CarState;
 import msr3.railmod.track.TrackNetwork;
+import msr3.railmod.schedule.CarState;
 import msr3.railmod.track.Vec;
+import msr3.railmod.schedule.CarState;
 import msr3.railmod.vehicle.Formation;
+import msr3.railmod.schedule.CarState;
 import msr3.railmod.vehicle.VehicleSpec;
 
 import java.util.ArrayList;
@@ -25,7 +34,11 @@ public final class Train {
 	 * A place to stop. departure is epoch seconds, or NaN to leave after the dwell time.
 	 * minWait overrides the minimum stop of a timetabled call (used for turnarounds).
 	 */
-	public record Call(UUID target, List<UUID> via, double departure, double minWait) {
+	public record Call(UUID target, List<UUID> via, double departure, double minWait, CarState state) {
+		public Call(UUID target, List<UUID> via, double departure, double minWait) {
+			this(target, via, departure, minWait, CarState.UNSET);
+		}
+
 		public Call(UUID target, List<UUID> via, double departure) {
 			this(target, via, departure, Double.NaN);
 		}
@@ -287,6 +300,11 @@ public final class Train {
 		}
 		List<Marker> targets = targets(network, calls.get(index));
 		return targets != null && turnsInPlace(network, route.point(route.length()), targets);
+	}
+
+	/** How the cars are set up for the trip being run. */
+	public CarState state() {
+		return calls.isEmpty() ? CarState.UNSET : calls.get(Math.max(0, Math.min(index, calls.size() - 1))).state();
 	}
 
 	/** Whether the timetable allows departing 'lead' seconds from now. */

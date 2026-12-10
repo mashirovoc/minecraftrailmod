@@ -187,8 +187,9 @@ public final class ScheduleRunner {
 		List<DutyPlanner.Leg> legs = block.stream().map(t -> new DutyPlanner.Leg(
 				clock.epochSeconds(date, t.time()),
 				plan(data, level, data.services().get(t.service()), formation),
-				data.services().get(t.service()).departures().stream().filter(d -> d.id().equals(t.departure()))
-						.findFirst().map(msr3.railmod.schedule.Departure::times).orElse(List.of()))).toList();
+				departure(data, t).map(msr3.railmod.schedule.Departure::times).orElse(List.of()),
+				departure(data, t).map(msr3.railmod.schedule.Departure::state).orElse(msr3.railmod.schedule.CarState.UNSET)
+						.over(data.services().get(t.service()).state()))).toList();
 		return DutyPlanner.calls(legs, formation.depot(), RailMod.config().schedule.minTurnaroundSec);
 	}
 
@@ -198,6 +199,11 @@ public final class ScheduleRunner {
 		return level.plans.computeIfAbsent(new Plan(service.id(), formation.head(), formation.cars()),
 				k -> TimetableCalculator.calculate(data.network(), service.stops(), formation.length(), formation.spec(),
 						calculation()));
+	}
+
+	private static java.util.Optional<msr3.railmod.schedule.Departure> departure(NetworkData data, Duty.Trip trip) {
+		return data.services().get(trip.service()).departures().stream().filter(d -> d.id().equals(trip.departure()))
+				.findFirst();
 	}
 
 	public static TimetableCalculator.Settings calculation() {

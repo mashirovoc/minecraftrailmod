@@ -9,6 +9,7 @@ import msr3.railmod.net.RailNetworking;
 import msr3.railmod.permission.Role;
 import msr3.railmod.permission.Roles;
 import msr3.railmod.rtm.RtmPacks;
+import msr3.railmod.schedule.CarState;
 import msr3.railmod.schedule.Departure;
 import msr3.railmod.schedule.Service;
 import msr3.railmod.schedule.ServiceTime;
@@ -327,10 +328,12 @@ final class WebData {
 				JsonArray set = new JsonArray();
 				departure.times().forEach(set::add);
 				d.add("times", set);
+				d.add("state", state(departure.state()));
 				departures.add(d);
 			}
 			object.add("departures", departures);
 			object.addProperty("line", service.line().toString());
+			object.add("state", state(service.state()));
 			Formation reference = data.formations().values().stream()
 					.min(Comparator.comparingDouble(Formation::length)).orElse(null);
 			var entries = TimetableCalculator.calculate(network, service.stops(),
@@ -540,6 +543,24 @@ final class WebData {
 		return null;
 	}
 
+	private static JsonArray state(CarState state) {
+		JsonArray array = new JsonArray();
+		for (int value : state.toArray()) {
+			array.add(value);
+		}
+		return array;
+	}
+
+	/** The "state" of a web object: [lights, pantograph, sign], -1 where it leaves it open. */
+	private static CarState state(JsonObject object) {
+		if (!object.has("state")) {
+			return CarState.UNSET;
+		}
+		JsonArray a = object.getAsJsonArray("state");
+		CarState state = new CarState(a.get(0).getAsInt(), a.get(1).getAsInt(), a.get(2).getAsInt());
+		return state.valid() ? state : CarState.UNSET;
+	}
+
 	private static String setDepartures(ServerLevel level, JsonObject edit) {
 		var changed = new ArrayList<Departure>();
 		for (JsonElement element : edit.getAsJsonArray("departures")) {
@@ -548,7 +569,7 @@ final class WebData {
 			for (JsonElement t : d.getAsJsonArray("times")) {
 				times.add(t.getAsInt());
 			}
-			changed.add(new Departure(uuid(d, "id"), d.get("time").getAsInt(), uuid(d, "formation"), List.copyOf(times)));
+			changed.add(new Departure(uuid(d, "id"), d.get("time").getAsInt(), uuid(d, "formation"), List.copyOf(times), state(d)));
 			if (changed.size() > Service.MAX_DEPARTURES) {
 				return "invalid";
 			}
@@ -650,6 +671,9 @@ final class WebData {
 			}
 			t.put("stops", stops);
 			t.put("departures", new ListTag());
+			if (service.has("state")) {
+				t.putIntArray("state", state(service).toArray());
+			}
 			tag.put("service", t);
 		}
 		ListTag vias = new ListTag();

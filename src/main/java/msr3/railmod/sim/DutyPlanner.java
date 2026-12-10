@@ -1,5 +1,7 @@
 package msr3.railmod.sim;
 
+import msr3.railmod.schedule.CarState;
+
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -7,9 +9,13 @@ import java.util.UUID;
 /** Turns the trips of a block into the list of calls a train works through. */
 public final class DutyPlanner {
 	/** departure is epoch seconds; entries come from the timetable calculation. */
-	public record Leg(double departure, List<TimetableCalculator.Entry> entries, List<Integer> times) {
+	public record Leg(double departure, List<TimetableCalculator.Entry> entries, List<Integer> times, CarState state) {
 		public Leg(double departure, List<TimetableCalculator.Entry> entries) {
-			this(departure, entries, List.of());
+			this(departure, entries, List.of(), CarState.UNSET);
+		}
+
+		public Leg(double departure, List<TimetableCalculator.Entry> entries, List<Integer> times) {
+			this(departure, entries, times, CarState.UNSET);
 		}
 	}
 
@@ -41,9 +47,9 @@ public final class DutyPlanner {
 				Train.Call last = calls.isEmpty() ? null : calls.get(calls.size() - 1);
 				if (i == 0 && last != null && last.target().equals(entry.platform())) {
 					// turning back at the same platform: stay and leave at the next trip's time
-					calls.set(calls.size() - 1, new Train.Call(last.target(), last.via(), time, minTurnaround));
+					calls.set(calls.size() - 1, new Train.Call(last.target(), last.via(), time, minTurnaround, leg.state()));
 				} else {
-					calls.add(new Train.Call(entry.platform(), entry.via(), time));
+					calls.add(new Train.Call(entry.platform(), entry.via(), time, Double.NaN, leg.state()));
 				}
 			}
 		}

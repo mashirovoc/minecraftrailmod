@@ -107,7 +107,9 @@ public final class ScheduleEditor {
 				// departures are only changed by the timetable operations
 				data.services().put(service.id(), new Service(service.id(), service.version() + 1, service.name(),
 						service.type(), service.typeColor(), service.stops(),
-						old == null ? List.of() : old.departures(), old == null ? Service.NO_LINE : old.line()));
+						old == null ? List.of() : old.departures(), old == null ? Service.NO_LINE : old.line(),
+						// the in-game screen does not send these: they stay as they were
+						old != null && !edit.getCompound("service").contains("state") ? old.state() : service.state()));
 				if (old != null) {
 					// a changed route must not leave a train unable to get home
 					String broken = check(data, old, data.services().get(service.id()));
@@ -175,7 +177,7 @@ public final class ScheduleEditor {
 			UUID departure = edit.getUUID("departure");
 			ScheduleRunner.forget(departure);
 			return put(data, service, service.withDepartures(service.departures().stream()
-					.map(d -> d.id().equals(departure) ? new Departure(d.id(), d.time(), formation, d.times()) : d).toList()));
+					.map(d -> d.id().equals(departure) ? new Departure(d.id(), d.time(), formation, d.times(), d.state()) : d).toList()));
 		}
 		List<Departure> added;
 		if (edit.getString("op").equals("copyDepartures")) {
@@ -278,7 +280,7 @@ public final class ScheduleEditor {
 		service.departures().forEach(d -> all.put(d.id(), d));
 		for (Departure d : changed) {
 			if (d.time() < 0 || d.time() >= 48 * 3600 || d.times().size() > Service.MAX_STOPS
-					|| d.times().stream().anyMatch(t -> t < -1 || t >= 48 * 3600)) {
+					|| d.times().stream().anyMatch(t -> t < -1 || t >= 48 * 3600) || !d.state().valid()) {
 				return "time";
 			}
 			if (!d.formation().equals(Departure.UNASSIGNED) && !data.formations().containsKey(d.formation())) {
