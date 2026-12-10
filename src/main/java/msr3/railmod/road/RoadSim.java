@@ -1,35 +1,68 @@
 package msr3.railmod.road;
 
-import msr3.railmod.track.TrackCurve;
 import msr3.railmod.track.TrackNetwork;
-import msr3.railmod.track.TrackSegment;
 import msr3.railmod.track.Vec;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
+import java.util.Set;
 import java.util.UUID;
+import java.util.function.Predicate;
 
-/** Vehicles driving along the roads: they keep their distance and leave at a despawn marker or the road's end. */
+/**
+ * Cars and buses driving along the roads: they keep their distance, obey signals, stop signs, crossings and bus
+ * stops, take turns where roads cross, and leave at a despawn marker, their last stop or the road's end.
+ */
 public final class RoadSim {
 	public static final double CRUISE = 40 / 3.6;
 	private static final double ACCELERATE = 2;
 	private static final double BRAKE = 3;
-	/** Nose to tail when standing, centre to centre. */
-	private static final double SPACE = 7;
+	/** Left between two vehicles standing nose to tail. */
+	private static final double ROOM = 2;
 	private static final double LOOK = 50;
+	private static final double STOP_SECONDS = 1.5;
+	private static final double DWELL_SECONDS = 8;
+	private static final double STUCK_SECONDS = 45;
+
+	/** Something in the road that is not simulated here: a person, or a bus someone drives. */
+	public record Obstacle(Vec position, double radius) {
+	}
+
+	/** What is closed right now (a red signal, a busy crosswalk, a lowered barrier), and what is in the way. */
+	public record Surroundings(Predicate<RoadMarker> closed, List<Obstacle> obstacles) {
+		public static final Surroundings CLEAR = new Surroundings(m -> false, List.of());
+	}
 
 	public static final class Car {
-		/** The segment it is on, then those it has chosen to take. */
+		/** The segment it is on, then those it will take. */
 		final List<UUID> path = new ArrayList<>();
 		double s;
 		public double speed;
+		public final String vehicle;
+		public final boolean bus;
+		public final double length;
+		/** A bus keeps to its way; others choose at each fork. */
+		private boolean fixed;
+		private final List<UUID> halts = new ArrayList<>();
+		private final Set<UUID> served = new HashSet<>();
+		private final Set<Integer> held = new HashSet<>();
+		private double limit = CRUISE;
+		private double waited;
+		private double stuck;
+		/** Where on the last piece of its way the depot is. */
+		private double home;
 
-		Car(UUID segment, double s) {
+		private Car(UUID segment, double s, String vehicle, boolean bus, double length) {
 			path.add(segment);
 			this.s = s;
+			this.vehicle = vehicle;
+			this.bus = bus;
+			this.length = length;
 		}
 
 		public UUID segment() {
@@ -42,6 +75,8 @@ public final class RoadSim {
 	}
 
 	private final List<Car> cars = new ArrayList<>();
+	/** Who is in or about to enter each crossing, and from which side. */
+	private final Map<Integer, Map<Car, Integer>> zones = new HashMap<>();
 	private final Random random;
 
 	public RoadSim(Random random) {
@@ -52,20 +87,79 @@ public final class RoadSim {
 		return cars;
 	}
 
-	/** Puts a vehicle on the road nearest 'at', unless another is close by; null if it cannot. */
-	public Car spawn(TrackNetwork roads, Vec at) {
-		var hit = roads.nearestSegment(at, 2);
-		if (hit == null) {
-			return null;
-		}
-		Vec point = roads.curve(hit.segment()).position(hit.s());
+	/** After the roads changed: the crossings are numbered afresh. */
+	public void relaid() {
+		zones.clear();
+		cars.forEach(c -> c.held.clear());
+	}
+
+	private boolean free(TrackNetwork roads, Vec point, double length) {
 		for (Car other : cars) {
-			if (roads.segment(other.segment()) != null && position(roads, other).distance(point) < 2 * SPACE) {
-				return null;
+			if (roads.segment(other.segment()) != null
+					&& position(roads, other).distance(point) < (length + other.length) / 2 + 6) {
+				return false;
 			}
 		}
-		Car car = new Car(hit.segment(), hit.s());
+		return true;
+	}
+
+	/** Puts a car on the road nearest 'at', unless another is close by; null if it cannot. */
+	public Car spawn(TrackNetwork roads, Vec at, String vehicle, boolean bus, double length) {
+		var hit = roads.nearestSegment(at, 2);
+		if (hit == null || !free(roads, roads.curve(hit.segment()).position(hit.s()), length)) {
+			return null;
+		}
+		Car car = new Car(hit.segment(), hit.s(), vehicle, bus, length);
 		car.speed = CRUISE / 2;
+		cars.add(car);
+		return car;
+	}
+
+	/** The way from the depot through the route's stops and back, and where the depot is; null if it is broken. */
+	static List<UUID> path(RoadLayout layout, UUID depot, BusRoute route) {
+		RoadLayout.Placed home = layout.marker(depot);
+		if (home == null || route.stops().size() < 2) {
+			return null;
+		}
+		List<RoadLayout.Placed> visits = new ArrayList<>();
+		for (UUID id : route.stops()) {
+			visits.add(layout.marker(id));
+		}
+		visits.add(home);
+		List<UUID> path = new ArrayList<>();
+		path.add(home.segment());
+		RoadLayout.Placed from = home;
+		for (RoadLayout.Placed to : visits) {
+			if (to == null) {
+				return null;
+			}
+			List<UUID> leg = layout.way(new RoadLayout.Point(from.segment(), from.s()),
+					new RoadLayout.Point(to.segment(), to.s()));
+			if (leg.isEmpty()) {
+				return null;
+			}
+			path.addAll(leg.subList(1, leg.size()));
+			from = to;
+		}
+		return path;
+	}
+
+	/** Sends a bus out of its depot on a route; null if the way is broken or the depot's exit is taken. */
+	public Car spawnBus(RoadLayout layout, UUID depot, BusRoute route, String vehicle, double length) {
+		List<UUID> path = path(layout, depot, route);
+		if (path == null) {
+			return null;
+		}
+		RoadLayout.Placed home = layout.marker(depot);
+		if (!free(layout.roads(), layout.roads().curve(home.segment()).position(home.s()), length)) {
+			return null;
+		}
+		Car car = new Car(home.segment(), home.s(), vehicle, true, length);
+		car.path.clear();
+		car.path.addAll(path);
+		car.fixed = true;
+		car.home = home.s();
+		car.halts.addAll(route.stops());
 		cars.add(car);
 		return car;
 	}
@@ -78,93 +172,298 @@ public final class RoadSim {
 		return roads.curve(car.segment()).tangent(car.s);
 	}
 
-	public void step(TrackNetwork roads, Map<UUID, RoadMarker> markers, double dt) {
-		// the road under it was taken away
-		cars.removeIf(car -> roads.segment(car.segment()) == null);
-		List<TrackNetwork.Hit> despawns = new ArrayList<>();
-		for (RoadMarker marker : markers.values()) {
-			if (marker.kind() == RoadMarker.Kind.DESPAWN) {
-				var hit = roads.nearestSegment(marker.position(), 2);
-				if (hit != null) {
-					despawns.add(hit);
-				}
+	/** Takes a car out, giving up its crossings. */
+	public void remove(Car car) {
+		cars.remove(car);
+		release(car);
+	}
+
+	private void release(Car car) {
+		car.held.forEach(zone -> {
+			var holders = zones.get(zone);
+			if (holders != null) {
+				holders.remove(car);
+			}
+		});
+		car.held.clear();
+	}
+
+	public void step(RoadLayout layout, Surroundings around, double dt) {
+		TrackNetwork roads = layout.roads();
+		for (Car car : List.copyOf(cars)) {
+			// the road under it was taken away
+			if (roads.segment(car.segment()) == null) {
+				remove(car);
 			}
 		}
+		Map<Car, Vec> positions = new HashMap<>();
 		for (Car car : cars) {
-			plan(roads, car);
+			plan(layout, car);
+			positions.put(car, position(roads, car));
 		}
-		for (var it = cars.iterator(); it.hasNext();) {
-			Car car = it.next();
-			double gap = gap(roads, car);
-			double wanted = Math.min(CRUISE, Math.sqrt(2 * BRAKE * Math.max(0, gap - SPACE)));
-			car.speed = wanted > car.speed ? Math.min(wanted, car.speed + ACCELERATE * dt)
-					: Math.max(wanted, car.speed - 2 * BRAKE * dt);
-			double before = car.s;
-			car.s += car.speed * dt;
-			boolean gone = false;
-			for (var despawn : despawns) {
-				gone |= despawn.segment().equals(car.segment()) && before <= despawn.s() && car.s >= despawn.s();
-			}
-			TrackCurve curve = roads.curve(car.segment());
-			while (!gone && car.s > curve.length()) {
-				if (car.path.size() < 2) {
-					gone = true;
-					break;
-				}
-				car.s -= curve.length();
-				car.path.remove(0);
-				curve = roads.curve(car.segment());
-			}
-			if (gone) {
-				it.remove();
-			}
+		Map<Integer, Integer> wanted = priorityTraffic(layout);
+		// those on a priority road choose first
+		List<Car> order = new ArrayList<>(cars);
+		order.sort(Comparator.comparing(c -> !layout.priority(c.segment())));
+		for (Car car : order) {
+			drive(layout, around, car, positions, wanted, dt);
 		}
 	}
 
+	/** The crossings a priority-road car is coming up to, with its side. */
+	private Map<Integer, Integer> priorityTraffic(RoadLayout layout) {
+		Map<Integer, Integer> wanted = new HashMap<>();
+		for (Car car : cars) {
+			double offset = -car.s;
+			for (UUID id : car.path) {
+				if (offset > 30 || layout.roads().segment(id) == null) {
+					break;
+				}
+				if (layout.priority(id)) {
+					for (var c : layout.conflicts(id)) {
+						double distance = offset + c.s0();
+						if (distance > 0 && distance < 30 && car.speed > 0.5) {
+							wanted.put(c.zone(), c.side());
+						}
+					}
+				}
+				offset += layout.roads().curve(id).length();
+			}
+		}
+		return wanted;
+	}
+
+	private void drive(RoadLayout layout, Surroundings around, Car car, Map<Car, Vec> positions,
+			Map<Integer, Integer> wanted, double dt) {
+		TrackNetwork roads = layout.roads();
+		double front = car.length / 2;
+		double braking = car.speed * car.speed / (2 * BRAKE);
+		// how far it may go before it has to stand, and whether it stands for a good reason
+		double clear = Math.min(inTheWay(layout, around, car, positions), 1000);
+		boolean waiting = false;
+		double offset = -car.s;
+		for (UUID id : car.path) {
+			if (offset > LOOK) {
+				break;
+			}
+			for (var placed : layout.markers(id)) {
+				double distance = offset + placed.s() - front;
+				RoadMarker marker = placed.marker();
+				switch (marker.kind()) {
+					case SIGNAL, CROSSWALK, CROSSING -> {
+						// too close to stop for a light that has just changed: carry on
+						if (distance > -0.5 && distance >= braking * 0.5 - 0.5 && around.closed().test(marker)) {
+							clear = Math.min(clear, Math.max(0, distance));
+							waiting |= distance < 3;
+						}
+					}
+					case STOP -> {
+						if (distance > -1 && !car.served.contains(marker.id())) {
+							clear = Math.min(clear, Math.max(0, distance));
+							if (car.speed < 0.2 && distance < 1.5) {
+								waiting = true;
+								car.waited += dt;
+								if (car.waited >= STOP_SECONDS) {
+									car.served.add(marker.id());
+									car.waited = 0;
+								}
+							}
+						}
+					}
+					case BUS_STOP -> {
+						if (!car.halts.isEmpty() && car.halts.get(0).equals(marker.id()) && distance > -front - 1) {
+							clear = Math.min(clear, Math.max(0, distance));
+							if (car.speed < 0.2 && distance < 1.5) {
+								waiting = true;
+								car.waited += dt;
+								if (car.waited >= DWELL_SECONDS) {
+									car.halts.remove(0);
+									car.waited = 0;
+								}
+							}
+						}
+					}
+					default -> {
+					}
+				}
+			}
+			offset += roads.curve(id).length();
+		}
+		if (car.fixed && car.halts.isEmpty() && car.path.size() == 1 && car.s >= car.home - 1) {
+			remove(car);
+			return;
+		}
+		clear = Math.min(clear, crossings(layout, car, clear, braking, wanted));
+		if (car.fixed && car.halts.isEmpty() && car.path.size() == 1) {
+			clear = Math.min(clear, Math.max(0, car.home - car.s) + 1);
+		}
+
+		double target = Math.min(car.limit, Math.sqrt(2 * BRAKE * Math.max(0, clear - 0.2)));
+		car.speed = target > car.speed ? Math.min(target, car.speed + ACCELERATE * dt)
+				: Math.max(target, car.speed - 2.5 * BRAKE * dt);
+		double moved = Math.min(car.speed * dt, Math.max(0, clear));
+		car.s += moved;
+
+		// markers passed in this step
+		for (var placed : layout.markers(car.segment())) {
+			if (placed.s() > car.s - moved && placed.s() <= car.s) {
+				if (placed.marker().kind() == RoadMarker.Kind.SPEED) {
+					car.limit = placed.marker().value() / 3.6;
+				} else if (placed.marker().kind() == RoadMarker.Kind.DESPAWN && !car.fixed) {
+					remove(car);
+					return;
+				}
+			}
+		}
+		while (car.s > roads.curve(car.segment()).length()) {
+			if (car.path.size() < 2) {
+				remove(car);
+				return;
+			}
+			car.s -= roads.curve(car.segment()).length();
+			car.path.remove(0);
+		}
+		// a knot of cars all waiting for each other is cut by taking one away
+		car.stuck = car.speed < 0.1 && !waiting && !car.bus ? car.stuck + dt : 0;
+		if (car.stuck > STUCK_SECONDS) {
+			remove(car);
+		}
+	}
+
+	/** Free distance to the nearest vehicle, person or driven bus on the way ahead. */
+	private double inTheWay(RoadLayout layout, Surroundings around, Car car, Map<Car, Vec> positions) {
+		TrackNetwork roads = layout.roads();
+		Vec own = positions.get(car);
+		Vec heading = heading(roads, car);
+		List<Obstacle> near = new ArrayList<>();
+		positions.forEach((other, at) -> {
+			if (other != car && cars.contains(other) && at.distance(own) < LOOK
+					&& (at.x() - own.x()) * heading.x() + (at.z() - own.z()) * heading.z() > 0) {
+				near.add(new Obstacle(at, other.length / 2));
+			}
+		});
+		for (Obstacle o : around.obstacles()) {
+			if (o.position().distance(own) < LOOK
+					&& (o.position().x() - own.x()) * heading.x() + (o.position().z() - own.z()) * heading.z() > 0) {
+				near.add(o);
+			}
+		}
+		if (near.isEmpty()) {
+			return 1000;
+		}
+		double offset = -car.s;
+		for (UUID id : car.path) {
+			var curve = roads.curve(id);
+			for (double s = Math.max(0, -offset); s <= curve.length() && offset + s < LOOK; s += 1) {
+				Vec at = curve.position(s);
+				for (Obstacle o : near) {
+					if (Math.hypot(at.x() - o.position().x(), at.z() - o.position().z()) < 1.5
+							&& Math.abs(at.y() - o.position().y()) < 3) {
+						return Math.max(0, offset + s - car.length / 2 - o.radius() - ROOM);
+					}
+				}
+			}
+			offset += curve.length();
+			if (offset >= LOOK) {
+				break;
+			}
+		}
+		return 1000;
+	}
+
+	/** Takes the right to cross what lies just ahead, or says how far to the line where it must wait. */
+	private double crossings(RoadLayout layout, Car car, double clear, double braking, Map<Integer, Integer> wanted) {
+		double front = car.length / 2;
+		record Ahead(RoadLayout.Conflict conflict, double distance, boolean priority) {
+		}
+		List<Ahead> ahead = new ArrayList<>();
+		Set<Integer> keep = new HashSet<>();
+		double offset = -car.s;
+		for (UUID id : car.path) {
+			if (offset > LOOK) {
+				break;
+			}
+			for (var c : layout.conflicts(id)) {
+				if (offset + c.s1() + front < 0) {
+					continue;
+				}
+				keep.add(c.zone());
+				ahead.add(new Ahead(c, offset + c.s0() - front, layout.priority(id)));
+			}
+			offset += layout.roads().curve(id).length();
+		}
+		// behind it now
+		car.held.removeIf(zone -> {
+			if (keep.contains(zone)) {
+				return false;
+			}
+			var holders = zones.get(zone);
+			if (holders != null) {
+				holders.remove(car);
+			}
+			return true;
+		});
+		ahead.sort(Comparator.comparingDouble(Ahead::distance));
+		double reach = Math.max(8, braking + 4);
+		for (int i = 0; i < ahead.size(); i++) {
+			Ahead first = ahead.get(i);
+			if (car.held.contains(first.conflict().zone())) {
+				continue;
+			}
+			// not yet close, or it has to stand before it anyway
+			if (first.distance() > reach || clear < first.distance()) {
+				break;
+			}
+			// crossings close behind one another are taken together, so nothing waits in the middle
+			List<Ahead> group = new ArrayList<>();
+			double end = first.distance();
+			for (int j = i; j < ahead.size() && ahead.get(j).distance() < end + 12; j++) {
+				group.add(ahead.get(j));
+				end = ahead.get(j).distance();
+			}
+			boolean free = group.stream().allMatch(a -> {
+				int zone = a.conflict().zone();
+				int side = a.conflict().side();
+				var holders = zones.getOrDefault(zone, Map.of());
+				boolean mine = holders.entrySet().stream().allMatch(h -> h.getKey() == car || h.getValue() == side);
+				boolean yield = !a.priority() && wanted.containsKey(zone) && wanted.get(zone) != side;
+				return a.distance() < 0 || mine && !yield;
+			});
+			if (!free) {
+				return Math.max(0, first.distance());
+			}
+			for (Ahead a : group) {
+				zones.computeIfAbsent(a.conflict().zone(), k -> new HashMap<>()).put(car, a.conflict().side());
+				car.held.add(a.conflict().zone());
+			}
+		}
+		return 1000;
+	}
+
 	/** Chooses the way far enough ahead, one of the roads leading on at each fork. */
-	private void plan(TrackNetwork roads, Car car) {
-		// a redrawn road cuts the plan where it no longer exists
+	private void plan(RoadLayout layout, Car car) {
+		TrackNetwork roads = layout.roads();
+		// a redrawn road cuts the way where it no longer exists
 		for (int i = 1; i < car.path.size(); i++) {
 			if (roads.segment(car.path.get(i)) == null) {
 				car.path.subList(i, car.path.size()).clear();
 			}
+		}
+		if (car.fixed) {
+			return;
 		}
 		double ahead = -car.s;
 		for (UUID id : car.path) {
 			ahead += roads.curve(id).length();
 		}
 		while (ahead < LOOK && car.path.size() < 32) {
-			TrackSegment last = roads.segment(car.path.get(car.path.size() - 1));
-			List<TrackSegment> onward = roads.segmentsAt(last.b()).stream()
-					.filter(next -> next.a().equals(last.b()) && !next.id().equals(last.id()))
-					.sorted(Comparator.comparing(TrackSegment::id)).toList();
+			List<UUID> onward = layout.onward(car.path.get(car.path.size() - 1));
 			if (onward.isEmpty()) {
 				break;
 			}
-			UUID next = onward.get(random.nextInt(onward.size())).id();
+			UUID next = onward.get(random.nextInt(onward.size()));
 			car.path.add(next);
 			ahead += roads.curve(next).length();
 		}
-	}
-
-	/** Distance along the planned way to the centre of the nearest vehicle ahead. */
-	private double gap(TrackNetwork roads, Car car) {
-		double base = -car.s;
-		double best = Double.POSITIVE_INFINITY;
-		for (UUID id : car.path) {
-			for (Car other : cars) {
-				if (other != car && other.segment().equals(id)) {
-					double distance = base + other.s;
-					if (distance > 0 && distance < best) {
-						best = distance;
-					}
-				}
-			}
-			if (best < Double.POSITIVE_INFINITY) {
-				break;
-			}
-			base += roads.curve(id).length();
-		}
-		return best;
 	}
 }

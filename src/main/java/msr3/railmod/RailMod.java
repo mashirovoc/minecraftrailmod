@@ -41,6 +41,7 @@ public final class RailMod implements ModInitializer {
 	public static void loadPacks() {
 		msr3.railmod.sound.SoundPacks.load(FabricLoader.getInstance().getConfigDir().resolve(MOD_ID).resolve("sound-packs"));
 		msr3.railmod.vehicle.CarEntity.forgetInteriors();
+		msr3.railmod.road.RoadPacks.load(FabricLoader.getInstance().getConfigDir().resolve(MOD_ID).resolve("road-packs"));
 		RtmPacks.load(FabricLoader.getInstance().getConfigDir().resolve(MOD_ID).resolve("rtm-packs"));
 	}
 

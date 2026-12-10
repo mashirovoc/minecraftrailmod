@@ -99,6 +99,19 @@ class TrainTest {
 	}
 
 	@Test
+	void aCrossingIsPassedByATrainStandingOnItOrComingToIt() {
+		Train train = Train.dispatch(network, formation(2), calls(a, b, depot), SETTINGS);
+		Vec ahead = new Vec(250, 0, 0);
+		assertFalse(train.passesWithin(ahead, 160, 5), "not yet moving");
+		for (int i = 0; i < 20 * 8; i++) {
+			train.tick(network, 0.05, 0);
+		}
+		assertTrue(train.passesWithin(ahead, 160, 5));
+		assertFalse(train.passesWithin(new Vec(250, 0, 40), 160, 5));
+		assertFalse(train.passesWithin(new Vec(800, 0, 0), 160, 5));
+	}
+
+	@Test
 	void comesHomeToTheSameSpotOfAOneWayDepot() {
 		// arrow east: the train goes out east and has to come back westwards
 		// arrow west: there is no way out westwards, so it leaves from the other end

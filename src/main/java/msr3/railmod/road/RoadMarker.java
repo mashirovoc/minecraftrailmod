@@ -6,10 +6,11 @@ import java.util.UUID;
 
 /**
  * Something placed on a road. It is kept by position, not by segment, so that splitting or redrawing a road
- * leaves it where it was. interval is the seconds between vehicles of a spawn marker.
+ * leaves it where it was. value depends on the kind: seconds between cars (SPAWN), km/h (SPEED), the signal's
+ * group (SIGNAL). name is a bus stop's or a depot's.
  */
-public record RoadMarker(UUID id, Kind kind, Vec position, int interval) {
+public record RoadMarker(UUID id, Kind kind, Vec position, int value, String name) {
 	public enum Kind {
-		SPAWN, DESPAWN
+		SPAWN, DESPAWN, SPEED, STOP, PRIORITY, SIGNAL, CROSSWALK, CROSSING, BUS_STOP, BUS_DEPOT
 	}
 }

@@ -1,54 +1,237 @@
 package msr3.railmod.road;
 
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityDimensions;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.MoverType;
+import net.minecraft.world.entity.Pose;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.Vec3;
 
-/** What is seen of a road vehicle; the simulation moves it. */
+import java.util.UUID;
+
+/** A car or bus. The simulation moves it, unless a player has taken the wheel. */
 public final class RoadCarEntity extends Entity {
+	private static final EntityDataAccessor<String> VEHICLE =
+			SynchedEntityData.defineId(RoadCarEntity.class, EntityDataSerializers.STRING);
+	private static final EntityDataAccessor<Boolean> BUS =
+			SynchedEntityData.defineId(RoadCarEntity.class, EntityDataSerializers.BOOLEAN);
 	private static final EntityDataAccessor<Integer> PAINT =
 			SynchedEntityData.defineId(RoadCarEntity.class, EntityDataSerializers.INT);
+	private static final EntityDataAccessor<Float> LENGTH =
+			SynchedEntityData.defineId(RoadCarEntity.class, EntityDataSerializers.FLOAT);
+	private static final EntityDimensions BUS_SIZE = EntityDimensions.scalable(2.5f, 3.0f);
+	private static final double TOP_SPEED = 60 / 3.6;
+
 	private int lerpSteps;
 	private double lerpX;
 	private double lerpY;
 	private double lerpZ;
 	private float lerpYaw;
 	private float lerpPitch;
+	/** Off the roads: it stands, or its driver steers it. */
+	private boolean drivable;
+	private UUID driver;
+	private double speed;
 
 	public RoadCarEntity(EntityType<? extends RoadCarEntity> type, Level level) {
 		super(type, level);
 		noPhysics = true;
 	}
 
+	public String vehicle() {
+		return entityData.get(VEHICLE);
+	}
+
+	public boolean bus() {
+		return entityData.get(BUS);
+	}
+
 	public int paint() {
 		return entityData.get(PAINT);
 	}
 
-	public void setPaint(int paint) {
-		entityData.set(PAINT, paint);
+	public float length() {
+		return entityData.get(LENGTH);
+	}
+
+	public void setVehicle(String id, boolean bus) {
+		entityData.set(VEHICLE, id);
+		entityData.set(BUS, bus);
+		entityData.set(PAINT, random.nextInt(1 << 20));
+		RoadPacks.Size size = id.isEmpty() ? bus ? RoadPacks.Size.BUS : RoadPacks.Size.CAR : RoadPacks.size(id);
+		entityData.set(LENGTH, (float) size.length());
+		refreshDimensions();
+	}
+
+	public boolean drivable() {
+		return drivable;
+	}
+
+	public void makeDrivable() {
+		drivable = true;
+		noPhysics = false;
+		speed = 0;
+	}
+
+	public boolean isDriver(Player player) {
+		return player.getUUID().equals(driver);
+	}
+
+	/** False when someone else is driving. A bus out on its route leaves it. */
+	public boolean takeOver(Player player) {
+		if (!bus() || driver != null && !driver.equals(player.getUUID())) {
+			return false;
+		}
+		if (!drivable) {
+			RoadTraffic.takeOver(this);
+			makeDrivable();
+		}
+		driver = player.getUUID();
+		return true;
+	}
+
+	public void letGo() {
+		driver = null;
+		speed = 0;
 	}
 
 	@Override
 	protected void defineSynchedData(SynchedEntityData.Builder builder) {
+		builder.define(VEHICLE, "");
+		builder.define(BUS, false);
 		builder.define(PAINT, 0);
+		builder.define(LENGTH, 4.4f);
+	}
+
+	@Override
+	public void onSyncedDataUpdated(EntityDataAccessor<?> key) {
+		super.onSyncedDataUpdated(key);
+		if (BUS.equals(key)) {
+			refreshDimensions();
+		}
+	}
+
+	@Override
+	public EntityDimensions getDimensions(Pose pose) {
+		return bus() ? BUS_SIZE : super.getDimensions(pose);
+	}
+
+	@Override
+	public float maxUpStep() {
+		return 1.0f;
+	}
+
+	@Override
+	public boolean isPickable() {
+		return !isRemoved() && bus();
+	}
+
+	@Override
+	public InteractionResult interact(Player player, InteractionHand hand) {
+		if (!bus() || player.getVehicle() != null) {
+			return InteractionResult.PASS;
+		}
+		if (player instanceof ServerPlayer) {
+			boolean key = player.getItemInHand(hand).is(Roads.BUS_KEY);
+			if (player.isSecondaryUseActive()) {
+				if (key && drivable && getPassengers().isEmpty()) {
+					discard();
+				}
+			} else if (player.startRiding(this) && key) {
+				takeOver(player);
+				player.displayClientMessage(Component.translatable("msr3railmod.road.drive_on"), true);
+			}
+		}
+		return InteractionResult.SUCCESS;
+	}
+
+	@Override
+	protected boolean canAddPassenger(Entity passenger) {
+		return getPassengers().size() < 24;
+	}
+
+	@Override
+	protected void positionRider(Entity passenger, Entity.MoveFunction move) {
+		// the driver at the front on the right; everyone else in two rows behind
+		double x;
+		double z;
+		if (passenger instanceof Player player && isDriver(player)) {
+			x = -0.65;
+			z = length() / 2 - 1.2;
+		} else {
+			int seat = Math.max(0, getPassengers().indexOf(passenger));
+			x = seat % 2 == 0 ? 0.65 : -0.65;
+			z = length() / 2 - 2.8 - seat / 2 * 0.9;
+		}
+		float yaw = getYRot() * Mth.DEG_TO_RAD;
+		double dx = x * Math.cos(yaw) - z * Math.sin(yaw);
+		double dz = x * Math.sin(yaw) + z * Math.cos(yaw);
+		move.accept(passenger, getX() + dx, getY() + 0.75, getZ() + dz);
 	}
 
 	@Override
 	public void tick() {
 		super.tick();
-		if (level().isClientSide && lerpSteps > 0) {
-			double t = 1.0 / lerpSteps;
-			setPos(getX() + (lerpX - getX()) * t, getY() + (lerpY - getY()) * t, getZ() + (lerpZ - getZ()) * t);
-			setYRot((float) (getYRot() + Mth.wrapDegrees(lerpYaw - getYRot()) * t));
-			setXRot((float) (getXRot() + (lerpPitch - getXRot()) * t));
-			lerpSteps--;
+		if (level().isClientSide) {
+			if (lerpSteps > 0) {
+				double t = 1.0 / lerpSteps;
+				setPos(getX() + (lerpX - getX()) * t, getY() + (lerpY - getY()) * t, getZ() + (lerpZ - getZ()) * t);
+				setYRot((float) (getYRot() + Mth.wrapDegrees(lerpYaw - getYRot()) * t));
+				setXRot((float) (getXRot() + (lerpPitch - getXRot()) * t));
+				lerpSteps--;
+			}
+		} else if (drivable) {
+			steer();
+		}
+	}
+
+	private void steer() {
+		ServerPlayer player = driver == null ? null : ((ServerLevel) level()).getServer().getPlayerList().getPlayer(driver);
+		if (driver != null && (player == null || player.getVehicle() != this
+				|| !player.getInventory().contains(stack -> stack.is(Roads.BUS_KEY)))) {
+			letGo();
+			player = null;
+		}
+		double dt = 0.05;
+		if (player == null) {
+			speed = 0;
+		} else {
+			var input = player.getLastClientInput();
+			if (input.forward()) {
+				speed += (speed < 0 ? 4 : 2) * dt;
+			} else if (input.backward()) {
+				// the brake, and from standing the reverse gear
+				speed -= (speed > 0 ? 4 : 1) * dt;
+			} else {
+				speed -= Math.signum(speed) * Math.min(Math.abs(speed), 0.4 * dt);
+			}
+			speed = Mth.clamp(speed, -3, TOP_SPEED);
+			double turn = (input.right() ? 1 : 0) - (input.left() ? 1 : 0);
+			setYRot((float) (getYRot() + turn * 35 * Mth.clamp(speed / 5, -1, 1) * dt));
+			if (tickCount % 5 == 0) {
+				player.displayClientMessage(Component.translatable("msr3railmod.road.speed",
+						Math.round(Math.abs(speed) * 3.6)), true);
+			}
+		}
+		float yaw = getYRot() * Mth.DEG_TO_RAD;
+		double fall = onGround() ? -0.05 : Math.max(-1, getDeltaMovement().y - 0.08);
+		setDeltaMovement(new Vec3(-Math.sin(yaw) * speed * dt, fall, Math.cos(yaw) * speed * dt));
+		move(MoverType.SELF, getDeltaMovement());
+		if (horizontalCollision) {
+			speed = 0;
 		}
 	}
 
@@ -60,6 +243,17 @@ public final class RoadCarEntity extends Entity {
 		lerpYaw = yaw;
 		lerpPitch = pitch;
 		lerpSteps = 3;
+	}
+
+	// never kept with the world (a type that cannot be saved at all could not be ridden)
+	@Override
+	public boolean shouldBeSaved() {
+		return false;
+	}
+
+	@Override
+	public boolean saveAsPassenger(CompoundTag tag) {
+		return false;
 	}
 
 	@Override

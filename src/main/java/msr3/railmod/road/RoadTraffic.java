@@ -1,5 +1,6 @@
 package msr3.railmod.road;
 
+import msr3.railmod.sim.TrainManager;
 import msr3.railmod.track.TrackNetwork;
 import msr3.railmod.track.Vec;
 import net.fabricmc.fabric.api.entity.event.v1.ServerEntityWorldChangeEvents;
@@ -11,15 +12,21 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.phys.AABB;
 
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.IdentityHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Random;
+import java.util.Set;
 import java.util.UUID;
 import java.util.WeakHashMap;
 
-/** Runs the road traffic near players: spawns, moves the seen vehicles, and clears the far ones. */
+/** Runs the road traffic near players: spawns cars and buses, closes crossings for trains, shows the vehicles. */
 public final class RoadTraffic {
 	private static final int MAX_CARS = 60;
 	private static final double NEAR = 160;
@@ -28,6 +35,13 @@ public final class RoadTraffic {
 		final RoadSim sim = new RoadSim(new Random());
 		final Map<RoadSim.Car, RoadCarEntity> seen = new IdentityHashMap<>();
 		final Map<UUID, Long> spawned = new HashMap<>();
+		/** Crossings closed, and until which tick at least. */
+		final Map<UUID, Long> closed = new HashMap<>();
+		final Set<RoadCarEntity> driven = new HashSet<>();
+		/** Departures already gone, and the car of each bus that is out. */
+		final Set<UUID> left = new HashSet<>();
+		final Map<UUID, RoadSim.Car> out = new HashMap<>();
+		long revision = -1;
 	}
 
 	private static final Map<ServerLevel, Traffic> LEVELS = new WeakHashMap<>();
@@ -39,6 +53,7 @@ public final class RoadTraffic {
 		ServerTickEvents.END_WORLD_TICK.register(RoadTraffic::tick);
 		ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> send(handler.getPlayer()));
 		ServerEntityWorldChangeEvents.AFTER_PLAYER_CHANGE_WORLD.register((player, from, to) -> send(player));
+		net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents.SERVER_STOPPED.register(server -> LEVELS.clear());
 	}
 
 	public static void sync(ServerLevel level) {
@@ -49,7 +64,25 @@ public final class RoadTraffic {
 		if (ServerPlayNetworking.canSend(player, RoadSyncPayload.TYPE)) {
 			var data = RoadData.get(player.serverLevel());
 			ServerPlayNetworking.send(player, new RoadSyncPayload(data.save(new CompoundTag(), player.registryAccess())));
+			Traffic traffic = LEVELS.get(player.serverLevel());
+			ServerPlayNetworking.send(player,
+					new RoadStatePayload(traffic == null ? List.of() : List.copyOf(traffic.closed.keySet())));
 		}
+	}
+
+	/** A player takes a bus off its route: the simulation lets go of it. */
+	static void takeOver(RoadCarEntity entity) {
+		Traffic traffic = LEVELS.get((ServerLevel) entity.level());
+		if (traffic == null) {
+			return;
+		}
+		for (var entry : List.copyOf(traffic.seen.entrySet())) {
+			if (entry.getValue() == entity) {
+				traffic.sim.remove(entry.getKey());
+				traffic.seen.remove(entry.getKey());
+			}
+		}
+		traffic.driven.add(entity);
 	}
 
 	private static boolean near(ServerLevel level, Vec at) {
@@ -57,30 +90,127 @@ public final class RoadTraffic {
 	}
 
 	private static void tick(ServerLevel level) {
-		Traffic traffic = LEVELS.get(level);
 		RoadData data = RoadData.get(level);
+		if (data.lines().segments().isEmpty()) {
+			return;
+		}
+		Traffic traffic = LEVELS.computeIfAbsent(level, l -> new Traffic());
+		RoadLayout layout = data.layout();
 		TrackNetwork roads = data.lines();
-		if (traffic == null) {
-			if (data.markers().isEmpty()) {
-				return;
-			}
-			traffic = new Traffic();
-			LEVELS.put(level, traffic);
+		if (traffic.revision != data.revision()) {
+			traffic.revision = data.revision();
+			traffic.sim.relaid();
 		}
 		long now = level.getGameTime();
-		for (RoadMarker marker : data.markers().values()) {
-			if (marker.kind() == RoadMarker.Kind.SPAWN && traffic.sim.cars().size() < MAX_CARS
-					&& now - traffic.spawned.getOrDefault(marker.id(), -100000L) >= marker.interval() * 20L
-					&& near(level, marker.position()) && traffic.sim.spawn(roads, marker.position()) != null) {
-				traffic.spawned.put(marker.id(), now);
+		crossings(level, data, traffic, now);
+		spawn(level, data, layout, traffic, now);
+		dispatch(data, layout, traffic);
+		traffic.sim.step(layout, surroundings(level, data, traffic, now), 0.05);
+		for (var car : List.copyOf(traffic.sim.cars())) {
+			if (!car.bus && !near(level, RoadSim.position(roads, car))) {
+				traffic.sim.remove(car);
 			}
 		}
-		traffic.sim.step(roads, data.markers(), 0.05);
-		traffic.sim.cars().removeIf(car -> !near(level, RoadSim.position(roads, car)));
+		show(level, roads, traffic);
+	}
+
+	/** Closed while a train stands on or is coming to the crossing, and two seconds after. */
+	private static void crossings(ServerLevel level, RoadData data, Traffic traffic, long now) {
+		var trains = TrainManager.trains(level);
+		boolean changed = false;
+		for (RoadMarker marker : data.markers().values()) {
+			if (marker.kind() == RoadMarker.Kind.CROSSING
+					&& trains.stream().anyMatch(t -> t.passesWithin(marker.position(), 160, 5))) {
+				changed |= traffic.closed.put(marker.id(), now + 40) == null;
+			}
+		}
+		changed |= traffic.closed.entrySet().removeIf(e -> e.getValue() < now || !data.markers().containsKey(e.getKey()));
+		if (changed) {
+			var state = new RoadStatePayload(List.copyOf(traffic.closed.keySet()));
+			level.players().stream().filter(p -> ServerPlayNetworking.canSend(p, RoadStatePayload.TYPE))
+					.forEach(p -> ServerPlayNetworking.send(p, state));
+		}
+	}
+
+	private static void spawn(ServerLevel level, RoadData data, RoadLayout layout, Traffic traffic, long now) {
+		Random random = new Random(now);
+		for (RoadMarker marker : data.markers().values()) {
+			if (marker.kind() == RoadMarker.Kind.SPAWN && traffic.sim.cars().stream().filter(c -> !c.bus).count() < MAX_CARS
+					&& now - traffic.spawned.getOrDefault(marker.id(), -100000L) >= marker.value() * 20L
+					&& near(level, marker.position())) {
+				String vehicle = RoadPacks.pick(random, false);
+				if (traffic.sim.spawn(layout.roads(), marker.position(), vehicle, false,
+						RoadPacks.size(vehicle).length()) != null) {
+					traffic.spawned.put(marker.id(), now);
+				}
+			}
+		}
+	}
+
+	/** Sends out the buses whose time has come; one not yet back goes when it is, up to ten minutes late. */
+	private static void dispatch(RoadData data, RoadLayout layout, Traffic traffic) {
+		double now = TrainManager.clock().at(java.time.Instant.now()).seconds() % 86400;
+		traffic.left.removeIf(id -> !data.departures().containsKey(id)
+				|| !BusTimes.due(data.departures().get(id).time(), now));
+		traffic.out.values().removeIf(car -> !traffic.sim.cars().contains(car));
+		for (BusDeparture departure : data.departures().values()) {
+			if (!BusTimes.due(departure.time(), now) || traffic.left.contains(departure.id())
+					|| traffic.out.containsKey(departure.bus())) {
+				continue;
+			}
+			BusUnit bus = data.buses().get(departure.bus());
+			BusRoute route = data.routes().get(departure.route());
+			if (bus == null || route == null) {
+				continue;
+			}
+			double length = bus.vehicle().isEmpty() ? RoadPacks.Size.BUS.length() : RoadPacks.size(bus.vehicle()).length();
+			RoadSim.Car car = traffic.sim.spawnBus(layout, bus.depot(), route, bus.vehicle(), length);
+			if (car != null) {
+				traffic.left.add(departure.id());
+				traffic.out.put(bus.id(), car);
+			}
+		}
+	}
+
+	private static RoadSim.Surroundings surroundings(ServerLevel level, RoadData data, Traffic traffic, long now) {
+		List<RoadSim.Obstacle> obstacles = new ArrayList<>();
+		for (ServerPlayer player : level.players()) {
+			if (!player.isSpectator() && player.getVehicle() == null) {
+				obstacles.add(new RoadSim.Obstacle(new Vec(player.getX(), player.getY(), player.getZ()), 0.5));
+			}
+		}
+		traffic.driven.removeIf(RoadCarEntity::isRemoved);
+		for (RoadCarEntity bus : traffic.driven) {
+			double yaw = bus.getYRot() * Mth.DEG_TO_RAD;
+			for (double along = -bus.length() / 2 + 1; along <= bus.length() / 2 - 1; along += 2.5) {
+				obstacles.add(new RoadSim.Obstacle(new Vec(bus.getX() - Math.sin(yaw) * along, bus.getY(),
+						bus.getZ() + Math.cos(yaw) * along), 1));
+			}
+		}
+		Set<UUID> busy = new HashSet<>();
+		for (RoadMarker marker : data.markers().values()) {
+			Vec at = marker.position();
+			if (marker.kind() == RoadMarker.Kind.CROSSWALK && near(level, at) && !level.getEntitiesOfClass(
+					LivingEntity.class, new AABB(at.x() - 3.5, at.y() - 1, at.z() - 3.5, at.x() + 3.5, at.y() + 2.5,
+							at.z() + 3.5), e -> !e.isSpectator()).isEmpty()) {
+				busy.add(marker.id());
+			}
+		}
+		return new RoadSim.Surroundings(marker -> switch (marker.kind()) {
+			case SIGNAL -> Signals.colour(marker.value(), now) != Signals.Colour.GREEN;
+			case CROSSWALK -> busy.contains(marker.id());
+			case CROSSING -> traffic.closed.containsKey(marker.id());
+			default -> false;
+		}, obstacles);
+	}
+
+	private static void show(ServerLevel level, TrackNetwork roads, Traffic traffic) {
+		var alive = new java.util.IdentityHashMap<RoadSim.Car, Boolean>();
+		traffic.sim.cars().forEach(c -> alive.put(c, true));
 		var gone = traffic.seen.entrySet().iterator();
 		while (gone.hasNext()) {
 			var entry = gone.next();
-			if (!traffic.sim.cars().contains(entry.getKey())) {
+			if (!alive.containsKey(entry.getKey())) {
 				entry.getValue().discard();
 				gone.remove();
 			}
@@ -97,7 +227,7 @@ public final class RoadTraffic {
 				entity.setXRot(pitch);
 			} else if (level.isPositionEntityTicking(BlockPos.containing(at.x(), at.y(), at.z()))) {
 				entity = new RoadCarEntity(Roads.CAR, level);
-				entity.setPaint(level.random.nextInt(1 << 20));
+				entity.setVehicle(car.vehicle, car.bus);
 				entity.moveTo(at.x(), at.y(), at.z(), yaw, pitch);
 				level.addFreshEntity(entity);
 				traffic.seen.put(car, entity);

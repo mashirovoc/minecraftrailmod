@@ -495,6 +495,26 @@ public final class Train {
 		signalSpeed = next.aspect() >= aspectSpeeds.length ? Double.POSITIVE_INFINITY : aspectSpeeds[next.aspect()];
 	}
 
+	/**
+	 * Whether the train covers the point, or while moving will reach it within 'ahead' metres of its way: what
+	 * lowers a level crossing's barriers.
+	 */
+	public boolean passesWithin(Vec point, double ahead, double radius) {
+		if (route == null) {
+			return false;
+		}
+		Route track = lookahead != null ? lookahead : route;
+		double half = formation.length() / 2;
+		double reach = half + (speed > 0.3 ? ahead : 0);
+		for (double d = -half; d <= reach; d += 3) {
+			Vec at = track.position(u + d);
+			if (Math.hypot(at.x() - point.x(), at.z() - point.z()) < radius && Math.abs(at.y() - point.y()) < 3) {
+				return true;
+			}
+		}
+		return false;
+	}
+
 	public SignalSystem.Occupant occupant() {
 		// a train that is not about to move claims no block ahead, so others can use the switches
 		boolean standing = phase == Phase.WAITING || phase == Phase.DOORS_OPEN;

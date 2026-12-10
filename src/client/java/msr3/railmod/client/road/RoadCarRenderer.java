@@ -18,6 +18,9 @@ final class RoadCarRenderer extends EntityRenderer<RoadCarEntity, RoadCarRendere
 		float yaw;
 		float pitch;
 		int paint;
+		boolean bus;
+		float length;
+		String vehicle = "";
 	}
 
 	private static final int[] PAINTS = {0xFFE8E8E8, 0xFF202428, 0xFFC02020, 0xFF2050A0, 0xFF909498, 0xFFE0B020};
@@ -37,6 +40,9 @@ final class RoadCarRenderer extends EntityRenderer<RoadCarEntity, RoadCarRendere
 		state.yaw = Mth.rotLerp(partialTick, car.yRotO, car.getYRot());
 		state.pitch = Mth.lerp(partialTick, car.xRotO, car.getXRot());
 		state.paint = car.paint();
+		state.bus = car.bus();
+		state.length = car.length();
+		state.vehicle = car.vehicle();
 	}
 
 	@Override
@@ -44,8 +50,31 @@ final class RoadCarRenderer extends EntityRenderer<RoadCarEntity, RoadCarRendere
 		matrices.pushPose();
 		matrices.mulPose(Axis.YP.rotationDegrees(-state.yaw));
 		matrices.mulPose(Axis.XP.rotationDegrees(state.pitch));
+		if (msr3.railmod.client.render.RoadModels.render(state.vehicle, matrices, consumers, light)) {
+			matrices.popPose();
+			super.render(state, matrices, consumers, light);
+			return;
+		}
 		VertexConsumer buffer = consumers.getBuffer(RenderType.entityCutoutNoCull(RoadClient.WHITE));
 		int paint = PAINTS[state.paint % PAINTS.length];
+		if (state.bus) {
+			float half = state.length / 2;
+			box(buffer, matrices, light, paint, -1.2f, 0.45f, -half, 1.2f, 1.5f, half);
+			box(buffer, matrices, light, 0xFF405868, -1.18f, 1.5f, -half + 0.05f, 1.18f, 2.5f, half - 0.05f);
+			box(buffer, matrices, light, 0xFFE8E8E8, -1.2f, 2.5f, -half, 1.2f, 3.0f, half);
+			for (float x : new float[] {-1.25f, 0.9f}) {
+				for (float z : new float[] {-half + 1.6f, half - 2.4f}) {
+					box(buffer, matrices, light, 0xFF101010, x, 0, z, x + 0.35f, 0.95f, z + 0.95f);
+				}
+			}
+			for (float x : new float[] {-0.95f, 0.65f}) {
+				box(buffer, matrices, 0xF000F0, 0xFFFFF4C8, x, 0.8f, half - 0.01f, x + 0.3f, 1.0f, half + 0.02f);
+				box(buffer, matrices, 0xF000F0, 0xFFFF2020, x, 0.8f, -half - 0.02f, x + 0.3f, 1.0f, -half + 0.01f);
+			}
+			matrices.popPose();
+			super.render(state, matrices, consumers, light);
+			return;
+		}
 		box(buffer, matrices, light, paint, -0.9f, 0.35f, -2.1f, 0.9f, 0.95f, 2.1f);
 		box(buffer, matrices, light, 0xFF405868, -0.82f, 0.95f, -1.2f, 0.82f, 1.45f, 0.8f);
 		box(buffer, matrices, light, paint, -0.84f, 1.45f, -1.15f, 0.84f, 1.55f, 0.7f);

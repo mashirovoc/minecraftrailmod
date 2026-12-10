@@ -105,6 +105,7 @@ public final class RailModClient implements ClientModInitializer {
 		ClientPlayNetworking.registerGlobalReceiver(ReloadPayload.TYPE, (payload, context) -> {
 			RailMod.loadPacks();
 			PackModels.clear();
+			msr3.railmod.client.render.RoadModels.clear();
 			TrackRenderer.invalidate();
 			TrackRenderer.reloadRails();
 			CarEffects.clear();
