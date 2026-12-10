@@ -130,6 +130,18 @@ public final class CarEntity extends Entity {
 	private static final EntityDataAccessor<Integer> END =
 			SynchedEntityData.defineId(CarEntity.class, EntityDataSerializers.INT);
 	/** Which train the car belongs to, so that a train sounds as one thing; 0 when unknown. */
+	private static final EntityDataAccessor<Boolean> RELEASING =
+			SynchedEntityData.defineId(CarEntity.class, EntityDataSerializers.BOOLEAN);
+
+	/** The brakes are letting go, which is heard just before the train moves. */
+	public boolean releasing() {
+		return entityData.get(RELEASING);
+	}
+
+	public void setReleasing(boolean releasing) {
+		entityData.set(RELEASING, releasing);
+	}
+
 	private static final EntityDataAccessor<Boolean> LIGHTS =
 			SynchedEntityData.defineId(CarEntity.class, EntityDataSerializers.BOOLEAN);
 	private static final EntityDataAccessor<Boolean> PANTOGRAPH =
@@ -198,6 +210,7 @@ public final class CarEntity extends Entity {
 		builder.define(END, 0);
 		builder.define(SIGN, 0);
 		builder.define(TRAIN, 0);
+		builder.define(RELEASING, false);
 		builder.define(LIGHTS, true);
 		builder.define(PANTOGRAPH, true);
 		builder.define(RIDERS, new CompoundTag());

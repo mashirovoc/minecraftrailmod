@@ -77,6 +77,12 @@ public final class Train {
 	private boolean reverses;
 	/** Seconds after stopping before the doors open. */
 	private static final double DOOR_DELAY = 2.5;
+	private static final double MIN_OPEN_SECONDS = 5;
+
+	/** The brakes are letting go: the train is about to move off. */
+	public boolean releasingBrakes() {
+		return phase == Phase.RUNNING && speed < 0.01 && release > 0;
+	}
 	private boolean flipped;
 	private double delay;
 	private Phase phase = Phase.RUNNING;
@@ -265,10 +271,14 @@ public final class Train {
 				}
 				timer -= dt;
 				waited += dt;
-				if (timer <= CLOSING_SECONDS && due(now, CLOSING_SECONDS + RELEASE_SECONDS)) {
+				// however late, the doors stay open long enough to get on and off
+				if (timer <= CLOSING_SECONDS && waited >= DOOR_DELAY + MIN_OPEN_SECONDS
+						&& due(now, CLOSING_SECONDS + RELEASE_SECONDS)) {
 					// changing ends at the same platform: the doors stay as they are
 					if (!(turnsHere(network) && planNext(network))) {
 						phase = Phase.DOORS_CLOSING;
+						// the doors get their full time to shut even when the stop itself ran out earlier
+						timer = Math.max(timer, CLOSING_SECONDS);
 					}
 				}
 			}

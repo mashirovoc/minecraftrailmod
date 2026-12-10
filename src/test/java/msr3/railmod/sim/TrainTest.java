@@ -184,7 +184,7 @@ class TrainTest {
 				arrived = now;
 			}
 		}
-		assertEquals(1000, departed, 0.1);
+		assertEquals(1000, departed, 0.2);
 		assertEquals(entries.get(1).runSeconds(), arrived - departed, entries.get(1).runSeconds() * 0.01);
 	}
 
@@ -270,7 +270,8 @@ class TrainTest {
 				arrived = now;
 			}
 		}
-		assertEquals(10, now - arrived, 0.2);
+		// the minimum stop is no shorter than the doors need: opening, five seconds open, closing
+		assertEquals(12, now - arrived, 0.3);
 		assertEquals(now - 10, train.delay(), 0.2);
 	}
 

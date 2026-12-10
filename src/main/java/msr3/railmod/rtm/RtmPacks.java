@@ -247,7 +247,8 @@ public final class RtmPacks {
 		return new RtmVehicle(id, pack, spec, part(body), List.copyOf(bogies),
 				List.copyOf(seats), cab, string(body, "rendererPath"), string(root, "soundScriptPath"),
 				string(root, "sound_Horn"),
-				string(root, "sound_DoorOpen"), string(root, "sound_DoorClose"), rollsign(root));
+				string(root, "sound_DoorOpen"), string(root, "sound_DoorClose"),
+				string(root, "sound_BrakeRelease"), rollsign(root));
 	}
 
 	private static RtmVehicle.Part part(JsonObject model) {

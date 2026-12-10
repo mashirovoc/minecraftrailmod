@@ -121,7 +121,7 @@ public final class StationInfo {
 			List<Stop> stops = service.stops().stream().filter(s -> !s.pass()).toList();
 			int at = -1;
 			for (int i = 0; i < stops.size(); i++) {
-				if (stops.get(i).platform().equals(link)) {
+				if (samePlatform(data, stops.get(i).platform(), platform)) {
 					at = i;
 				}
 			}
@@ -158,14 +158,27 @@ public final class StationInfo {
 		return tag;
 	}
 
+	/**
+	 * Whether a stop is at this platform: the same station and platform number. A platform may have several stop
+	 * markers (for trains of different lengths, or each way), and they are all one platform to its boards and doors.
+	 */
+	private static boolean samePlatform(NetworkData data, UUID stop, StationMarker platform) {
+		return data.network().marker(stop) instanceof StationMarker s && s.station().equals(platform.station())
+				&& s.platform().equals(platform.platform());
+	}
+
 	/** Whether a train stands at the platform with its doors open. */
 	public static boolean doorsOpen(ServerLevel level, UUID link) {
 		if (link == null) {
 			return false;
 		}
-		var network = NetworkData.get(level).network();
+		NetworkData data = NetworkData.get(level);
+		var network = data.network();
+		if (!(network.marker(link) instanceof StationMarker platform)) {
+			return false;
+		}
 		for (Train train : TrainManager.trains(level)) {
-			if (train.phase() == Train.Phase.DOORS_OPEN && link.equals(train.currentStop())
+			if (train.phase() == Train.Phase.DOORS_OPEN && samePlatform(data, train.currentStop(), platform)
 					&& (train.doorsOpen(network, true) || train.doorsOpen(network, false))) {
 				return true;
 			}

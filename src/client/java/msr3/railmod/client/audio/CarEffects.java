@@ -45,6 +45,7 @@ public final class CarEffects {
 		int soundDoors;
 		/** The doors as the chime last saw them. */
 		int chimed;
+		boolean releasing;
 		/** Ticks left in which one-off sounds are dropped, while the script catches up with the doors. */
 		int settling = 10;
 	}
@@ -225,6 +226,7 @@ public final class CarEffects {
 		RtmVehicle vehicle = RtmPacks.vehicles().get(car.model());
 		// the chimes named in the vehicle's own file are played by the mod, as RTM does; scripts only add to them
 		boolean chimes = vehicle != null && chime(client, voice, vehicle, doors(car));
+		brakes(client, voice, vehicle, car.releasing());
 		ScriptHost host = vehicle == null ? null : script(vehicle, vehicle.soundScript());
 		if (host != null) {
 			// sound scripts expect one side to change at a time: step through in two ticks
@@ -262,6 +264,19 @@ public final class CarEffects {
 			PLAYED.add(event.location().toString());
 			voice.lastDoors = doors;
 		}
+	}
+
+	/** The brakes letting go, just before a train moves off: the pack's own sound, or else a hiss of air. */
+	private static void brakes(Minecraft client, Voice voice, RtmVehicle vehicle, boolean releasing) {
+		if (releasing && !voice.releasing && voice.settling == 0) {
+			byte[] data = vehicle == null || vehicle.brakeRelease().isEmpty() ? null
+					: PackSounds.bytes(vehicle.pack(), vehicle.brakeRelease());
+			client.getSoundManager().play(CarSound
+					.moving(() -> voice.at, SoundEvents.FIRE_EXTINGUISH, data, false, data == null ? 0.35f : 1, data == null ? 1.4f : 1)
+					.heardUpTo(Falloff.DOORS));
+			PLAYED.add("brake_release");
+		}
+		voice.releasing = releasing;
 	}
 
 	/** Plays the vehicle's door chime when its doors have just moved; false if it has none. */
