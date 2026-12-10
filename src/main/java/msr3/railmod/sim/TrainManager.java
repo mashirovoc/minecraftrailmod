@@ -410,6 +410,9 @@ public final class TrainManager {
 	public static void input(ServerPlayer player, DriveInputPayload.Action action) {
 		Running running = ridden(player);
 		if (running == null) {
+			if (action == DriveInputPayload.Action.TOGGLE) {
+				player.displayClientMessage(Component.translatable("msr3railmod.drive.front_only"), true);
+			}
 			return;
 		}
 		Train train = running.train;
@@ -417,6 +420,8 @@ public final class TrainManager {
 		if (action == DriveInputPayload.Action.TOGGLE) {
 			if (driving) {
 				stopDriving(player.serverLevel(), running);
+			} else if (!hasKey(player)) {
+				player.displayClientMessage(Component.translatable("msr3railmod.drive.no_key"), true);
 			} else if (train.phase() == Train.Phase.WAITING) {
 				player.displayClientMessage(Component.translatable("msr3railmod.drive.waiting"), true);
 			} else if (running.driver != null) {
@@ -451,6 +456,11 @@ public final class TrainManager {
 		}
 	}
 
+	/** Driving by hand takes the master controller key. */
+	private static boolean hasKey(ServerPlayer player) {
+		return player.getInventory().contains(stack -> stack.is(msr3.railmod.item.RailItems.MASTER_KEY));
+	}
+
 	private static void stopDriving(ServerLevel level, Running running) {
 		ServerPlayer player = level.getServer().getPlayerList().getPlayer(running.driver);
 		running.driver = null;
@@ -471,7 +481,7 @@ public final class TrainManager {
 			return;
 		}
 		ServerPlayer player = level.getServer().getPlayerList().getPlayer(running.driver);
-		if (player == null || ridden(player) != running) {
+		if (player == null || ridden(player) != running || !hasKey(player)) {
 			stopDriving(level, running);
 			return;
 		}

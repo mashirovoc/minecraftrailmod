@@ -411,7 +411,10 @@ public final class CarEntity extends Entity {
 
 	@Override
 	public InteractionResult interact(Player player, InteractionHand hand) {
-		if (player.isSecondaryUseActive() || !canAddPassenger(player)) {
+		// aboard with the master key in hand, a click is for the key, not for moving to another car
+		boolean keyAboard = player.getVehicle() instanceof CarEntity
+				&& player.getItemInHand(hand).is(msr3.railmod.item.RailItems.MASTER_KEY);
+		if (keyAboard || player.isSecondaryUseActive() || !canAddPassenger(player)) {
 			return InteractionResult.PASS;
 		}
 		if (!level().isClientSide) {

@@ -112,6 +112,7 @@ public final class FeatureClientTest implements FabricClientGameTest {
 			for (var entity : server.overworld().getAllEntities()) {
 				if (entity instanceof CarEntity car && car.lead()) {
 					player.startRiding(car, true);
+					player.getInventory().add(new net.minecraft.world.item.ItemStack(msr3.railmod.item.RailItems.MASTER_KEY));
 					LOG.info("boarding {}", car);
 				}
 			}

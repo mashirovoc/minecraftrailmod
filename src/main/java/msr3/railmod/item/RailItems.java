@@ -24,6 +24,7 @@ public final class RailItems {
 	public static final Item SIGNAL_MARKER = marker("signal_marker", MarkerSettingsPayload.Kind.SIGNAL);
 	public static final Item SPOT_MARKER = marker("spot_marker", MarkerSettingsPayload.Kind.SPOT);
 	public static final Item DIRECTION_MARKER = marker("direction_marker", MarkerSettingsPayload.Kind.DIRECTION);
+	public static final Item MASTER_KEY = register("master_key", MasterKeyItem::new);
 	public static final Item SIGNAL_LINK = register("signal_link", SignalLinkItem::new);
 	public static final Item MARKER_EDIT_TOOL = register("marker_edit_tool", MarkerEditItem::new);
 	public static final Item DEPOT_TOOL = register("depot_tool", DepotToolItem::new);
@@ -79,6 +80,7 @@ public final class RailItems {
 							output.accept(msr3.railmod.fare.FareItems.IC_CARD);
 							msr3.railmod.fare.FareItems.MONEY.forEach(output::accept);
 							output.accept(DEPOT_TOOL);
+							output.accept(MASTER_KEY);
 							output.accept(SCHEDULE_TOOL);
 						})
 						.build());

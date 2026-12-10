@@ -393,10 +393,11 @@ public final class Demo {
 				// face the way the train goes, then take the seat
 				player.connection.teleport(car.getX(), car.getY() + 1, car.getZ(), car.getYRot(), 5);
 				player.startRiding(car, true);
+				player.getInventory().add(new net.minecraft.world.item.ItemStack(msr3.railmod.item.RailItems.MASTER_KEY));
 				TrainManager.input(player, DriveInputPayload.Action.TOGGLE);
 				for (String line : new String[] {
 						"【手動運転】 ← と → を1回ずつ押してドアを閉める → ↑ を何回か押して発車",
-						"↑ 加速側  ↓ ブレーキ側  B 非常ブレーキ  H 警笛  G 自動運転に戻す",
+						"↑ 加速側  ↓ ブレーキ側  B 非常ブレーキ  H 警笛  マスコンキーを右クリックで自動運転に戻す",
 						"駅は画面左上の「あと○m」が0付近で停める。やり直しは /rail demo",
 						"Webマップと編集画面は /rail web"}) {
 					player.sendSystemMessage(Component.literal(line));

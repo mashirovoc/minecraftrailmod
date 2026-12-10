@@ -21,7 +21,6 @@ public final class DriveControls {
 	}
 
 	static void register() {
-		key(Action.TOGGLE, GLFW.GLFW_KEY_G);
 		key(Action.POWER, GLFW.GLFW_KEY_UP);
 		key(Action.BRAKE, GLFW.GLFW_KEY_DOWN);
 		key(Action.EMERGENCY, GLFW.GLFW_KEY_B);

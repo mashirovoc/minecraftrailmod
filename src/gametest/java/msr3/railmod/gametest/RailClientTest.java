@@ -510,6 +510,8 @@ public final class RailClientTest implements FabricClientGameTest {
 		context.waitTicks(10);
 		context.getInput().pressMouse(1);
 		context.waitTicks(20);
+		world.getServer().runCommand("give @a msr3railmod:master_key");
+		context.waitTicks(5);
 		drive(Action.TOGGLE, 1);
 		check(context.computeOnClient(client -> DriveHud.state().manual()), "took over the driving");
 		drive(Action.DOOR_LEFT, 1);
@@ -548,7 +550,13 @@ public final class RailClientTest implements FabricClientGameTest {
 
 	private void drive(Action action, int times) {
 		for (int i = 0; i < times; i++) {
-			context.getInput().pressKey(DriveControls.KEYS.get(action));
+			if (action == Action.TOGGLE) {
+				// taking over has no key binding: it is the master key's use
+				context.runOnClient(client -> net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking
+						.send(new msr3.railmod.net.DriveInputPayload(action)));
+			} else {
+				context.getInput().pressKey(DriveControls.KEYS.get(action));
+			}
 			context.waitTicks(2);
 		}
 		context.waitTicks(6);
