@@ -90,6 +90,11 @@ public final class RailModClient implements ClientModInitializer {
 			}
 		};
 		CarEffects.register();
+		msr3.railmod.client.audio.SpeakerSounds.register();
+		net.minecraft.client.renderer.blockentity.BlockEntityRenderers.register(msr3.railmod.sound.Speakers.ENTITY,
+				msr3.railmod.client.render.SpeakerRenderer::new);
+		net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking.registerGlobalReceiver(msr3.railmod.sound.SpeakerPayload.TYPE,
+				(payload, context) -> context.client().setScreen(new msr3.railmod.client.gui.SpeakerScreen(payload)));
 		net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking.registerGlobalReceiver(msr3.railmod.fare.PickPayload.TYPE,
 				(payload, context) -> context.client().setScreen(new msr3.railmod.client.gui.PickScreen(payload)));
 		msr3.railmod.client.ClientWalking.register();

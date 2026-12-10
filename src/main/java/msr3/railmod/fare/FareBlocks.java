@@ -62,7 +62,7 @@ public final class FareBlocks {
 		@Override
 		public InteractionResult useOn(net.minecraft.world.item.context.UseOnContext context) {
 			var player = context.getPlayer();
-			if (player != null && player.isShiftKeyDown()) {
+			if (player != null && player.isShiftKeyDown() && Looks.kindOf(getBlock().defaultBlockState()) >= 0) {
 				list(player, context.getItemInHand());
 				return InteractionResult.SUCCESS;
 			}
@@ -72,7 +72,7 @@ public final class FareBlocks {
 		@Override
 		public InteractionResult use(net.minecraft.world.level.Level level, net.minecraft.world.entity.player.Player player,
 				net.minecraft.world.InteractionHand hand) {
-			if (player.isShiftKeyDown()) {
+			if (player.isShiftKeyDown() && Looks.kindOf(getBlock().defaultBlockState()) >= 0) {
 				list(player, player.getItemInHand(hand));
 				return InteractionResult.SUCCESS;
 			}

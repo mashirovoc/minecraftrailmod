@@ -547,6 +547,11 @@ public final class Train {
 		speed = 0;
 	}
 
+	/** Metres still to run to the stop being approached. */
+	public double distanceToStop() {
+		return route.length() - u;
+	}
+
 	public Formation formation() {
 		return formation;
 	}

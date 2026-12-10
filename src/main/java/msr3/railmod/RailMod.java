@@ -39,6 +39,7 @@ public final class RailMod implements ModInitializer {
 
 	/** Vehicle packs live in config/msr3railmod/rtm-packs (SPEC §10.2). */
 	public static void loadPacks() {
+		msr3.railmod.sound.SoundPacks.load(FabricLoader.getInstance().getConfigDir().resolve(MOD_ID).resolve("sound-packs"));
 		msr3.railmod.vehicle.CarEntity.forgetInteriors();
 		RtmPacks.load(FabricLoader.getInstance().getConfigDir().resolve(MOD_ID).resolve("rtm-packs"));
 	}
@@ -73,6 +74,7 @@ public final class RailMod implements ModInitializer {
 		FareBlocks.register();
 		Shop.register();
 		msr3.railmod.station.StationBlocks.register();
+		msr3.railmod.sound.Speakers.register();
 		msr3.railmod.signal.SignalBlocks.register();
 		msr3.railmod.vehicle.Walking.register();
 		RailNetworking.register();

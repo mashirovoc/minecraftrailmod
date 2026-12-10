@@ -12,3 +12,6 @@ REF/
 
 # third-party packs the user keeps next to the project; never redistributed
 msr3packs/
+
+# tool dependencies
+node_modules/

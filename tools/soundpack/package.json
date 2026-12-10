@@ -1,0 +1,10 @@
+{
+  "name": "msr3-soundpack",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "fflate": "0.8.2",
+    "mpg123-decoder": "1.0.3",
+    "wasm-media-encoders": "0.7.0"
+  }
+}

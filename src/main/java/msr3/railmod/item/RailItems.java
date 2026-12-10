@@ -64,6 +64,7 @@ public final class RailItems {
 							output.accept(msr3.railmod.signal.SignalBlocks.BLOCK);
 							output.accept(SIGNAL_LINK);
 							output.accept(msr3.railmod.station.StationBlocks.SIGNAL_HEAD);
+							output.accept(msr3.railmod.sound.Speakers.SPEAKER);
 							output.accept(msr3.railmod.station.StationBlocks.SIGN_A);
 							output.accept(msr3.railmod.station.StationBlocks.SIGN_B);
 							output.accept(msr3.railmod.station.StationBlocks.BOARD_A);
