@@ -63,6 +63,7 @@ final class NetworkNbt {
 			network.putMarker(new RouteMarker(t.getUUID("id"), t.getUUID("segment"), t.getDouble("s"),
 					direction(t), t.getUUID("creator"), t.getLong("createdAt")));
 		}
+		msr3.railmod.build.PlatformNbt.read(tag, "platforms").forEach(p -> network.platforms().put(p.id(), p));
 		for (Tag entry : tag.getList("formations", Tag.TAG_COMPOUND)) {
 			CompoundTag t = (CompoundTag) entry;
 			// worlds saved before free assembly stored a car count with head and middle models
@@ -150,6 +151,7 @@ final class NetworkNbt {
 		tag.put("spotMarkers", spots);
 		tag.put("routeMarkers", routes);
 		tag.put("directionMarkers", directions);
+		tag.put("platforms", msr3.railmod.build.PlatformNbt.write(network.platforms().values()));
 
 		ListTag list = new ListTag();
 		for (Formation formation : formations.values()) {

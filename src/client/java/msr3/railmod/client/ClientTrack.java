@@ -16,6 +16,8 @@ public final class ClientTrack {
 	private static double gauge = 1.067;
 	private static Anchor start;
 	private static Map<UUID, Integer> aspects = Map.of();
+	/** The platforms to draw. */
+	public static final java.util.List<msr3.railmod.track.PlatformStrip> PLATFORMS = new java.util.ArrayList<>();
 
 	private ClientTrack() {
 	}

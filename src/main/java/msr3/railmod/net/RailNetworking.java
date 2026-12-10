@@ -78,6 +78,7 @@ public final class RailNetworking {
 		}
 		TrackNetwork network = NetworkData.get(player.serverLevel()).network();
 		var track = RailMod.config().track;
+		platforms(player, network);
 		boolean first = true;
 		for (var nodes : batches(network.nodes())) {
 			ServerPlayNetworking.send(player, new NetworkSyncPayload(first, track.minRadius, track.maxGradePermille,
@@ -91,6 +92,15 @@ public final class RailNetworking {
 		for (var markers : batches(network.markers())) {
 			ServerPlayNetworking.send(player, new NetworkSyncPayload(false, track.minRadius, track.maxGradePermille,
 					track.gaugeMm, List.of(), List.of(), markers));
+		}
+	}
+
+	private static void platforms(ServerPlayer player, TrackNetwork network) {
+		var all = new java.util.ArrayList<>(network.platforms().values());
+		for (int i = 0; i == 0 || i < all.size(); i += 20) {
+			var data = new net.minecraft.nbt.CompoundTag();
+			data.put("platforms", msr3.railmod.build.PlatformNbt.write(all.subList(i, Math.min(all.size(), i + 20))));
+			ServerPlayNetworking.send(player, new msr3.railmod.build.PlatformsPayload(i == 0, data));
 		}
 	}
 

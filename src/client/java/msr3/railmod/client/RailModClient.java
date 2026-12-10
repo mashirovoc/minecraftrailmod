@@ -131,6 +131,13 @@ public final class RailModClient implements ClientModInitializer {
 			}
 		});
 		msr3.railmod.build.PlatformTool.openSettings = player -> Minecraft.getInstance().setScreen(new msr3.railmod.client.gui.PlatformScreen());
+		net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking.registerGlobalReceiver(msr3.railmod.build.PlatformsPayload.TYPE,
+				(payload, context) -> {
+					if (payload.first()) {
+						ClientTrack.PLATFORMS.clear();
+					}
+					ClientTrack.PLATFORMS.addAll(msr3.railmod.build.PlatformNbt.read(payload.data(), "platforms"));
+				});
 		MarkerToolItem.openSettings = (player, kind) -> Minecraft.getInstance().setScreen(new MarkerScreen(kind));
 	}
 }

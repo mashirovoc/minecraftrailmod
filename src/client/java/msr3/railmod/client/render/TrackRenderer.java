@@ -115,6 +115,8 @@ public final class TrackRenderer {
 			}
 		}
 
+		PlatformMesh.render(context, matrices, consumers, camera, range);
+
 		Item held = client.player.getMainHandItem().getItem();
 		if (!(held instanceof RailToolItem)) {
 			held = client.player.getOffhandItem().getItem();

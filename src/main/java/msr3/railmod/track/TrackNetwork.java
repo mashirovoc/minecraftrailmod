@@ -17,6 +17,12 @@ public final class TrackNetwork {
 	private final Map<UUID, TrackNode> nodes = new LinkedHashMap<>();
 	private final Map<UUID, TrackSegment> segments = new LinkedHashMap<>();
 	private final Map<UUID, Marker> markers = new LinkedHashMap<>();
+	public static final int MAX_PLATFORMS = 500;
+	private final Map<UUID, PlatformStrip> platforms = new LinkedHashMap<>();
+
+	public Map<UUID, PlatformStrip> platforms() {
+		return platforms;
+	}
 	private final Map<UUID, TrackCurve> curves = new HashMap<>();
 
 	public Collection<TrackNode> nodes() {

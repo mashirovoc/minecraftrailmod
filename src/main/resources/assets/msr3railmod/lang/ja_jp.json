@@ -268,5 +268,5 @@
   "block.msr3railmod.platform_block": "ホームブロック(0.25m刻み)",
   "block.msr3railmod.fluorescent_lamp": "蛍光灯",
   "item.msr3railmod.platform_tool": "ホーム設置ツール",
-  "msr3railmod.tool.platform": "ホーム: %sブロックを変更しました"
+  "msr3railmod.tool.platform": "ホーム: %s本を変更しました"
 }

@@ -268,5 +268,5 @@
   "block.msr3railmod.platform_block": "Platform Block",
   "block.msr3railmod.fluorescent_lamp": "Fluorescent Lamp",
   "item.msr3railmod.platform_tool": "Platform Tool",
-  "msr3railmod.tool.platform": "Platform: %s blocks changed"
+  "msr3railmod.tool.platform": "Platform: %s changed"
 }
