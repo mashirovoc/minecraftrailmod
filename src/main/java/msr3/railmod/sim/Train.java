@@ -203,6 +203,8 @@ public final class Train {
 			return false;
 		}
 		RoutePoint here = route.point(route.length());
+		// a driver may have stopped past or short of the mark: carry on from there, not from the mark
+		double over = u - route.length();
 		if (turnsInPlace(network, here, targets)) {
 			flipped = !flipped;
 			route = RoutePlanner.standing(network, here.reversed(), formation.length() / 2);
@@ -215,6 +217,7 @@ public final class Train {
 			lookahead = RoutePlanner.lookahead(network, route, 2000);
 			keepDoors = true;
 			arrive(network);
+			u = -over;
 			keepDoors = false;
 			return true;
 		}
@@ -226,8 +229,10 @@ public final class Train {
 				return false;
 			}
 			flipped = !flipped;
+			over = -over;
 		}
 		start(network, next);
+		u = over;
 		return true;
 	}
 
@@ -394,7 +399,7 @@ public final class Train {
 	}
 
 	private void arrive(TrackNetwork network) {
-		u = manual ? u : route.length();
+		u = manual ? u : Math.max(u, route.length());
 		speed = 0;
 		released = false;
 		release = -1;
@@ -429,6 +434,9 @@ public final class Train {
 		speed = applied <= 0 && next <= 0.05 ? 0 : Math.max(0, Math.min(vehicle.maxSpeed(), next));
 		moveForward(speed * dt);
 
+		if (u > route.length() + STOP_WINDOW) {
+			overrun(network);
+		}
 		double limit = route.length() + Math.min(formation.length() / 2, 15);
 		if (u >= limit) {
 			u = limit;
@@ -437,6 +445,28 @@ public final class Train {
 		if (speed == 0 && u >= route.length() - STOP_WINDOW) {
 			arrive(network);
 		}
+	}
+
+	/**
+	 * Past the platform: that stop is given up and the next one is the target, without the train moving back. At
+	 * the last stop, or where the line only goes back, it stays the target.
+	 */
+	private void overrun(TrackNetwork network) {
+		if (index + 1 >= calls.size() || !(network.marker(calls.get(index).target()) instanceof StationMarker)) {
+			return;
+		}
+		List<Marker> targets = targets(network, calls.get(index + 1));
+		Route next = targets == null ? null
+				: RoutePlanner.plan(network, route.point(route.length()), targets, formation.length() / 2);
+		if (next == null) {
+			return;
+		}
+		double over = u - route.length();
+		double rolling = speed;
+		index++;
+		start(network, next);
+		u = over;
+		speed = rolling;
 	}
 
 	/** At a platform in manual: the driver works the doors and starts with power. */

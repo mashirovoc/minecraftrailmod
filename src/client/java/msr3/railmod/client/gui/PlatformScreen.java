@@ -40,7 +40,7 @@ public final class PlatformScreen extends Screen {
 				.bounds(width / 2 - 110, 30, 220, 20).build());
 		row(54, "長さ " + s.length() + " m", 10, d -> set(new PlatformPayload(s.side(), s.length() + d, s.width(), s.height(), s.gap(), s.remove())));
 		row(78, "幅 " + s.width() + " m", 1, d -> set(new PlatformPayload(s.side(), s.length(), s.width() + d, s.height(), s.gap(), s.remove())));
-		row(102, "高さ " + s.height() / 4.0 + " m(レールから)", 1, d -> set(new PlatformPayload(s.side(), s.length(), s.width(), s.height() + d, s.gap(), s.remove())));
+		row(102, "高さ " + s.height() / 10.0 + " m(レールから)", 1, d -> set(new PlatformPayload(s.side(), s.length(), s.width(), s.height() + d, s.gap(), s.remove())));
 		row(126, "線路中心から " + s.gap() / 4.0 + " m", 1, d -> set(new PlatformPayload(s.side(), s.length(), s.width(), s.height(), s.gap() + d, s.remove())));
 		addRenderableWidget(Button.builder(Component.literal(s.remove() ? "モード: ホームを消す" : "モード: ホームを置く"), b -> set(
 				new PlatformPayload(s.side(), s.length(), s.width(), s.height(), s.gap(), !s.remove())))

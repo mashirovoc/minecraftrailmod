@@ -151,6 +151,8 @@ function __bogie() {
 function __entity() {
 	var map = __dataMap(__state.id);
 	var read = function (id) { return __state.data[id] || 0; };
+	// the mod's horn key, passed on as the pack's own
+	map.setBoolean("isPushHorn", !!read(18));
 	var self;
 	var panto = read(6) ? 40 : 0;
 	self = {

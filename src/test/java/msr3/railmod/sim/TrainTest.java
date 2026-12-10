@@ -83,6 +83,22 @@ class TrainTest {
 	}
 
 	@Test
+	void aDriverWhoRunsPastAStopGoesOnToTheNextWithoutBeingPulledBack() {
+		Train train = Train.dispatch(network, formation(2), calls(a, b, depot), SETTINGS);
+		train.setManual(true, 5);
+		train.setNotch(4);
+		double x = train.carPose(0)[0].x();
+		for (int i = 0; i < 20 * 300 && x < 400; i++) {
+			train.tick(network, 0.05, 0);
+			double now = train.carPose(0)[0].x();
+			assertTrue(now >= x - 1e-6, "pulled back from " + x + " to " + now);
+			x = now;
+		}
+		assertTrue(x >= 400, "stuck at " + x);
+		assertEquals(b, train.currentStop());
+	}
+
+	@Test
 	void comesHomeToTheSameSpotOfAOneWayDepot() {
 		// arrow east: the train goes out east and has to come back westwards
 		// arrow west: there is no way out westwards, so it leaves from the other end

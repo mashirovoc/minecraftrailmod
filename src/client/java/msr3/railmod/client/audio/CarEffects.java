@@ -39,6 +39,7 @@ public final class CarEffects {
 		final Map<String, Long> last = new HashMap<>();
 		/** Where the nearest car of the train is; null once the train is gone. */
 		Vec3 at;
+		boolean horn;
 		/** The model whose script is running. */
 		String model;
 		int lastDoors;
@@ -51,6 +52,8 @@ public final class CarEffects {
 	}
 
 	private static final Map<Integer, Voice> VOICES = new HashMap<>();
+	/** Cars whose horn is being held, until which tick. */
+	private static final Map<Integer, Long> HORNS = new HashMap<>();
 	/** Trains heard at once. */
 	private static final int HEARD = 3;
 	private static final Set<Integer> KNOWN = new HashSet<>();
@@ -165,6 +168,7 @@ public final class CarEffects {
 				silence(voice);
 			}
 			voice.model = speaker.model();
+			voice.horn = cars.stream().anyMatch(x -> HORNS.getOrDefault(x.getId(), 0L) > tick);
 			voice.at = new Vec3(closest.getX(), closest.getY() + 1.5, closest.getZ());
 			sound(client, key, voice, speaker);
 			voice.settling = Math.max(0, voice.settling - 1);
@@ -179,7 +183,7 @@ public final class CarEffects {
 	}
 
 	private static ScriptHost.State state(CarEntity car) {
-		int[] data = new int[18];
+		int[] data = new int[19];
 		data[16] = Math.round(60 * car.doorProgress(car.reversed(), 1));
 		data[17] = Math.round(60 * car.doorProgress(!car.reversed(), 1));
 		data[0] = car.lead() ? 0 : 1;
@@ -189,6 +193,17 @@ public final class CarEffects {
 		data[8] = car.sign();
 		data[13] = car.end() != 0 ? 1 : 0;
 		return new ScriptHost.State(car.getId(), tick, data, car.speed(), car.notch());
+	}
+
+	private static boolean scriptsHorn(RtmVehicle vehicle) {
+		if (script(vehicle, vehicle.soundScript()) == null) {
+			return false;
+		}
+		try {
+			return PackFiles.text(PackFiles.read(vehicle.pack(), vehicle.soundScript())).contains("isPushHorn");
+		} catch (IOException e) {
+			return false;
+		}
 	}
 
 	private static ScriptHost script(RtmVehicle vehicle, String file) {
@@ -238,6 +253,7 @@ public final class CarEffects {
 			// the script keeps its memory by train, not by car
 			ScriptHost.State state = new ScriptHost.State(key, of.tick(), of.data(), of.speedKmh(), of.notch());
 			state.data()[4] = voice.soundDoors;
+			state.data()[18] = voice.horn ? 1 : 0;
 			List<ScriptHost.Sound> commands = host.sounds(state);
 			if (commands != null) {
 				// a script that stops a loop and starts it again in one step means to keep it going
@@ -381,6 +397,12 @@ public final class CarEffects {
 			return;
 		}
 		RtmVehicle vehicle = RtmPacks.vehicles().get(car.model());
+		if (vehicle != null && vehicle.horn().isEmpty() && scriptsHorn(vehicle)) {
+			// the pack's sound script plays it: hold its horn key for a second
+			HORNS.put(carId, tick + 20);
+			PLAYED.add("horn");
+			return;
+		}
 		byte[] data = vehicle == null || vehicle.horn().isEmpty() ? null
 				: PackSounds.bytes(vehicle.pack(), vehicle.horn());
 		client.getSoundManager().play((data != null ? CarSound.ofPack(car, data, false, 1, 1)
