@@ -221,6 +221,13 @@ public final class CarEffects {
 		}
 	}
 
+	/** The packs' compressors are far louder than the rest of the train: turned down. */
+	private static float level(ScriptHost.Sound command) {
+		String name = command.sound().toLowerCase(java.util.Locale.ROOT);
+		boolean compressor = name.contains("_cp") || name.contains("comp");
+		return compressor ? command.volume() * 0.25f : command.volume();
+	}
+
 	private static void apply(Minecraft client, CarEntity car, RtmVehicle vehicle, ScriptHost.Sound command) {
 		if (command.stop()) {
 			CarSound playing = LOOPS.remove(command.sound());
@@ -232,10 +239,10 @@ public final class CarEffects {
 		java.util.function.Supplier<CarSound> create = () -> {
 			byte[] data = PackSounds.bytes(vehicle.pack(), command.sound());
 			return data == null ? null
-					: CarSound.ofPack(car, data, command.loop(), command.volume(), command.pitch());
+					: CarSound.ofPack(car, data, command.loop(), level(command), command.pitch());
 		};
 		if (command.loop()) {
-			loop(client, command.sound(), create, command.volume(), command.pitch());
+			loop(client, command.sound(), create, level(command), command.pitch());
 		} else if (command.volume() > 0.02f && settling == 0 && tick - LAST.getOrDefault(command.sound(), -1000L) > 60) {
 			// the same one-off sound is not repeated within three seconds: a script may ask for it every step
 			LAST.put(command.sound(), tick);

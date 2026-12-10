@@ -211,6 +211,9 @@ public final class StationRenderer implements BlockEntityRenderer<MachineEntity>
 		double h = height / 100;
 		box(matrices, consumers, light, 0xFF505050, -0.04, 0, -0.04, 0.04, top - h / 2, 0.04);
 		box(matrices, consumers, light, 0xFF181818, -w / 2, top - h, -0.06, w / 2, top, 0.07);
+		// the lamps sit just in front of the housing, not inside it
+		matrices.pushPose();
+		matrices.translate(0, 0, 0.072);
 		PanelDraw dim = new PanelDraw(matrices, consumers, font, light, -w / 2, top, 100);
 		PanelDraw glow = new PanelDraw(matrices, consumers, font, 0xF000F0, -w / 2, top, 100);
 		for (int i = 0; i < places.length; i++) {
@@ -223,6 +226,7 @@ public final class StationRenderer implements BlockEntityRenderer<MachineEntity>
 			};
 			(lit ? glow : dim).circle(places[i][0], places[i][1], radius, lit ? color : 0xFF303030);
 		}
+		matrices.popPose();
 	}
 
 	private static java.util.Optional<List<ScriptHost.Draw>> drawsOf(RtmMachine machine, int aspect) {

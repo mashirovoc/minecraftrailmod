@@ -44,8 +44,25 @@ import java.util.Optional;
 
 /** Models and textures of pack vehicles, loaded on first use and kept until reload. */
 public final class PackModels {
+	/** lights: the lit parts of the texture ("_light0" always, 1 at the front end, 2 at the back), each may be null. */
 	private record Batch(ResourceLocation solid, ResourceLocation glass, List<ModelData.Face> faces,
-			Map<String, List<ModelData.Face>> objects) {
+			Map<String, List<ModelData.Face>> objects, ResourceLocation[] lights) {
+	}
+
+	/** Which end of its train the car being drawn is: 1 the front, 2 the back, 0 neither. Set before drawing it. */
+	static int end;
+
+	private static ResourceLocation[] lights(Path pack, String file) {
+		ResourceLocation[] lights = new ResourceLocation[3];
+		int dot = file.lastIndexOf('.');
+		for (int i = 0; i < 3 && dot > 0; i++) {
+			try {
+				lights[i] = texture(pack, file.substring(0, dot) + "_light" + i + file.substring(dot), 1, 255);
+			} catch (IOException e) {
+				// the pack has no such layer
+			}
+		}
+		return lights;
 	}
 
 	private record Key(Path pack, RtmVehicle.Part part) {
@@ -132,7 +149,7 @@ public final class PackModels {
 	}
 
 	/** Draws one baked part at the current pose and the script's transform. False if it could not be done. */
-	private static boolean drawBaked(Batch batch, String object, PoseStack matrices, float[] m, int light) {
+	private static boolean drawBaked(Batch batch, String object, PoseStack matrices, float[] m, int light, RenderType type) {
 		try {
 			VertexBuffer buffer = baked(batch, object, light);
 			if (buffer == null) {
@@ -143,7 +160,7 @@ public final class PackModels {
 			stack.mul(matrices.last().pose());
 			stack.mul(new Matrix4f(m[0], m[4], m[8], 0, m[1], m[5], m[9], 0, m[2], m[6], m[10], 0, m[3], m[7], m[11], 1));
 			buffer.bind();
-			buffer.drawWithRenderType(RenderType.entityCutoutNoCull(batch.solid()));
+			buffer.drawWithRenderType(type);
 			VertexBuffer.unbind();
 			stack.popMatrix();
 			return true;
@@ -217,7 +234,8 @@ public final class PackModels {
 							if (detail >= 1 && interior(object)) {
 								continue;
 							}
-							if (!drawBaked(batch, object, matrices, draw.matrix(), draw.fullBright() ? 0xF000F0 : light)) {
+							if (!drawBaked(batch, object, matrices, draw.matrix(), draw.fullBright() ? 0xF000F0 : light,
+									RenderType.entityCutoutNoCull(batch.solid()))) {
 								break;
 							}
 						}
@@ -246,11 +264,38 @@ public final class PackModels {
 				}
 			}
 			glow(batch, draws, matrices, consumers);
+			if (lamps && !bakingFailed) {
+				layers(batch, draws, matrices, light, detail);
+			}
 			if (lamps) {
 				lit(pack, batch, draws, matrices, consumers);
 			}
 		}
 		return true;
+	}
+
+	/**
+	 * The lit layers of the textures, over what the script draws in its light passes: 2 the lamps that are always
+	 * on (the inside of the car), 3 the front end's, 4 the back end's. The same baked part as underneath, so
+	 * the two lie exactly on each other.
+	 */
+	private static void layers(Batch batch, List<ScriptHost.Draw> draws, PoseStack matrices, int light, int detail) {
+		for (ScriptHost.Draw draw : draws) {
+			int layer = draw.pass() - 2;
+			if (layer < 0 || layer > 2 || batch.lights()[layer] == null || layer > 0 && layer != end
+					|| !draw.objects().isEmpty() && draw.objects().get(0).equals("@quad")) {
+				continue;
+			}
+			for (String object : draw.objects()) {
+				if (detail >= 1 && interior(object)) {
+					continue;
+				}
+				if (!drawBaked(batch, object, matrices, draw.matrix(), light,
+						RenderType.entityTranslucentEmissive(batch.lights()[layer]))) {
+					return;
+				}
+			}
+		}
 	}
 
 	private static void place(PoseStack matrices, float[] m) {
@@ -272,6 +317,10 @@ public final class PackModels {
 				if (batch != null && done.add(String.join(",", draw.objects()))) {
 					quad(pack, draw, matrices, consumers);
 				}
+				continue;
+			}
+			// a texture with its own lit layer says what glows (see layers); the rest go by the part's name
+			if (batch.lights()[0] != null) {
 				continue;
 			}
 			matrices.pushPose();
@@ -543,7 +592,7 @@ public final class PackModels {
 				boolean blend = texture.translucent();
 				batches.add(new Batch(texture(key.pack(), texture.file(), blend ? 250 : 0, 255),
 						blend ? texture(key.pack(), texture.file(), 1, 249) : null, entry.getValue(),
-						objects));
+						objects, lights(key.pack(), texture.file())));
 			}
 			return Optional.of(batches);
 		} catch (IOException | RuntimeException e) {

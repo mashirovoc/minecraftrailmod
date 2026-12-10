@@ -28,8 +28,6 @@ final class Displays {
 		double w = WIDTH / PER_BLOCK;
 		double h = HEIGHT / PER_BLOCK;
 		StationRenderer.box(matrices, consumers, light, color, -w / 2 - 0.04, top - h - 0.04, -0.14, w / 2 + 0.04, top + 0.04, -0.002);
-		PanelDraw back = panel(matrices, consumers, font, light, top);
-		back.rect(-3, -3, WIDTH + 3, HEIGHT + 3, color);
 	}
 
 	private static int color(CompoundTag info, String key, int fallback) {

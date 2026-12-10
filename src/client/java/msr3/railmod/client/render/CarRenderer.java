@@ -204,6 +204,7 @@ public final class CarRenderer extends EntityRenderer<CarEntity, CarRenderer.Sta
 		}
 		matrices.translate(0, CarEntity.MODEL_HEIGHT, 0);
 		var draws = CarEffects.draws(state.entity);
+		PackModels.end = state.end == 0 ? 0 : state.lead ? 1 : 2;
 		boolean drawn = draws == null ? PackModels.render(vehicle.pack(), vehicle.body(), matrices, consumers, light)
 				: PackModels.render(vehicle.pack(), vehicle.body(), draws, matrices, consumers, light, detail(state));
 		if (drawn) {
