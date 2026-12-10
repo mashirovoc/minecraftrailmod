@@ -41,6 +41,7 @@ public final class Roads {
 	public static final Item BUS_ROUTE_TOOL = item("bus_route_tool", BusRouteItem::new);
 	public static final Item BUS_KEY = item("bus_key", BusKeyItem::new);
 	public static final Item BUS_DEPOT_MARKER = marker("bus_depot_marker", RoadMarker.Kind.BUS_DEPOT, 0);
+	public static final Item CROSSING_STOP_MARKER = marker("road_crossing_stop_marker", RoadMarker.Kind.CROSSING_STOP, 0);
 	public static final Item BUS_TOOL = item("bus_tool", BusToolItem::new);
 
 	private Roads() {

@@ -241,6 +241,10 @@ public final class RoadSim {
 		// how far it may go before it has to stand, and whether it stands for a good reason
 		double clear = Math.min(inTheWay(layout, around, car, positions), 1000);
 		boolean waiting = false;
+		record Rails(RoadMarker marker, double distance) {
+		}
+		List<Rails> rails = new ArrayList<>();
+		List<Double> lines = new ArrayList<>();
 		double offset = -car.s;
 		for (UUID id : car.path) {
 			if (offset > LOOK) {
@@ -250,7 +254,9 @@ public final class RoadSim {
 				double distance = offset + placed.s() - front;
 				RoadMarker marker = placed.marker();
 				switch (marker.kind()) {
-					case SIGNAL, CROSSWALK, CROSSING -> {
+					case CROSSING -> rails.add(new Rails(marker, distance));
+					case CROSSING_STOP -> lines.add(distance);
+					case SIGNAL, CROSSWALK -> {
 						// too close to stop for a light that has just changed: carry on
 						if (distance > -0.5 && distance >= braking * 0.5 - 0.5 && around.closed().test(marker)) {
 							clear = Math.min(clear, Math.max(0, distance));
@@ -294,6 +300,34 @@ public final class RoadSim {
 			return;
 		}
 		clear = Math.min(clear, crossings(layout, car, clear, braking, wanted));
+		// level crossings last: whether the far side is free depends on all the rest
+		for (Rails crossing : rails) {
+			double stop = crossing.distance() - 5.5;
+			for (double line : lines) {
+				if (line < crossing.distance() && line > crossing.distance() - 15) {
+					stop = line;
+				}
+			}
+			if (stop < -0.5) {
+				// past the line: it goes on and gets off the rails
+				continue;
+			}
+			UUID id = crossing.marker().id();
+			if (!car.served.contains(id)) {
+				clear = Math.min(clear, Math.max(0, stop));
+				if (car.speed < 0.2 && stop < 1.5) {
+					waiting = true;
+					car.waited += dt;
+					if (car.waited >= STOP_SECONDS) {
+						car.served.add(id);
+						car.waited = 0;
+					}
+				}
+			} else if (around.closed().test(crossing.marker()) || clear < crossing.distance() + 3 + car.length) {
+				waiting |= around.closed().test(crossing.marker());
+				clear = Math.min(clear, Math.max(0, stop));
+			}
+		}
 		if (car.fixed && car.halts.isEmpty() && car.path.size() == 1) {
 			clear = Math.min(clear, Math.max(0, car.home - car.s) + 1);
 		}
@@ -307,6 +341,10 @@ public final class RoadSim {
 		// markers passed in this step
 		for (var placed : layout.markers(car.segment())) {
 			if (placed.s() > car.s - moved && placed.s() <= car.s) {
+				// round a loop the same sign and crossing are met again
+				if (placed.marker().kind() == RoadMarker.Kind.STOP || placed.marker().kind() == RoadMarker.Kind.CROSSING) {
+					car.served.remove(placed.marker().id());
+				}
 				if (placed.marker().kind() == RoadMarker.Kind.SPEED) {
 					car.limit = placed.marker().value() / 3.6;
 				} else if (placed.marker().kind() == RoadMarker.Kind.DESPAWN && !car.fixed) {

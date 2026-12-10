@@ -7,6 +7,7 @@ import msr3.railmod.road.RoadVehicle;
 import msr3.railmod.rtm.ObjParser;
 import msr3.railmod.rtm.MqoParser;
 import msr3.railmod.rtm.PackFiles;
+import msr3.railmod.rtm.RtmMachine;
 import msr3.railmod.rtm.ScriptHost;
 import net.minecraft.client.renderer.MultiBufferSource;
 
@@ -23,8 +24,11 @@ public final class RoadModels {
 	private RoadModels() {
 	}
 
+	private static final Map<String, List<String>> OBJECTS = new HashMap<>();
+
 	public static void clear() {
 		DRAWS.clear();
+		OBJECTS.clear();
 	}
 
 	/** Draws with the model's lowest point at the current height; false if there is nothing to draw. */
@@ -42,6 +46,50 @@ public final class RoadModels {
 		boolean drawn = PackModels.render(vehicle.pack(), vehicle.body(), draws, matrices, consumers, light, 0);
 		matrices.popPose();
 		return drawn;
+	}
+
+	/** A three-lamp signal head with lamp 0 (green), 1 (yellow) or 2 (red) lit; false without a pack for it. */
+	public static boolean signal(int colour, PoseStack matrices, MultiBufferSource consumers, int light) {
+		RtmMachine machine = RoadPacks.signal();
+		// in RTM's three-lamp heads light1 is red, light3 green
+		return machine != null && fitting(machine, objects(machine), "light" + (3 - colour), matrices, consumers, light);
+	}
+
+	/** The crossing alarm post, lamp 0 or 1 lit, or neither when -1; false without a pack for it. */
+	public static boolean alarm(int lamp, PoseStack matrices, MultiBufferSource consumers, int light) {
+		RtmMachine machine = RoadPacks.alarm();
+		if (machine == null) {
+			return false;
+		}
+		List<String> dark = objects(machine).stream().filter(o -> !o.startsWith("glow")).toList();
+		return fitting(machine, dark, lamp < 0 ? null : lamp == 0 ? "glow_l" : "glow_r", matrices, consumers, light);
+	}
+
+	private static boolean fitting(RtmMachine machine, List<String> shown, String lit, PoseStack matrices,
+			MultiBufferSource consumers, int light) {
+		if (shown.isEmpty()) {
+			return false;
+		}
+		List<ScriptHost.Draw> draws = new java.util.ArrayList<>();
+		draws.add(new ScriptHost.Draw(shown, IDENTITY, false, 0));
+		if (lit != null) {
+			draws.add(new ScriptHost.Draw(List.of(lit), IDENTITY, true, 2));
+		}
+		PackModels.interiorLit = true;
+		PackModels.end = 0;
+		return PackModels.renderMachine(machine, draws, matrices, consumers, light);
+	}
+
+	private static List<String> objects(RtmMachine machine) {
+		return OBJECTS.computeIfAbsent(machine.id(), key -> {
+			try {
+				return read(machine.model().modelFile(), PackFiles.text(PackFiles.read(machine.pack(), machine.model().modelFile())))
+						.faces().stream().map(f -> f.object()).distinct().toList();
+			} catch (IOException e) {
+				RailMod.LOGGER.warn("Cannot read {}: {}", machine.id(), e.toString());
+				return List.of();
+			}
+		});
 	}
 
 	private static List<ScriptHost.Draw> draws(RoadVehicle vehicle) {

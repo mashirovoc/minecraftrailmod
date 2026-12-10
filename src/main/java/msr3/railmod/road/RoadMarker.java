@@ -11,6 +11,6 @@ import java.util.UUID;
  */
 public record RoadMarker(UUID id, Kind kind, Vec position, int value, String name) {
 	public enum Kind {
-		SPAWN, DESPAWN, SPEED, STOP, PRIORITY, SIGNAL, CROSSWALK, CROSSING, BUS_STOP, BUS_DEPOT
+		SPAWN, DESPAWN, SPEED, STOP, PRIORITY, SIGNAL, CROSSWALK, CROSSING, BUS_STOP, BUS_DEPOT, CROSSING_STOP
 	}
 }

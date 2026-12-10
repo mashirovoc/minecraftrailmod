@@ -131,6 +131,30 @@ class RoadSimTest {
 	}
 
 	@Test
+	void stopsBeforeACrossingAndDoesNotStandOnTheRails() throws TrackException {
+		road(0, 0, 200, 0);
+		put(RoadMarker.Kind.CROSSING, 60, 0, 0);
+		RoadLayout layout = new RoadLayout(roads, markers);
+		RoadSim.Car car = car(5, 0);
+		boolean stood = false;
+		for (int i = 0; i < 20 * 20; i++) {
+			sim.step(layout, RoadSim.Surroundings.CLEAR, 0.05);
+			stood |= car.speed < 0.05 && car.s() > 45 && car.s() < 53;
+		}
+		assertTrue(stood, "went through without stopping");
+		assertTrue(car.s() > 70, "never crossed");
+
+		sim.remove(car);
+		// something stands just past the rails: the next one waits at the line
+		RoadSim.Car next = car(5, 0);
+		var past = new RoadSim.Surroundings(m -> false, List.of(new RoadSim.Obstacle(new Vec(68, 0, 0), 1)));
+		for (int i = 0; i < 20 * 20; i++) {
+			sim.step(layout, past, 0.05);
+		}
+		assertTrue(next.s() + 2.2 <= 54.6, "on the rails at " + next.s());
+	}
+
+	@Test
 	void timetableTimes() {
 		assertEquals(List.of(25200, 25800, 26400), BusTimes.every(25200, 26400, 600));
 		assertEquals(List.of(86100, 300), BusTimes.every(86100, 300, 600));

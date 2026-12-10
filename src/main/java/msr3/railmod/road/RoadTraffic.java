@@ -124,6 +124,19 @@ public final class RoadTraffic {
 				changed |= traffic.closed.put(marker.id(), now + 40) == null;
 			}
 		}
+		// the lanes of one crossing work as one
+		for (RoadMarker marker : data.markers().values()) {
+			if (marker.kind() == RoadMarker.Kind.CROSSING && !traffic.closed.containsKey(marker.id())) {
+				for (var entry : List.copyOf(traffic.closed.entrySet())) {
+					RoadMarker other = data.markers().get(entry.getKey());
+					if (other != null && other.position().distance(marker.position()) < 30) {
+						traffic.closed.put(marker.id(), entry.getValue());
+						changed = true;
+						break;
+					}
+				}
+			}
+		}
 		changed |= traffic.closed.entrySet().removeIf(e -> e.getValue() < now || !data.markers().containsKey(e.getKey()));
 		if (changed) {
 			var state = new RoadStatePayload(List.copyOf(traffic.closed.keySet()));

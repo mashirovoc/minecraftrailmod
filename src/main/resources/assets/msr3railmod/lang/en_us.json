@@ -311,5 +311,7 @@
   "msr3railmod.bus.error.two_stops": "A route needs two stops",
   "msr3railmod.bus.error.name": "Names are 1 to 20 characters",
   "msr3railmod.bus.error.time": "Not a time of day",
-  "msr3railmod.bus.error.gone": "It is gone"
+  "msr3railmod.bus.error.gone": "It is gone",
+  "item.msr3railmod.road_crossing_stop_marker": "Crossing Stop Line",
+  "msr3railmod.road.no_rail": "No rails there"
 }

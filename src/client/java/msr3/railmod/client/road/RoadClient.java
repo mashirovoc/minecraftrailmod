@@ -74,6 +74,7 @@ public final class RoadClient {
 	/** How far each barrier has come down, 0 to 1. */
 	private static final Map<UUID, Float> ARMS = new java.util.HashMap<>();
 	private static long armTime;
+	private static final Map<UUID, Long> CLOSED_SINCE = new java.util.HashMap<>();
 
 	private RoadClient() {
 	}
@@ -113,6 +114,17 @@ public final class RoadClient {
 		});
 		ClientPlayNetworking.registerGlobalReceiver(msr3.railmod.road.BusScreenPayload.TYPE,
 				(payload, context) -> context.client().setScreen(new BusScreen()));
+		net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents.END_CLIENT_TICK.register(client -> {
+			if (client.level == null || client.player == null || client.level.getGameTime() % 12 != 0) {
+				return;
+			}
+			for (Placed placed : PLACED) {
+				if (placed.marker().kind() == RoadMarker.Kind.CROSSING && CLOSED.contains(placed.marker().id())) {
+					Vec at = placed.at();
+					msr3.railmod.client.audio.CrossingBell.ring(new net.minecraft.world.phys.Vec3(at.x(), at.y() + 3, at.z()));
+				}
+			}
+		});
 		EntityRendererRegistry.register(Roads.CAR, RoadCarRenderer::new);
 		WorldRenderEvents.BEFORE_ENTITIES.register(RoadClient::render);
 	}
@@ -186,6 +198,7 @@ public final class RoadClient {
 			case CROSSING -> 0xFFFF8000;
 			case BUS_STOP -> 0xFF2060FF;
 			case BUS_DEPOT -> 0xFF107040;
+			case CROSSING_STOP -> 0xFFFFE0C0;
 		};
 		Vec base = placed.at();
 		stripe(buffer, matrices, base.add(new Vec(-0.4, 4.2, 0)), base.add(new Vec(0.4, 4.2, 0)), 0.2, 0, colour, 0xF000F0);
@@ -202,8 +215,16 @@ public final class RoadClient {
 		Vec foot = at.add(left.scale(2.2));
 		switch (placed.marker().kind()) {
 			case SIGNAL -> {
-				box(buffer, matrices, foot, left, ahead, 0, 0, 0, 0.08, 3.6, 0.08, 0xFF707478, light);
 				Signals.Colour colour = Signals.colour(placed.marker().value(), ticks);
+				if (msr3.railmod.road.RoadPacks.signal() != null) {
+					box(buffer, matrices, foot, left, ahead, 0, 0, 0, 0.09, 4.9, 0.09, 0xFFB8BCC0, light);
+					box(buffer, matrices, foot, left, ahead, -0.8, 4.72, 0, 0.8, 0.09, 0.05, 0xFFB8BCC0, light);
+					// the head's lamps face the cars that come
+					model(matrices, foot.add(left.scale(-1.3)).add(new Vec(0, 4.15, 0)).add(ahead.scale(-0.12)), ahead.scale(-1),
+							() -> msr3.railmod.client.render.RoadModels.signal(colour.ordinal(), matrices, consumers, light));
+					break;
+				}
+				box(buffer, matrices, foot, left, ahead, 0, 0, 0, 0.08, 3.6, 0.08, 0xFF707478, light);
 				// the head hangs over the road, lamps facing the cars that come: green, yellow, red from the left
 				box(buffer, matrices, foot, left, ahead, -0.65, 3.2, 0, 0.62, 0.45, 0.12, 0xFF303438, light);
 				int[] on = {0xFF20FFB0, 0xFFFFC020, 0xFFFF3020};
@@ -247,36 +268,88 @@ public final class RoadClient {
 				box(buffer, matrices, foot, left, ahead, 0, 0, 0, 0.08, 2.4, 0.08, 0xFFB0B4B8, light);
 				box(buffer, matrices, foot, left, ahead, 0, 2.4, 0, 0.6, 0.45, 0.05, 0xFF107040, light);
 			}
-			case CROSSING -> barrier(buffer, matrices, placed, left, light, ticks, seconds);
+			case CROSSING -> crossing(consumers, matrices, placed, left, light, ticks, seconds);
+			case CROSSING_STOP -> stripe(buffer, matrices, at.add(left.scale(-1.9)), at.add(left.scale(1.9)), 0.2, 0.012, 0xFFF0F0F0, light);
 			default -> {
 			}
 		}
 	}
 
-	private static void barrier(VertexConsumer buffer, PoseStack matrices, Placed placed, Vec left, int light, long ticks,
-			float seconds) {
-		boolean closed = CLOSED.contains(placed.marker().id());
-		float down = ARMS.getOrDefault(placed.marker().id(), 0f);
-		down = Math.max(0, Math.min(1, down + (closed ? seconds : -seconds) / 2));
-		ARMS.put(placed.marker().id(), down);
-		Vec ahead = placed.ahead();
-		Vec foot = placed.at().add(left.scale(2.3));
-		box(buffer, matrices, foot, left, ahead, 0, 0, 0, 0.1, 2.6, 0.1, 0xFFE8C020, light);
-		// two lamps blinking in turn while closed
-		for (int i = 0; i < 2; i++) {
-			boolean lit = closed && ticks / 10 % 2 == i;
-			box(buffer, matrices, foot, left, ahead, i * 0.45 - 0.22, 2.2, -0.14, 0.14, 0.28, 0.03,
-					lit ? 0xFFFF2020 : 0xFF401010, lit ? 0xF000F0 : light);
+	/** Draws a pack model standing at a point with its +z turned to 'facing'. */
+	private static void model(PoseStack matrices, Vec at, Vec facing, Runnable draw) {
+		matrices.pushPose();
+		matrices.translate(at.x(), at.y(), at.z());
+		matrices.mulPose(com.mojang.math.Axis.YP.rotation((float) Math.atan2(facing.x(), facing.z())));
+		draw.run();
+		matrices.popPose();
+	}
+
+	/**
+	 * A level crossing's alarms and barriers, well clear of the rails on both sides: lamps and bell first, the
+	 * arms a few seconds later. Where the other lane has its own marker, each lane closes its own way in.
+	 */
+	private static void crossing(MultiBufferSource consumers, PoseStack matrices, Placed placed, Vec left, int light,
+			long ticks, float seconds) {
+		UUID id = placed.marker().id();
+		boolean closed = CLOSED.contains(id);
+		long since = closed ? CLOSED_SINCE.computeIfAbsent(id, k -> ticks) : 0;
+		if (!closed) {
+			CLOSED_SINCE.remove(id);
 		}
-		// the arm swings from upright down across the road, in striped pieces
-		double angle = (1 - down) * Math.PI / 2 * 0.95;
-		Vec pivot = foot.add(new Vec(0, 1.0, 0)).add(ahead.scale(0.2));
-		Vec reach = left.scale(-Math.cos(angle)).add(new Vec(0, Math.sin(angle), 0));
-		for (int i = 0; i < 9; i++) {
-			Vec a = pivot.add(reach.scale(i * 0.45));
-			Vec b = pivot.add(reach.scale((i + 1) * 0.45));
-			Vec up = new Vec(0, 0.07, 0);
-			quad(buffer, matrices, a.sub(up), b.sub(up), b.add(up), a.add(up), i % 2 == 0 ? 0xFFE8C020 : 0xFF202020, light);
+		float down = ARMS.getOrDefault(id, 0f);
+		down = Math.max(0, Math.min(1, down + (closed ? ticks - since > 60 ? seconds / 4 : 0 : -seconds / 4)));
+		ARMS.put(id, down);
+		Vec ahead = placed.ahead();
+		boolean paired = PLACED.stream().anyMatch(o -> o != placed && o.marker().kind() == RoadMarker.Kind.CROSSING
+				&& o.at().distance(placed.at()) < 12 && o.ahead().x() * ahead.x() + o.ahead().z() * ahead.z() < -0.5);
+		// the stop line, unless one was placed
+		boolean marked = PLACED.stream().anyMatch(o -> o.marker().kind() == RoadMarker.Kind.CROSSING_STOP
+				&& o.at().distance(placed.at()) < 15);
+		if (!marked) {
+			Vec line = placed.at().add(ahead.scale(-5.5));
+			stripe(consumers.getBuffer(RenderType.entityCutoutNoCull(WHITE)), matrices, line.add(left.scale(-1.9)),
+					line.add(left.scale(1.9)), 0.2, 0.012, 0xFFF0F0F0, light);
+		}
+		int lamp = closed ? (int) (ticks / 10 % 2) : -1;
+		for (int end : new int[] {-1, 1}) {
+			if (end == 1 && paired) {
+				continue;
+			}
+			// on the way in the post stands on the left, on the way out on the other side
+			Vec side = left.scale(-end);
+			Vec post = placed.at().add(ahead.scale(end * 4.3)).add(side.scale(2.9));
+			Vec facing = ahead.scale(end);
+			boolean[] drawn = {false};
+			model(matrices, post, facing,
+					() -> drawn[0] = msr3.railmod.client.render.RoadModels.alarm(lamp, matrices, consumers, light));
+			VertexConsumer buffer = consumers.getBuffer(RenderType.entityCutoutNoCull(WHITE));
+			if (!drawn[0]) {
+				box(buffer, matrices, post, left, ahead, 0, 0, 0, 0.1, 2.6, 0.1, 0xFFE8C020, light);
+				for (int i = 0; i < 2; i++) {
+					box(buffer, matrices, post, left, ahead, i * 0.45 - 0.22, 2.2, end * 0.14, 0.14, 0.28, 0.03,
+							lamp == i ? 0xFFFF2020 : 0xFF401010, lamp == i ? 0xF000F0 : light);
+				}
+			}
+			// the barrier machine and its arm, striped, swinging from upright down across the lane
+			Vec foot = placed.at().add(ahead.scale(end * 3.6)).add(side.scale(2.7));
+			box(buffer, matrices, foot, left, ahead, 0, 0, 0, 0.2, 1.05, 0.2, 0xFF3A3E42, light);
+			double angle = (1 - down) * Math.PI / 2 * 0.95;
+			Vec pivot = foot.add(new Vec(0, 0.95, 0));
+			Vec reach = side.scale(-Math.cos(angle)).add(new Vec(0, Math.sin(angle), 0));
+			Vec tall = side.scale(Math.sin(angle)).add(new Vec(0, Math.cos(angle), 0)).scale(0.06);
+			for (int i = 0; i < 10; i++) {
+				Vec from = pivot.add(reach.scale(i * 0.45));
+				Vec to = pivot.add(reach.scale((i + 1) * 0.45));
+				int colour = i % 2 == 0 ? 0xFFF0C418 : 0xFF181818;
+				for (double face : new double[] {-0.05, 0.05}) {
+					Vec off = ahead.scale(face);
+					quad(buffer, matrices, from.sub(tall).add(off), to.sub(tall).add(off), to.add(tall).add(off),
+							from.add(tall).add(off), colour, light);
+				}
+				Vec deep = ahead.scale(0.05);
+				quad(buffer, matrices, from.add(tall).sub(deep), to.add(tall).sub(deep), to.add(tall).add(deep),
+						from.add(tall).add(deep), colour, light);
+			}
 		}
 	}
 

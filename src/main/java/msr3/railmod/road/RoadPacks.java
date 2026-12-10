@@ -9,6 +9,7 @@ import msr3.railmod.rtm.ModelData;
 import msr3.railmod.rtm.ObjParser;
 import msr3.railmod.rtm.MqoParser;
 import msr3.railmod.rtm.PackFiles;
+import msr3.railmod.rtm.RtmMachine;
 import msr3.railmod.rtm.RtmVehicle;
 import msr3.railmod.track.Vec;
 
@@ -40,6 +41,8 @@ public final class RoadPacks {
 	}
 
 	private static volatile Map<String, RoadVehicle> vehicles = Map.of();
+	private static final Map<String, RtmMachine> signals = new java.util.concurrent.ConcurrentSkipListMap<>();
+	private static final Map<String, RtmMachine> alarms = new java.util.concurrent.ConcurrentSkipListMap<>();
 	private static final Map<String, Size> SIZES = new ConcurrentHashMap<>();
 	/** Which cars drive about: NPC Cars Pack's modelList.json when the user has put that pack in. */
 	private static volatile List<String> carList = List.of();
@@ -58,6 +61,8 @@ public final class RoadPacks {
 	public static void load(Path folder) {
 		Map<String, RoadVehicle> found = new LinkedHashMap<>();
 		SIZES.clear();
+		signals.clear();
+		alarms.clear();
 		carList = List.of();
 		try {
 			Files.createDirectories(folder);
@@ -137,11 +142,19 @@ public final class RoadPacks {
 
 	private static boolean definition(String name) {
 		String file = name.substring(name.lastIndexOf('/') + 1);
-		return file.endsWith(".json") && (file.startsWith("ModelVehicle_") || file.startsWith("ModelMachine_"));
+		return file.endsWith(".json") && (file.startsWith("ModelVehicle_") || file.startsWith("ModelMachine_")
+				|| file.startsWith("ModelSignal_") || file.startsWith("ModelCrossing_"));
 	}
 
 	private static void add(Path pack, String file, byte[] bytes, Map<String, RoadVehicle> found) {
 		try {
+			String name = file.substring(file.lastIndexOf('/') + 1);
+			if (name.startsWith("ModelSignal_") || name.startsWith("ModelCrossing_")) {
+				boolean signal = name.startsWith("ModelSignal_");
+				RtmMachine machine = fitting(pack, PackFiles.text(bytes), signal);
+				(signal ? signals : alarms).put(machine.id(), machine);
+				return;
+			}
 			RoadVehicle vehicle = parse(pack, file, PackFiles.text(bytes));
 			if (vehicle != null) {
 				found.put(vehicle.id(), vehicle);
@@ -149,6 +162,29 @@ public final class RoadPacks {
 		} catch (IOException | RuntimeException e) {
 			RailMod.LOGGER.debug("Skipping {} in {}: {}", file, pack.getFileName(), e.toString());
 		}
+	}
+
+	/** A signal head (RTM's ModelSignal) or a crossing alarm (made by tools/crossing). */
+	private static RtmMachine fitting(Path pack, String json, boolean signal) throws IOException {
+		JsonObject root = JsonParser.parseString(json).getAsJsonObject();
+		String id = root.get(signal ? "signalName" : "name").getAsString();
+		if (id.isBlank() || id.length() > 96 || !root.has("model")) {
+			throw new IOException("not a definition");
+		}
+		JsonObject model = root.getAsJsonObject("model");
+		Map<String, RtmVehicle.Texture> textures = new LinkedHashMap<>();
+		String lit = root.has("lightTexture") ? root.get("lightTexture").getAsString() : "";
+		for (JsonElement entry : model.getAsJsonArray("textures")) {
+			JsonArray t = entry.getAsJsonArray();
+			String texture = t.get(1).getAsString();
+			textures.put(t.get(0).getAsString(), new RtmVehicle.Texture(texture, false));
+			// RTM keeps the lit lamps in a second picture beside the first
+			if (signal && lit.isEmpty() && texture.endsWith(".png")) {
+				lit = texture.substring(0, texture.length() - 4) + "_light0.png";
+			}
+		}
+		return new RtmMachine(id, pack, new RtmVehicle.Part(model.get("modelFile").getAsString(), textures), "",
+				RtmMachine.Kind.SIGNAL, lit, "", new Vec(0, 0, 0));
 	}
 
 	/** Null for machines that are not vehicles: bus stops, signals and the like. */
@@ -179,6 +215,17 @@ public final class RoadPacks {
 		}
 		return new RoadVehicle(id, pack, new RtmVehicle.Part(modelFile, textures),
 				model.has("rendererPath") ? model.get("rendererPath").getAsString() : "", bus);
+	}
+
+	/** The road signal head to draw: a three-lamp one, or null when no pack has one. */
+	public static RtmMachine signal() {
+		return signals.values().stream().filter(m -> m.id().contains("T3-A1")).findFirst()
+				.orElseGet(() -> signals.values().stream().filter(m -> m.id().contains("T3")).findFirst().orElse(null));
+	}
+
+	/** The level crossing alarm post, or null. */
+	public static RtmMachine alarm() {
+		return alarms.values().stream().findFirst().orElse(null);
 	}
 
 	/** Measured from the model the first time; the plain sizes if it cannot be read. */

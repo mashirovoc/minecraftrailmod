@@ -311,5 +311,7 @@
   "msr3railmod.bus.error.two_stops": "停留所は2つ以上必要です",
   "msr3railmod.bus.error.name": "名前は1〜20文字です",
   "msr3railmod.bus.error.time": "時刻が正しくありません",
-  "msr3railmod.bus.error.gone": "対象がもうありません"
+  "msr3railmod.bus.error.gone": "対象がもうありません",
+  "item.msr3railmod.road_crossing_stop_marker": "踏切停止線",
+  "msr3railmod.road.no_rail": "近くに線路がありません"
 }

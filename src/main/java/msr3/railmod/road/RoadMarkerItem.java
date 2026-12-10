@@ -30,12 +30,28 @@ public final class RoadMarkerItem extends RoadItem {
 		return values.length == 0 ? 0 : values[chosen.getOrDefault(player.getUUID(), first)];
 	}
 
+	private static Vec onRails(ServerPlayer player, RoadData data, msr3.railmod.track.TrackNetwork.Hit road) {
+		var rails = msr3.railmod.track.NetworkData.get(player.serverLevel()).network();
+		var curve = data.lines().curve(road.segment());
+		Vec best = null;
+		double distance = 3;
+		for (double s = Math.max(0, road.s() - 10); s <= Math.min(curve.length(), road.s() + 10); s += 0.25) {
+			var rail = rails.nearestSegment(curve.position(s), 3);
+			if (rail != null && rail.distance() < distance) {
+				distance = rail.distance();
+				best = curve.position(s);
+			}
+		}
+		return best;
+	}
+
 	@Override
 	protected boolean onUse(ServerPlayer player, RoadData data, Vec aim, UseOnContext clicked) {
 		var hit = aim == null ? null : data.lines().nearestSegment(aim, 2);
-		Vec at = hit == null ? null : data.lines().curve(hit.segment()).position(hit.s());
+		Vec found = hit == null ? null : data.lines().curve(hit.segment()).position(hit.s());
+		Vec at = found;
 		if (player.isShiftKeyDown()) {
-			if (at != null && data.markers().values().removeIf(m -> m.kind() == kind && m.position().distance(at) < 3)) {
+			if (at != null && data.markers().values().removeIf(m -> m.kind() == kind && m.position().distance(found) < 3)) {
 				// routes cannot call at a stop that is gone
 				data.routes().values().removeIf(r -> r.stops().stream().anyMatch(id -> !data.markers().containsKey(id)));
 				data.buses().values().removeIf(b -> !data.markers().containsKey(b.depot()));
@@ -52,6 +68,14 @@ public final class RoadMarkerItem extends RoadItem {
 		if (at == null) {
 			message(player, "msr3railmod.error.not_found");
 			return false;
+		}
+		if (kind == RoadMarker.Kind.CROSSING) {
+			// the crossing is where the road meets the rails, wherever near it the click was
+			at = onRails(player, data, hit);
+			if (at == null) {
+				message(player, "msr3railmod.road.no_rail");
+				return false;
+			}
 		}
 		String name = "";
 		if (kind == RoadMarker.Kind.BUS_STOP || kind == RoadMarker.Kind.BUS_DEPOT) {
