@@ -153,6 +153,8 @@ function __entity() {
 	var panto = read(6) ? 40 : 0;
 	self = {
 		pantograph_F: panto, pantograph_B: panto, complessorActive: false,
+		// the car's own heading: scripts turn the bogies by the difference to theirs, so both are 0
+		rotationYaw: 0, rotationPitch: 0, field_70177_z: 0, field_70125_t: 0,
 		isControlCar: function () { return !!read(13); },
 		getBogie: function () { return __bogie(); },
 		func_145782_y: function () { return __state.id; },
