@@ -79,9 +79,12 @@ public final class Train {
 	private static final double DOOR_DELAY = 2.5;
 	private static final double MIN_OPEN_SECONDS = 5;
 
-	/** The brakes are letting go: the train is about to move off. */
+	/** Seconds left of the moment of moving off, in which the brakes are heard letting go. */
+	private double movingOff;
+
+	/** The train has just begun to move. */
 	public boolean releasingBrakes() {
-		return phase == Phase.RUNNING && speed < 0.01 && release > 0;
+		return phase == Phase.RUNNING && movingOff > 0;
 	}
 	private boolean flipped;
 	private double delay;
@@ -351,6 +354,7 @@ public final class Train {
 	}
 
 	private void run(TrackNetwork network, double dt, double now) {
+		movingOff -= dt;
 		double target = Motion.speed(profile, vehicle, route.length(), u, speed, dt);
 		// signals: brake to the next one's speed, and keep to the last one's
 		double signalled = Math.min(sectionLimit, Double.isInfinite(authority.distance()) ? Double.POSITIVE_INFINITY
@@ -367,6 +371,7 @@ public final class Train {
 					return;
 				}
 				released = true;
+				movingOff = 1;
 			}
 		} else if (speed >= 0.01) {
 			released = false;

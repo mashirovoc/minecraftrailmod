@@ -266,15 +266,14 @@ public final class CarEffects {
 		}
 	}
 
-	/** The brakes letting go, just before a train moves off: the pack's own sound, or else a hiss of air. */
+	/** The brakes letting go as a train moves off: the pack's own sound; nothing if it has none. */
 	private static void brakes(Minecraft client, Voice voice, RtmVehicle vehicle, boolean releasing) {
-		if (releasing && !voice.releasing && voice.settling == 0) {
-			byte[] data = vehicle == null || vehicle.brakeRelease().isEmpty() ? null
-					: PackSounds.bytes(vehicle.pack(), vehicle.brakeRelease());
-			client.getSoundManager().play(CarSound
-					.moving(() -> voice.at, SoundEvents.FIRE_EXTINGUISH, data, false, data == null ? 0.35f : 1, data == null ? 1.4f : 1)
-					.heardUpTo(Falloff.DOORS));
-			PLAYED.add("brake_release");
+		if (releasing && !voice.releasing && voice.settling == 0 && vehicle != null && !vehicle.brakeRelease().isEmpty()) {
+			byte[] data = PackSounds.bytes(vehicle.pack(), vehicle.brakeRelease());
+			if (data != null) {
+				client.getSoundManager().play(CarSound.moving(() -> voice.at, null, data, false, 1, 1).heardUpTo(Falloff.DOORS));
+				PLAYED.add("brake_release");
+			}
 		}
 		voice.releasing = releasing;
 	}
