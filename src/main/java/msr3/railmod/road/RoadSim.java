@@ -43,6 +43,9 @@ public final class RoadSim {
 		final List<UUID> path = new ArrayList<>();
 		double s;
 		public double speed;
+		/** For the lamps and doors that are seen. */
+		public boolean doors;
+		public boolean braking;
 		public final String vehicle;
 		public final boolean bus;
 		public final double length;
@@ -241,6 +244,7 @@ public final class RoadSim {
 		// how far it may go before it has to stand, and whether it stands for a good reason
 		double clear = Math.min(inTheWay(layout, around, car, positions), 1000);
 		boolean waiting = false;
+		car.doors = false;
 		record Rails(RoadMarker marker, double distance, double half) {
 		}
 		List<Rails> rails = new ArrayList<>();
@@ -282,6 +286,8 @@ public final class RoadSim {
 							if (car.speed < 0.2 && distance < 1.5) {
 								waiting = true;
 								car.waited += dt;
+								// open on arrival, shut a moment before leaving
+								car.doors = car.waited > 0.5 && car.waited < DWELL_SECONDS - 2;
 								if (car.waited >= DWELL_SECONDS) {
 									car.halts.remove(0);
 									car.waited = 0;
@@ -334,6 +340,7 @@ public final class RoadSim {
 		}
 
 		double target = Math.min(car.limit, Math.sqrt(2 * BRAKE * Math.max(0, clear - 0.2)));
+		car.braking = target < car.speed - 0.05 || car.speed < 0.3;
 		car.speed = target > car.speed ? Math.min(target, car.speed + ACCELERATE * dt)
 				: Math.max(target, car.speed - 2.5 * BRAKE * dt);
 		double moved = Math.min(car.speed * dt, Math.max(0, clear));
@@ -390,13 +397,15 @@ public final class RoadSim {
 		if (near.isEmpty()) {
 			return 1000;
 		}
+		// how far to the side counts as in the way
+		double width = car.bus ? 1.4 : 1.1;
 		double offset = -car.s;
 		for (UUID id : car.path) {
 			var curve = roads.curve(id);
 			for (double s = Math.max(0, -offset); s <= curve.length() && offset + s < LOOK; s += 1) {
 				Vec at = curve.position(s);
 				for (Obstacle o : near) {
-					if (Math.hypot(at.x() - o.position().x(), at.z() - o.position().z()) < 1.5
+					if (Math.hypot(at.x() - o.position().x(), at.z() - o.position().z()) < width + Math.min(0.4, o.radius())
 							&& Math.abs(at.y() - o.position().y()) < 3) {
 						return Math.max(0, offset + s - car.length / 2 - o.radius() - ROOM);
 					}

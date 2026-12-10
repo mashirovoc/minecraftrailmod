@@ -99,6 +99,7 @@ public final class RailModClient implements ClientModInitializer {
 				(payload, context) -> context.client().setScreen(new msr3.railmod.client.gui.PickScreen(payload)));
 		msr3.railmod.client.ClientWalking.register();
 		msr3.railmod.client.road.RoadClient.register();
+		msr3.railmod.client.audio.BusSounds.register();
 		WorldRenderEvents.AFTER_ENTITIES.register(msr3.railmod.client.render.Headlights::render);
 		ClientPlayNetworking.registerGlobalReceiver(HornPayload.TYPE,
 				(payload, context) -> CarEffects.horn(payload.car()));
@@ -106,6 +107,7 @@ public final class RailModClient implements ClientModInitializer {
 			RailMod.loadPacks();
 			PackModels.clear();
 			msr3.railmod.client.render.RoadModels.clear();
+			msr3.railmod.client.audio.BusSounds.clear();
 			TrackRenderer.invalidate();
 			TrackRenderer.reloadRails();
 			CarEffects.clear();

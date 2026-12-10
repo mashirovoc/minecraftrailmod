@@ -33,7 +33,8 @@ var GL11 = {
 var GLHelper = {
 	disableLighting: function () { __full = true; },
 	enableLighting: function () { __full = false; },
-	setLightmapMaxBrightness: function () { __full = true; }
+	setLightmapMaxBrightness: function () { __full = true; },
+	setBrightness: function (v) { if (v >= 200) { __full = true; } }
 };
 
 function Parts() { this.names = Array.prototype.slice.call(arguments); }
@@ -47,6 +48,8 @@ Parts.prototype.render = function () {
 var renderer = {
 	registerParts: function (parts) { return parts; },
 	getTick: function () { return __state.tick; },
+	getWheelRotationR: function () { return 0; },
+	getWheelRotationL: function () { return 0; },
 	isSwitchRail: function () { return false; },
 	renderStaticParts: function () {},
 	currentMatId: 0,
@@ -214,6 +217,8 @@ function __sound(state) {
 		inTunnel: function () { return false; },
 		isComplessorActive: function () { return false; },
 		playSound: function (domain, name, volume, pitch, loop) {
+			// the four-argument form of the original mod keeps the sound going
+			if (loop === undefined) { loop = true; }
 			if (__sounds.length < 200) {
 				__sounds.push({ stop: false, sound: domain + ":" + name, volume: volume, pitch: pitch, loop: !!loop });
 			}

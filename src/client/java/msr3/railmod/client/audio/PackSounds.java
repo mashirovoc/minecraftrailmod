@@ -49,6 +49,10 @@ final class PackSounds {
 				file = first.isJsonObject() ? first.getAsJsonObject().get("name").getAsString() : first.getAsString();
 			}
 			file = file.substring(file.indexOf(':') + 1);
+			// some indexes name the file with its ending
+			if (file.endsWith(".ogg")) {
+				file = file.substring(0, file.length() - 4);
+			}
 			return Optional.of(PackFiles.read(key.pack(), "assets/" + domain + "/sounds/" + file + ".ogg"));
 		} catch (IOException | RuntimeException e) {
 			RailMod.LOGGER.warn("Cannot load sound {}: {}", key.sound(), e.toString());

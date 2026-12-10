@@ -143,6 +143,7 @@ public final class RoadPacks {
 	private static boolean definition(String name) {
 		String file = name.substring(name.lastIndexOf('/') + 1);
 		return file.endsWith(".json") && (file.startsWith("ModelVehicle_") || file.startsWith("ModelMachine_")
+				|| file.startsWith("ModelTrain_")
 				|| file.startsWith("ModelSignal_") || file.startsWith("ModelCrossing_"));
 	}
 
@@ -187,24 +188,30 @@ public final class RoadPacks {
 				RtmMachine.Kind.SIGNAL, lit, "", new Vec(0, 0, 0));
 	}
 
-	/** Null for machines that are not vehicles: bus stops, signals and the like. */
+	/**
+	 * A bus is an RTM rail vehicle (ModelTrain): only those say how doors move and where lamps are. Cars are the
+	 * vehicle and machine definitions. Null for anything else: bus stops, signals, wagons, machine-only buses.
+	 */
 	static RoadVehicle parse(Path pack, String file, String json) throws IOException {
 		JsonObject root = JsonParser.parseString(json).getAsJsonObject();
-		String id = root.get("name").getAsString();
-		if (id.isBlank() || id.length() > 96 || !root.has("model")) {
+		String name = file.substring(file.lastIndexOf('/') + 1);
+		boolean train = name.startsWith("ModelTrain_");
+		String id = root.get(train ? "trainName" : "name").getAsString();
+		String part = train ? "trainModel2" : "model";
+		if (id.isBlank() || id.length() > 96 || !root.has(part)) {
 			throw new IOException("not a vehicle definition");
 		}
-		JsonObject model = root.getAsJsonObject("model");
+		JsonObject model = root.getAsJsonObject(part);
 		String modelFile = model.get("modelFile").getAsString();
-		String tags = (root.has("tags") ? root.get("tags").getAsString() : "").toLowerCase(Locale.ROOT);
+		String tags = string(root, "tags").toLowerCase(Locale.ROOT);
 		String about = (id + " " + tags + " " + modelFile).toLowerCase(Locale.ROOT);
 		if (about.contains("busstop") || about.contains("signal") || about.contains("_bs") || about.contains("trailer")) {
 			return null;
 		}
 		boolean bus = about.contains("bus") || about.contains("aero") || about.contains("kr290");
-		boolean vehicle = file.contains("ModelVehicle_") || bus || (" " + tags + " ").contains(" car ")
-				|| about.contains("hojyocars");
-		if (!vehicle) {
+		boolean car = !train && !bus && (name.startsWith("ModelVehicle_") || (" " + tags + " ").contains(" car ")
+				|| about.contains("hojyocars"));
+		if (!car && !(train && bus)) {
 			return null;
 		}
 		Map<String, RtmVehicle.Texture> textures = new LinkedHashMap<>();
@@ -213,8 +220,54 @@ public final class RoadPacks {
 			textures.put(t.get(0).getAsString(), new RtmVehicle.Texture(t.get(1).getAsString(),
 					t.size() > 2 && t.get(2).getAsString().contains("AlphaBlend")));
 		}
-		return new RoadVehicle(id, pack, new RtmVehicle.Part(modelFile, textures),
-				model.has("rendererPath") ? model.get("rendererPath").getAsString() : "", bus);
+		List<RoadVehicle.Door> doors = new ArrayList<>();
+		List<Vec> lamps = new ArrayList<>();
+		if (train) {
+			for (String side : new String[] {"door_left", "door_right"}) {
+				if (root.has(side)) {
+					root.getAsJsonArray(side).forEach(d -> doors.add(door(d.getAsJsonObject(), 0)));
+				}
+			}
+			for (String list : new String[] {"headLights", "tailLights"}) {
+				if (root.has(list)) {
+					root.getAsJsonArray(list).forEach(l -> lamps.add(vec(l.getAsJsonObject().getAsJsonArray("pos"))));
+				}
+			}
+		}
+		return new RoadVehicle(id, pack, new RtmVehicle.Part(modelFile, textures), string(model, "rendererPath"), !car,
+				List.copyOf(doors), List.copyOf(lamps), string(root, "soundScriptPath"), string(root, "sound_DoorOpen"));
+	}
+
+	private static String string(JsonObject object, String key) {
+		return object.has(key) ? object.get(key).getAsString() : "";
+	}
+
+	private static Vec vec(JsonArray a) {
+		return new Vec(a.get(0).getAsDouble(), a.get(1).getAsDouble(), a.get(2).getAsDouble());
+	}
+
+	/** RTM's door description: "transform" is a list of slides [x, y, z] and turns [angle, axis x, y, z]. */
+	private static RoadVehicle.Door door(JsonObject d, int depth) {
+		List<String> objects = new ArrayList<>();
+		d.getAsJsonArray("objects").forEach(o -> objects.add(o.getAsString()));
+		List<RoadVehicle.Move> moves = new ArrayList<>();
+		for (JsonElement entry : d.getAsJsonArray("transform")) {
+			JsonArray m = entry.getAsJsonArray();
+			moves.add(m.size() == 4
+					? new RoadVehicle.Move(new Vec(m.get(1).getAsDouble(), m.get(2).getAsDouble(), m.get(3).getAsDouble()),
+							m.get(0).getAsDouble())
+					: new RoadVehicle.Move(vec(m), 0));
+		}
+		List<RoadVehicle.Door> children = new ArrayList<>();
+		if (depth < 3 && d.has("childParts")) {
+			d.getAsJsonArray("childParts").forEach(child -> children.add(door(child.getAsJsonObject(), depth + 1)));
+		}
+		return new RoadVehicle.Door(List.copyOf(objects), vec(d.getAsJsonArray("pos")), List.copyOf(moves), List.copyOf(children));
+	}
+
+	/** The bus whose sounds stand in for those that have none. */
+	public static RoadVehicle voice() {
+		return vehicles.values().stream().filter(v -> v.bus() && !v.soundScript().isEmpty()).findFirst().orElse(null);
 	}
 
 	/** The road signal head to draw: a three-lamp one, or null when no pack has one. */

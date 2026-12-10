@@ -32,6 +32,10 @@ public final class RoadCarEntity extends Entity {
 			SynchedEntityData.defineId(RoadCarEntity.class, EntityDataSerializers.INT);
 	private static final EntityDataAccessor<Float> LENGTH =
 			SynchedEntityData.defineId(RoadCarEntity.class, EntityDataSerializers.FLOAT);
+	private static final EntityDataAccessor<Boolean> DOORS =
+			SynchedEntityData.defineId(RoadCarEntity.class, EntityDataSerializers.BOOLEAN);
+	private static final EntityDataAccessor<Boolean> BRAKE =
+			SynchedEntityData.defineId(RoadCarEntity.class, EntityDataSerializers.BOOLEAN);
 	private static final EntityDimensions BUS_SIZE = EntityDimensions.scalable(2.5f, 3.0f);
 	private static final double TOP_SPEED = 60 / 3.6;
 
@@ -45,6 +49,9 @@ public final class RoadCarEntity extends Entity {
 	private boolean drivable;
 	private UUID driver;
 	private double speed;
+	private boolean jumped;
+	private float doorBefore;
+	private float door;
 
 	public RoadCarEntity(EntityType<? extends RoadCarEntity> type, Level level) {
 		super(type, level);
@@ -74,6 +81,24 @@ public final class RoadCarEntity extends Entity {
 		RoadPacks.Size size = id.isEmpty() ? bus ? RoadPacks.Size.BUS : RoadPacks.Size.CAR : RoadPacks.size(id);
 		entityData.set(LENGTH, (float) size.length());
 		refreshDimensions();
+	}
+
+	public boolean doors() {
+		return entityData.get(DOORS);
+	}
+
+	public boolean braking() {
+		return entityData.get(BRAKE);
+	}
+
+	public void setSignals(boolean doors, boolean braking) {
+		entityData.set(DOORS, doors);
+		entityData.set(BRAKE, braking);
+	}
+
+	/** How far the doors are open on screen, 0 to 1. */
+	public float doorProgress(float partialTick) {
+		return Mth.lerp(partialTick, doorBefore, door);
 	}
 
 	public boolean drivable() {
@@ -114,6 +139,8 @@ public final class RoadCarEntity extends Entity {
 		builder.define(BUS, false);
 		builder.define(PAINT, 0);
 		builder.define(LENGTH, 4.4f);
+		builder.define(DOORS, false);
+		builder.define(BRAKE, false);
 	}
 
 	@Override
@@ -186,6 +213,8 @@ public final class RoadCarEntity extends Entity {
 	public void tick() {
 		super.tick();
 		if (level().isClientSide) {
+			doorBefore = door;
+			door = Mth.clamp(door + (doors() ? 0.05f : -0.05f), 0, 1);
 			if (lerpSteps > 0) {
 				double t = 1.0 / lerpSteps;
 				setPos(getX() + (lerpX - getX()) * t, getY() + (lerpY - getY()) * t, getZ() + (lerpZ - getZ()) * t);
@@ -208,9 +237,18 @@ public final class RoadCarEntity extends Entity {
 		double dt = 0.05;
 		if (player == null) {
 			speed = 0;
+			setSignals(doors(), true);
 		} else {
 			var input = player.getLastClientInput();
-			if (input.forward()) {
+			// the jump key works the doors, only while standing
+			if (input.jump() && !jumped && Math.abs(speed) < 0.5) {
+				setSignals(!doors(), true);
+			}
+			jumped = input.jump();
+			if (doors()) {
+				// it does not move with them open
+				speed = 0;
+			} else if (input.forward()) {
 				speed += (speed < 0 ? 4 : 2) * dt;
 			} else if (input.backward()) {
 				// the brake, and from standing the reverse gear
@@ -219,6 +257,7 @@ public final class RoadCarEntity extends Entity {
 				speed -= Math.signum(speed) * Math.min(Math.abs(speed), 0.4 * dt);
 			}
 			speed = Mth.clamp(speed, -3, TOP_SPEED);
+			setSignals(doors(), Math.abs(speed) < 0.2 || input.backward() && speed > 0);
 			double turn = (input.right() ? 1 : 0) - (input.left() ? 1 : 0);
 			setYRot((float) (getYRot() + turn * 35 * Mth.clamp(speed / 5, -1, 1) * dt));
 			if (tickCount % 5 == 0) {

@@ -21,6 +21,8 @@ final class RoadCarRenderer extends EntityRenderer<RoadCarEntity, RoadCarRendere
 		boolean bus;
 		float length;
 		String vehicle = "";
+		float door;
+		boolean braking;
 	}
 
 	private static final int[] PAINTS = {0xFFE8E8E8, 0xFF202428, 0xFFC02020, 0xFF2050A0, 0xFF909498, 0xFFE0B020};
@@ -43,6 +45,8 @@ final class RoadCarRenderer extends EntityRenderer<RoadCarEntity, RoadCarRendere
 		state.bus = car.bus();
 		state.length = car.length();
 		state.vehicle = car.vehicle();
+		state.door = car.doorProgress(partialTick);
+		state.braking = car.braking();
 	}
 
 	@Override
@@ -50,7 +54,10 @@ final class RoadCarRenderer extends EntityRenderer<RoadCarEntity, RoadCarRendere
 		matrices.pushPose();
 		matrices.mulPose(Axis.YP.rotationDegrees(-state.yaw));
 		matrices.mulPose(Axis.XP.rotationDegrees(state.pitch));
-		if (msr3.railmod.client.render.RoadModels.render(state.vehicle, matrices, consumers, light)) {
+		if (msr3.railmod.client.render.RoadModels.render(state.vehicle, state.door, state.braking, matrices, consumers, light)) {
+			if (state.bus && !msr3.railmod.client.render.RoadModels.scripted(state.vehicle)) {
+				lamps(state, matrices, consumers);
+			}
 			matrices.popPose();
 			super.render(state, matrices, consumers, light);
 			return;
@@ -90,6 +97,34 @@ final class RoadCarRenderer extends EntityRenderer<RoadCarEntity, RoadCarRendere
 		}
 		matrices.popPose();
 		super.render(state, matrices, consumers, light);
+	}
+
+	/** Head, tail and brake lamps where the bus's definition puts them. */
+	private static void lamps(State state, PoseStack matrices, MultiBufferSource consumers) {
+		var vehicle = msr3.railmod.road.RoadPacks.vehicles().get(state.vehicle);
+		if (vehicle == null) {
+			return;
+		}
+		var lamps = vehicle.lamps();
+		if (lamps.isEmpty()) {
+			float half = state.length / 2;
+			lamps = java.util.List.of(new msr3.railmod.track.Vec(0.9, -0.5, half), new msr3.railmod.track.Vec(-0.9, -0.5, half),
+					new msr3.railmod.track.Vec(0.9, -0.2, -half), new msr3.railmod.track.Vec(-0.9, -0.2, -half));
+		}
+		matrices.pushPose();
+		matrices.translate(0, -msr3.railmod.road.RoadPacks.size(state.vehicle).floor(), 0);
+		VertexConsumer glow = consumers.getBuffer(RenderType.eyes(RoadClient.WHITE));
+		for (var lamp : lamps) {
+			float x = (float) lamp.x();
+			float y = (float) lamp.y();
+			boolean rear = lamp.z() < 0;
+			float z = (float) lamp.z() + (rear ? -0.14f : 0.14f);
+			float wide = rear && state.braking ? 0.14f : 0.09f;
+			float high = rear && state.braking ? 0.11f : 0.06f;
+			int colour = !rear ? 0xFFFFF4D0 : state.braking ? 0xFFFF2818 : 0xFF801008;
+			box(glow, matrices, 0xF000F0, colour, x - wide, y - high, z - 0.012f, x + wide, y + high, z + 0.012f);
+		}
+		matrices.popPose();
 	}
 
 	private static void box(VertexConsumer buffer, PoseStack matrices, int light, int colour,

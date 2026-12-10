@@ -505,7 +505,8 @@ public final class Train {
 		}
 		Route track = lookahead != null ? lookahead : route;
 		double half = formation.length() / 2;
-		double reach = half + (speed > 0.3 ? ahead : 0);
+		// a train that stops short of it does not lower the barriers until it leaves
+		double reach = half + (speed > 0.3 ? Math.min(ahead, Math.max(0, route.length() - u)) : 0);
 		for (double d = -half; d <= reach; d += 3) {
 			Vec at = track.position(u + d);
 			if (Math.hypot(at.x() - point.x(), at.z() - point.z()) < radius && Math.abs(at.y() - point.y()) < 3) {

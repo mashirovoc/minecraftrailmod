@@ -169,7 +169,7 @@ public final class RoadTraffic {
 		boolean changed = false;
 		for (RoadMarker marker : data.markers().values()) {
 			if (marker.kind() == RoadMarker.Kind.CROSSING
-					&& trains.stream().anyMatch(t -> t.passesWithin(marker.position(), 160, marker.value() / 10.0 + 5))) {
+					&& trains.stream().anyMatch(t -> t.passesWithin(marker.position(), Math.max(300, t.speed() * 25), marker.value() / 10.0 + 5))) {
 				changed |= traffic.closed.put(marker.id(), now + 40) == null;
 			}
 		}
@@ -226,8 +226,11 @@ public final class RoadTraffic {
 			if (bus == null || route == null) {
 				continue;
 			}
-			double length = bus.vehicle().isEmpty() ? RoadPacks.Size.BUS.length() : RoadPacks.size(bus.vehicle()).length();
-			RoadSim.Car car = traffic.sim.spawnBus(layout, bus.depot(), route, bus.vehicle(), length);
+			// a unit whose pack or model is no longer a bus runs as some other bus
+			String model = RoadPacks.vehicles().containsKey(bus.vehicle()) && RoadPacks.vehicles().get(bus.vehicle()).bus()
+					? bus.vehicle() : RoadPacks.pick(new Random(bus.id().getLeastSignificantBits()), true);
+			double length = model.isEmpty() ? RoadPacks.Size.BUS.length() : RoadPacks.size(model).length();
+			RoadSim.Car car = traffic.sim.spawnBus(layout, bus.depot(), route, model, length);
 			if (car != null) {
 				traffic.left.add(departure.id());
 				traffic.out.put(bus.id(), car);
@@ -237,9 +240,13 @@ public final class RoadTraffic {
 
 	private static RoadSim.Surroundings surroundings(ServerLevel level, RoadData data, Traffic traffic, long now) {
 		List<RoadSim.Obstacle> obstacles = new ArrayList<>();
-		for (ServerPlayer player : level.players()) {
-			if (!player.isSpectator() && player.getVehicle() == null) {
-				obstacles.add(new RoadSim.Obstacle(new Vec(player.getX(), player.getY(), player.getZ()), 0.5));
+		// nobody is run over: people and animals near any vehicle are in its way
+		TrackNetwork roads = data.lines();
+		List<Vec> vehicles = traffic.sim.cars().stream().map(c -> RoadSim.position(roads, c)).toList();
+		for (var entity : level.getAllEntities()) {
+			if (entity instanceof LivingEntity living && !living.isSpectator() && !living.isPassenger()
+					&& vehicles.stream().anyMatch(v -> Math.hypot(v.x() - living.getX(), v.z() - living.getZ()) < 60)) {
+				obstacles.add(new RoadSim.Obstacle(new Vec(living.getX(), living.getY(), living.getZ()), living.getBbWidth() / 2));
 			}
 		}
 		traffic.driven.removeIf(RoadCarEntity::isRemoved);
@@ -288,6 +295,7 @@ public final class RoadTraffic {
 				entity.setPos(at.x(), at.y(), at.z());
 				entity.setYRot(yaw);
 				entity.setXRot(pitch);
+				entity.setSignals(car.doors, car.braking);
 			} else if (level.isPositionEntityTicking(BlockPos.containing(at.x(), at.y(), at.z()))) {
 				entity = new RoadCarEntity(Roads.CAR, level);
 				entity.setVehicle(car.vehicle, car.bus);

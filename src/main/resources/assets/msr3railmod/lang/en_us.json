@@ -299,7 +299,7 @@
   "msr3railmod.road.route_made": "%s made (%s stops, every %s s)",
   "msr3railmod.road.no_stop": "Use near a bus stop",
   "msr3railmod.road.no_way": "No road leads there from the last stop",
-  "msr3railmod.road.drive_on": "Driving: W faster, S brake or reverse, A/D steer, sneak to leave",
+  "msr3railmod.road.drive_on": "Driving: W faster, S brake or reverse, A/D steer, jump for doors, sneak to leave",
   "msr3railmod.road.drive_off": "Let go of the wheel",
   "msr3railmod.road.speed": "%s km/h",
   "item.msr3railmod.bus_depot_marker": "Bus Depot Marker",
