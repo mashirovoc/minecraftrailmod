@@ -183,6 +183,7 @@ public final class Demo {
 		double x = front.x() - 130;
 		double y = front.y() + 1;
 		double z = front.z();
+		allowCommands(player);
 		player.setGameMode(GameType.CREATIVE);
 		player.teleportTo(level, x + 90, y, z + 8, Set.of(), -90, 10, true);
 		player.addEffect(new MobEffectInstance(MobEffects.NIGHT_VISION, -1, 0, false, false));
@@ -263,6 +264,7 @@ public final class Demo {
 		double x = sum.x() / n;
 		double y = sum.y() / n + 1;
 		double z = sum.z() / n;
+		allowCommands(player);
 		player.setGameMode(GameType.CREATIVE);
 		player.teleportTo(level, x, y, z - 4, Set.of(), -90, 10, true);
 		player.addEffect(new MobEffectInstance(MobEffects.NIGHT_VISION, -1, 0, false, false));
@@ -280,6 +282,17 @@ public final class Demo {
 		player.sendSystemMessage(Component.literal("Webマップ: http://127.0.0.1:" + RailMod.config().web.port
 				+ "  編集画面のログインは /rail web  /  ダイヤの作り直しは /rail demo keisei"));
 		RailMod.LOGGER.info("Keisei demo ready");
+	}
+
+	/**
+	 * The demos send the player round with /tp links, so whoever owns the single player world may use commands
+	 * there. Never on a server: nobody gets rights from starting a demo.
+	 */
+	private static void allowCommands(ServerPlayer player) {
+		var server = player.getServer();
+		if (server != null && server.isSingleplayerOwner(player.getGameProfile())) {
+			server.getPlayerList().op(player.getGameProfile());
+		}
 	}
 
 	/** A stone platform with signs naming the station. */
