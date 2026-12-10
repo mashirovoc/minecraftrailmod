@@ -125,6 +125,10 @@ public final class RoadCarEntity extends Entity implements msr3.railmod.vehicle.
 		return Mth.lerp(partialTick, frontBefore, front);
 	}
 
+	public boolean requested() {
+		return requested;
+	}
+
 	/** The button to get off; false when it was pressed already. */
 	public boolean requestStop() {
 		if (requested) {

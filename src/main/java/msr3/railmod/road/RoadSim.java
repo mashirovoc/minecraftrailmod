@@ -38,7 +38,12 @@ public final class RoadSim {
 	}
 
 	/** What is closed right now (a red signal, a busy crosswalk, a lowered barrier), and what is in the way. */
-	public record Surroundings(Predicate<RoadMarker> closed, List<Obstacle> obstacles) {
+	public record Surroundings(Predicate<RoadMarker> closed, List<Obstacle> obstacles, Predicate<RoadMarker> waiting) {
+		/** With someone at every bus stop. */
+		public Surroundings(Predicate<RoadMarker> closed, List<Obstacle> obstacles) {
+			this(closed, obstacles, m -> true);
+		}
+
 		public static final Surroundings CLEAR = new Surroundings(m -> false, List.of());
 	}
 
@@ -50,6 +55,8 @@ public final class RoadSim {
 		/** For the lamps and doors that are seen. */
 		public boolean doors;
 		public boolean braking;
+		/** Someone aboard has pressed the button to get off. */
+		public boolean requested;
 		/** Driven by hand: the driver works speed and doors and picks the way at forks, but stays on the road. */
 		public boolean manual;
 		/** 1 power, -1 brake, 0 neither. */
@@ -393,7 +400,13 @@ public final class RoadSim {
 						}
 					}
 					case BUS_STOP -> {
-						if (!car.halts.isEmpty() && car.halts.get(0).equals(marker.id()) && distance > -front - 1) {
+						// a bus passes a stop where nobody waits and nobody wants off
+						if (!car.halts.isEmpty() && car.halts.get(0).equals(marker.id()) && car.waited == 0 && !car.requested
+								&& !around.waiting().test(marker)) {
+							if (distance <= 0) {
+								car.halts.remove(0);
+							}
+						} else if (!car.halts.isEmpty() && car.halts.get(0).equals(marker.id()) && distance > -front - 1) {
 							clear = Math.min(clear, Math.max(0, distance));
 							if (car.speed < 0.2 && distance < 1.5) {
 								waiting = true;

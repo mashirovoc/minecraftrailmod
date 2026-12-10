@@ -230,6 +230,32 @@ class RoadSimTest {
 	}
 
 	@Test
+	void aBusPassesAStopNobodyWantsAndHaltsWhenTheButtonIsPressed() throws TrackException {
+		road(0, 0, 260, 0);
+		road(260, 40, 0, 40);
+		turn(260, 0, 260, 40);
+		turn(0, 40, 0, 0);
+		RoadMarker depot = put(RoadMarker.Kind.BUS_DEPOT, 5, 0, 0);
+		RoadMarker a = put(RoadMarker.Kind.BUS_STOP, 60, 0, 0);
+		RoadMarker b = put(RoadMarker.Kind.BUS_STOP, 150, 0, 0);
+		RoadLayout layout = new RoadLayout(roads, markers);
+		BusRoute route = new BusRoute(UUID.randomUUID(), "1", List.of(a.id(), b.id()), 60);
+		var nobody = new RoadSim.Surroundings(m -> false, List.of(), m -> false);
+		for (boolean pressed : new boolean[] {false, true}) {
+			RoadSim.Car bus = sim.spawnBus(layout, depot.id(), route, "", 10);
+			assertNotNull(bus);
+			bus.requested = pressed;
+			double stood = 0;
+			for (int i = 0; i < 20 * 40 && bus.s() < 100; i++) {
+				sim.step(layout, nobody, 0.05);
+				stood += bus.speed < 0.1 && bus.s() > 40 ? 0.05 : 0;
+			}
+			assertTrue(pressed ? stood > 8 : stood == 0, "pressed " + pressed + " stood " + stood);
+			sim.remove(bus);
+		}
+	}
+
+	@Test
 	void timetableTimes() {
 		assertEquals(List.of(25200, 25800, 26400), BusTimes.every(25200, 26400, 600));
 		assertEquals(List.of(86100, 300), BusTimes.every(86100, 300, 600));

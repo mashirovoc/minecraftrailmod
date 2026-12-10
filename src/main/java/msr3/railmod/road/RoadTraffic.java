@@ -268,8 +268,8 @@ public final class RoadTraffic {
 		for (RoadMarker marker : data.markers().values()) {
 			Vec at = marker.position();
 			if (marker.kind() == RoadMarker.Kind.CROSSWALK && near(level, at) && !level.getEntitiesOfClass(
-					LivingEntity.class, new AABB(at.x() - 3.5, at.y() - 1, at.z() - 3.5, at.x() + 3.5, at.y() + 2.5,
-							at.z() + 3.5), e -> !e.isSpectator()).isEmpty()) {
+					ServerPlayer.class, new AABB(at.x() - 3.5, at.y() - 1, at.z() - 3.5, at.x() + 3.5, at.y() + 2.5,
+							at.z() + 3.5), p -> !p.isSpectator() && !p.isPassenger()).isEmpty()) {
 				busy.add(marker.id());
 			}
 		}
@@ -278,7 +278,9 @@ public final class RoadTraffic {
 			case CROSSWALK -> busy.contains(marker.id());
 			case CROSSING -> traffic.closed.containsKey(marker.id());
 			default -> false;
-		}, obstacles);
+		}, obstacles, stop -> level.players().stream().anyMatch(p -> !p.isSpectator() && !p.isPassenger()
+				&& Math.hypot(p.getX() - stop.position().x(), p.getZ() - stop.position().z()) < 6
+				&& Math.abs(p.getY() - stop.position().y()) < 3));
 	}
 
 	private static void show(ServerLevel level, TrackNetwork roads, Traffic traffic) {
@@ -303,6 +305,7 @@ public final class RoadTraffic {
 				entity.setYRot(yaw);
 				entity.setXRot(pitch);
 				entity.setSignals(car.doors, car.braking);
+				car.requested = entity.requested();
 			} else if (level.isPositionEntityTicking(BlockPos.containing(at.x(), at.y(), at.z()))) {
 				entity = new RoadCarEntity(Roads.CAR, level);
 				entity.setVehicle(car.vehicle, car.bus);
