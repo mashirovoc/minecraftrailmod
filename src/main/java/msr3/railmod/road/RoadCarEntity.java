@@ -44,8 +44,6 @@ public final class RoadCarEntity extends Entity implements msr3.railmod.vehicle.
 	/** The floor above the road: these are low-floor buses. */
 	private static final double FLOOR = 0.36;
 	private static final double AISLE = 1.0;
-	private static final EntityDataAccessor<Integer> BLINK =
-			SynchedEntityData.defineId(RoadCarEntity.class, EntityDataSerializers.INT);
 	private static final EntityDimensions BUS_SIZE = EntityDimensions.scalable(2.5f, 3.0f);
 
 	private int lerpSteps;
@@ -145,14 +143,6 @@ public final class RoadCarEntity extends Entity implements msr3.railmod.vehicle.
 		return player.getUUID().equals(driver);
 	}
 
-	public int blink() {
-		return entityData.get(BLINK);
-	}
-
-	public void setBlink(int blink) {
-		entityData.set(BLINK, blink);
-	}
-
 	/** False when someone else is driving. A bus out on its route is driven from where it is. */
 	public boolean takeOver(Player player) {
 		if (!bus() || driver != null && !driver.equals(player.getUUID()) || !RoadTraffic.takeOver(this)) {
@@ -175,7 +165,6 @@ public final class RoadCarEntity extends Entity implements msr3.railmod.vehicle.
 		builder.define(BUS, false);
 		builder.define(PAINT, 0);
 		builder.define(LENGTH, 4.4f);
-		builder.define(BLINK, 0);
 		builder.define(DOORS, false);
 		builder.define(FRONT, false);
 		builder.define(DRIVER, -1);

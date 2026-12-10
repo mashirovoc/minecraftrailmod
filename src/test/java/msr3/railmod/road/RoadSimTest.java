@@ -220,14 +220,11 @@ class RoadSimTest {
 			assertNotNull(bus);
 			bus.throttle = 1;
 			bus.wish = wish;
-			boolean blinked = false;
 			for (int i = 0; i < 20 * 14; i++) {
 				sim.step(layout, RoadSim.Surroundings.CLEAR, 0.05);
-				blinked |= bus.blink == wish && wish != 0;
 			}
 			Vec at = RoadSim.position(roads, bus);
 			assertTrue(wish == 1 ? at.z() > 3 : Math.abs(at.z()) < 0.01 && at.x() > 50, "wish " + wish + " ended at " + at);
-			assertTrue(wish == 0 || blinked);
 			sim.remove(bus);
 		}
 	}

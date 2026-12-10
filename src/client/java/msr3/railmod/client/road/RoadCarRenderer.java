@@ -24,7 +24,6 @@ final class RoadCarRenderer extends EntityRenderer<RoadCarEntity, RoadCarRendere
 		float door;
 		float front;
 		boolean braking;
-		int blink;
 	}
 
 	private static final int[] PAINTS = {0xFFE8E8E8, 0xFF202428, 0xFFC02020, 0xFF2050A0, 0xFF909498, 0xFFE0B020};
@@ -50,7 +49,6 @@ final class RoadCarRenderer extends EntityRenderer<RoadCarEntity, RoadCarRendere
 		state.door = car.doorProgress(partialTick);
 		state.front = car.frontProgress(partialTick);
 		state.braking = car.braking();
-		state.blink = car.blink();
 	}
 
 	@Override
@@ -62,12 +60,10 @@ final class RoadCarRenderer extends EntityRenderer<RoadCarEntity, RoadCarRendere
 			if (state.bus && !msr3.railmod.client.render.RoadModels.scripted(state.vehicle)) {
 				lamps(state, matrices, consumers);
 			}
-			indicators(state, matrices, consumers);
 			matrices.popPose();
 			super.render(state, matrices, consumers, light);
 			return;
 		}
-		indicators(state, matrices, consumers);
 		VertexConsumer buffer = consumers.getBuffer(RenderType.entityCutoutNoCull(RoadClient.WHITE));
 		int paint = PAINTS[state.paint % PAINTS.length];
 		if (state.bus) {
@@ -103,22 +99,6 @@ final class RoadCarRenderer extends EntityRenderer<RoadCarEntity, RoadCarRendere
 		}
 		matrices.popPose();
 		super.render(state, matrices, consumers, light);
-	}
-
-	/** The blinking amber lamps at the corners of one side. */
-	private static void indicators(State state, PoseStack matrices, MultiBufferSource consumers) {
-		if (state.blink == 0 || (int) state.ageInTicks % 16 >= 8) {
-			return;
-		}
-		var size = msr3.railmod.road.RoadPacks.size(state.vehicle);
-		float half = state.length / 2;
-		float wide = state.vehicle.isEmpty() ? state.bus ? 1.2f : 0.9f : (float) size.width() / 2;
-		// the model's +x is its left
-		float x = -state.blink * (wide - 0.22f);
-		VertexConsumer glow = consumers.getBuffer(RenderType.eyes(RoadClient.WHITE));
-		for (float z : new float[] {half + 0.03f, -half - 0.03f}) {
-			box(glow, matrices, 0xF000F0, 0xFFFFA010, x - 0.11f, 0.72f, z - 0.03f, x + 0.11f, 0.88f, z + 0.03f);
-		}
 	}
 
 	/** Head, tail and brake lamps where the bus's definition puts them. */

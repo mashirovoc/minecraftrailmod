@@ -303,7 +303,6 @@ public final class RoadTraffic {
 				entity.setYRot(yaw);
 				entity.setXRot(pitch);
 				entity.setSignals(car.doors, car.braking);
-				entity.setBlink(car.blink);
 			} else if (level.isPositionEntityTicking(BlockPos.containing(at.x(), at.y(), at.z()))) {
 				entity = new RoadCarEntity(Roads.CAR, level);
 				entity.setVehicle(car.vehicle, car.bus);

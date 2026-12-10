@@ -50,8 +50,6 @@ public final class RoadSim {
 		/** For the lamps and doors that are seen. */
 		public boolean doors;
 		public boolean braking;
-		/** The indicator: -1 left, 0 off, 1 right. */
-		public int blink;
 		/** Driven by hand: the driver works speed and doors and picks the way at forks, but stays on the road. */
 		public boolean manual;
 		/** 1 power, -1 brake, 0 neither. */
@@ -349,7 +347,6 @@ public final class RoadSim {
 	private void drive(RoadLayout layout, Surroundings around, Car car, Map<Car, Vec> positions,
 			Map<Integer, Claim> wanted, double dt) {
 		TrackNetwork roads = layout.roads();
-		car.blink = blink(layout, car);
 		if (car.manual) {
 			steered(layout, around, car, positions, dt);
 			return;
@@ -490,31 +487,6 @@ public final class RoadSim {
 		if (car.stuck > STUCK_SECONDS) {
 			remove(car);
 		}
-	}
-
-	/** The indicator: on coming up to a fork where it does not go straight on, and while turning off. */
-	private int blink(RoadLayout layout, Car car) {
-		if (car.manual && car.wish != 0) {
-			return car.wish;
-		}
-		TrackNetwork roads = layout.roads();
-		if (car.path.size() > 1 && roads.curve(car.segment()).length() - car.s - car.length / 2 < 30) {
-			List<UUID> onward = layout.onward(car.segment());
-			UUID next = car.path.get(1);
-			if (onward.size() > 1 && onward.contains(next)) {
-				UUID straight = layout.straightest(onward);
-				double aside = layout.turn(next) - layout.turn(straight);
-				if (!next.equals(straight) && Math.abs(aside) > Math.toRadians(3)) {
-					return aside > 0 ? 1 : -1;
-				}
-				if (Math.abs(layout.turn(next)) > Math.toRadians(30)) {
-					return layout.turn(next) > 0 ? 1 : -1;
-				}
-			}
-		}
-		double turning = layout.turn(car.segment());
-		// still on a short turning piece
-		return Math.abs(turning) > Math.toRadians(30) && roads.curve(car.segment()).length() < 60 ? turning > 0 ? 1 : -1 : 0;
 	}
 
 	/** The next road for a hand-driven vehicle: the driver's side, else toward its next stop, else straight on. */
