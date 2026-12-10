@@ -333,7 +333,8 @@ public final class TrainManager {
 				car.setTrain(train.formation().id().hashCode());
 				car.setFront(i == 0 ? 1 : i == running.cars.length - 1 ? -1 : 0, sign);
 				car.setMotion((float) (train.speed() * 3.6), running.shownNotch,
-						i == (train.frontIsFirstCar() ? 0 : running.cars.length - 1));
+						// the car showing head lamps: the front one, or the other end while turning back
+						i == (train.frontIsFirstCar() != train.lampsTurned() ? 0 : running.cars.length - 1));
 			}
 			running.cars[i] = car;
 		}

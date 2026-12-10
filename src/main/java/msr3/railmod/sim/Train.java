@@ -73,6 +73,8 @@ public final class Train {
 	private double waited;
 	/** Set while changing ends at a platform: the doors stay as they are. */
 	private boolean keepDoors;
+	/** Whether the train leaves this stop the way it came. */
+	private boolean reverses;
 	/** Seconds after stopping before the doors open. */
 	private static final double DOOR_DELAY = 2.5;
 	private boolean flipped;
@@ -293,6 +295,31 @@ public final class Train {
 		}
 	}
 
+	private boolean leavesBackwards(TrackNetwork network) {
+		if (index >= calls.size()) {
+			return false;
+		}
+		if (turnsHere(network)) {
+			return true;
+		}
+		List<Marker> targets = targets(network, calls.get(index));
+		if (targets == null) {
+			return false;
+		}
+		RoutePoint here = route.point(route.length());
+		double margin = formation.length() / 2;
+		return RoutePlanner.plan(network, here, targets, margin) == null
+				&& RoutePlanner.plan(network, here.reversed(), targets, margin) != null;
+	}
+
+	/**
+	 * At a stop the train will leave the other way, from the moment its doors open: head and tail lamps change
+	 * ends, as the crew does.
+	 */
+	public boolean lampsTurned() {
+		return !manual && reverses && waited >= DOOR_DELAY && (phase == Phase.DOORS_OPEN || phase == Phase.DOORS_CLOSING);
+	}
+
 	/** Whether the next stop is only a change of ends where the train stands. */
 	private boolean turnsHere(TrackNetwork network) {
 		if (index >= calls.size()) {
@@ -369,6 +396,7 @@ public final class Train {
 			double minWait = calls.get(index - 1).minWait();
 			timer = !timetabled ? settings.dwellSeconds() + CLOSING_SECONDS
 					: Double.isNaN(minWait) ? settings.minDwellSeconds() : minWait;
+			reverses = leavesBackwards(network);
 		} else {
 			phase = Phase.DOORS_CLOSING;
 			timer = 0;
