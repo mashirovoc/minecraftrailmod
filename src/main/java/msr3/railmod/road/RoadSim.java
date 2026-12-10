@@ -21,6 +21,8 @@ import java.util.function.Predicate;
 public final class RoadSim {
 	public static final double CRUISE = 40 / 3.6;
 	private static final double ACCELERATE = 2;
+	/** A bus with people standing pulls away gently. */
+	private static final double BUS_ACCELERATE = 0.8;
 	private static final double BRAKE = 3;
 	/** Left between two vehicles standing nose to tail. */
 	private static final double ROOM = 2;
@@ -341,7 +343,7 @@ public final class RoadSim {
 
 		double target = Math.min(car.limit, Math.sqrt(2 * BRAKE * Math.max(0, clear - 0.2)));
 		car.braking = target < car.speed - 0.05 || car.speed < 0.3;
-		car.speed = target > car.speed ? Math.min(target, car.speed + ACCELERATE * dt)
+		car.speed = target > car.speed ? Math.min(target, car.speed + (car.bus ? BUS_ACCELERATE : ACCELERATE) * dt)
 				: Math.max(target, car.speed - 2.5 * BRAKE * dt);
 		double moved = Math.min(car.speed * dt, Math.max(0, clear));
 		car.s += moved;

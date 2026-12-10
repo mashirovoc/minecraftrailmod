@@ -43,6 +43,8 @@ public final class RoadPacks {
 	private static volatile Map<String, RoadVehicle> vehicles = Map.of();
 	private static final Map<String, RtmMachine> signals = new java.util.concurrent.ConcurrentSkipListMap<>();
 	private static final Map<String, RtmMachine> alarms = new java.util.concurrent.ConcurrentSkipListMap<>();
+	/** From packs under sound-only: heard but never driven. */
+	private static volatile List<RoadVehicle> voices = List.of();
 	private static final Map<String, Size> SIZES = new ConcurrentHashMap<>();
 	/** Which cars drive about: NPC Cars Pack's modelList.json when the user has put that pack in. */
 	private static volatile List<String> carList = List.of();
@@ -76,6 +78,17 @@ public final class RoadPacks {
 		} catch (IOException e) {
 			RailMod.LOGGER.warn("Cannot read the road pack folder {}", folder, e);
 		}
+		Map<String, RoadVehicle> heard = new LinkedHashMap<>();
+		Path quiet = folder.resolve("sound-only");
+		if (Files.isDirectory(quiet)) {
+			try (Stream<Path> files = Files.list(quiet)) {
+				files.filter(p -> p.toString().toLowerCase(Locale.ROOT).endsWith(".zip")).sorted().toList()
+						.forEach(p -> loadZip(p, heard));
+			} catch (IOException e) {
+				RailMod.LOGGER.warn("Cannot read {}", quiet, e);
+			}
+		}
+		voices = List.copyOf(heard.values());
 		vehicles = java.util.Collections.unmodifiableMap(found);
 		RailMod.LOGGER.info("Loaded {} road vehicle(s), {} of them buses", found.size(),
 				found.values().stream().filter(RoadVehicle::bus).count());
@@ -267,7 +280,8 @@ public final class RoadPacks {
 
 	/** The bus whose sounds stand in for those that have none. */
 	public static RoadVehicle voice() {
-		return vehicles.values().stream().filter(v -> v.bus() && !v.soundScript().isEmpty()).findFirst().orElse(null);
+		return Stream.concat(voices.stream(), vehicles.values().stream())
+				.filter(v -> v.bus() && !v.soundScript().isEmpty()).findFirst().orElse(null);
 	}
 
 	/** The road signal head to draw: a three-lamp one, or null when no pack has one. */

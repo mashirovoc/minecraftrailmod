@@ -249,10 +249,10 @@ public final class RoadCarEntity extends Entity {
 				// it does not move with them open
 				speed = 0;
 			} else if (input.forward()) {
-				speed += (speed < 0 ? 4 : 2) * dt;
+				speed += (speed < 0 ? 4 : 0.8) * dt;
 			} else if (input.backward()) {
 				// the brake, and from standing the reverse gear
-				speed -= (speed > 0 ? 4 : 1) * dt;
+				speed -= (speed > 0 ? 4 : 0.6) * dt;
 			} else {
 				speed -= Math.signum(speed) * Math.min(Math.abs(speed), 0.4 * dt);
 			}

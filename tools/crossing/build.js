@@ -59,7 +59,12 @@ const discOf = tri => {
 
 function obj(tris) {
 	const groups = { body: [], lamp_l: [], lamp_r: [] };
-	for (const tri of tris) {
+	// the "out of order" board the model comes with hangs in front of the "caution" board: leave it off
+	const stopped = tri => {
+		const u = (tri[0].t[0] + tri[1].t[0] + tri[2].t[0]) / 3 * 1932, v = (1 - (tri[0].t[1] + tri[1].t[1] + tri[2].t[1]) / 3) * 1932;
+		return u > 385 && u < 744 && v > 266 && v < 466;
+	};
+	for (const tri of tris.filter(t => !stopped(t))) {
 		const m = middle(tri);
 		// the flashing lamps are high up the post, one each side of it
 		groups[discOf(tri) && m[1] > 1.5 ? (m[0] < 0 ? 'lamp_l' : 'lamp_r') : 'body'].push(tri);
