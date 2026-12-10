@@ -9,11 +9,11 @@ import java.util.Map;
 import java.util.UUID;
 
 /** NBT form of the network and the registered formations. */
-final class NetworkNbt {
+public final class NetworkNbt {
 	private NetworkNbt() {
 	}
 
-	static void read(CompoundTag tag, TrackNetwork network, Map<UUID, Formation> formations) {
+	public static void read(CompoundTag tag, TrackNetwork network, Map<UUID, Formation> formations) {
 		for (Tag entry : tag.getList("nodes", Tag.TAG_COMPOUND)) {
 			CompoundTag t = (CompoundTag) entry;
 			network.putNode(new TrackNode(t.getUUID("id"), getVec(t, "p"), getVec(t, "d")));
@@ -75,7 +75,7 @@ final class NetworkNbt {
 		}
 	}
 
-	static void write(CompoundTag tag, TrackNetwork network, Map<UUID, Formation> formations) {
+	public static void write(CompoundTag tag, TrackNetwork network, Map<UUID, Formation> formations) {
 		ListTag nodes = new ListTag();
 		for (TrackNode node : network.nodes()) {
 			CompoundTag t = new CompoundTag();

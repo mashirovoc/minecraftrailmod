@@ -269,5 +269,18 @@
   "block.msr3railmod.platform_block": "ホームブロック(0.4m・重ねると+0.2m)",
   "block.msr3railmod.fluorescent_lamp": "蛍光灯",
   "item.msr3railmod.platform_tool": "ホーム設置ツール",
-  "msr3railmod.tool.platform": "ホーム: %s本を変更しました"
+  "msr3railmod.tool.platform": "ホーム: %s本を変更しました",
+  "itemGroup.msr3railmod.roads": "msr3道路",
+  "item.msr3railmod.road_tool": "道路ツール",
+  "item.msr3railmod.road_floor_tool": "道路の床ツール",
+  "item.msr3railmod.road_spawn_marker": "車の出現マーカー",
+  "item.msr3railmod.road_despawn_marker": "車の消去マーカー",
+  "msr3railmod.road.start": "道路の始点を決めました。終点を右クリック(車はこの向きに走ります)",
+  "msr3railmod.road.placed": "道路を引きました",
+  "msr3railmod.road.removed": "削除しました",
+  "msr3railmod.road.paving": "舗装ブロック: %s",
+  "msr3railmod.road.width": "道路の幅: %s",
+  "msr3railmod.road.paved": "%sブロック敷きました",
+  "msr3railmod.road.interval": "出現の間隔: %s秒",
+  "msr3railmod.road.marker": "マーカーを置きました"
 }

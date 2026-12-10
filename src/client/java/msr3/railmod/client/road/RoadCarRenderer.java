@@ -1,0 +1,83 @@
+package msr3.railmod.client.road;
+
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.VertexConsumer;
+import com.mojang.math.Axis;
+import msr3.railmod.road.RoadCarEntity;
+import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.entity.EntityRenderer;
+import net.minecraft.client.renderer.entity.EntityRendererProvider;
+import net.minecraft.client.renderer.entity.state.EntityRenderState;
+import net.minecraft.client.renderer.texture.OverlayTexture;
+import net.minecraft.util.Mth;
+
+/** A plain boxy car in one of a few colours, standing in until the car packs are read. */
+final class RoadCarRenderer extends EntityRenderer<RoadCarEntity, RoadCarRenderer.State> {
+	static final class State extends EntityRenderState {
+		float yaw;
+		float pitch;
+		int paint;
+	}
+
+	private static final int[] PAINTS = {0xFFE8E8E8, 0xFF202428, 0xFFC02020, 0xFF2050A0, 0xFF909498, 0xFFE0B020};
+
+	RoadCarRenderer(EntityRendererProvider.Context context) {
+		super(context);
+	}
+
+	@Override
+	public State createRenderState() {
+		return new State();
+	}
+
+	@Override
+	public void extractRenderState(RoadCarEntity car, State state, float partialTick) {
+		super.extractRenderState(car, state, partialTick);
+		state.yaw = Mth.rotLerp(partialTick, car.yRotO, car.getYRot());
+		state.pitch = Mth.lerp(partialTick, car.xRotO, car.getXRot());
+		state.paint = car.paint();
+	}
+
+	@Override
+	public void render(State state, PoseStack matrices, MultiBufferSource consumers, int light) {
+		matrices.pushPose();
+		matrices.mulPose(Axis.YP.rotationDegrees(-state.yaw));
+		matrices.mulPose(Axis.XP.rotationDegrees(state.pitch));
+		VertexConsumer buffer = consumers.getBuffer(RenderType.entityCutoutNoCull(RoadClient.WHITE));
+		int paint = PAINTS[state.paint % PAINTS.length];
+		box(buffer, matrices, light, paint, -0.9f, 0.35f, -2.1f, 0.9f, 0.95f, 2.1f);
+		box(buffer, matrices, light, 0xFF405868, -0.82f, 0.95f, -1.2f, 0.82f, 1.45f, 0.8f);
+		box(buffer, matrices, light, paint, -0.84f, 1.45f, -1.15f, 0.84f, 1.55f, 0.7f);
+		for (float x : new float[] {-0.95f, 0.7f}) {
+			for (float z : new float[] {-1.7f, 1.0f}) {
+				box(buffer, matrices, light, 0xFF101010, x, 0, z, x + 0.25f, 0.65f, z + 0.65f);
+			}
+		}
+		// lamps: white ahead (+z), red behind
+		for (float x : new float[] {-0.75f, 0.45f}) {
+			box(buffer, matrices, 0xF000F0, 0xFFFFF4C8, x, 0.65f, 2.09f, x + 0.3f, 0.82f, 2.12f);
+			box(buffer, matrices, 0xF000F0, 0xFFFF2020, x, 0.65f, -2.12f, x + 0.3f, 0.82f, -2.09f);
+		}
+		matrices.popPose();
+		super.render(state, matrices, consumers, light);
+	}
+
+	private static void box(VertexConsumer buffer, PoseStack matrices, int light, int colour,
+			float x0, float y0, float z0, float x1, float y1, float z1) {
+		float[][][] faces = {
+				{{x0, y1, z0}, {x0, y1, z1}, {x1, y1, z1}, {x1, y1, z0}}, {{x0, y0, z0}, {x1, y0, z0}, {x1, y0, z1}, {x0, y0, z1}},
+				{{x0, y0, z0}, {x0, y1, z0}, {x1, y1, z0}, {x1, y0, z0}}, {{x0, y0, z1}, {x1, y0, z1}, {x1, y1, z1}, {x0, y1, z1}},
+				{{x0, y0, z0}, {x0, y0, z1}, {x0, y1, z1}, {x0, y1, z0}}, {{x1, y0, z0}, {x1, y1, z0}, {x1, y1, z1}, {x1, y0, z1}}};
+		float[][] normals = {{0, 1, 0}, {0, -1, 0}, {0, 0, -1}, {0, 0, 1}, {-1, 0, 0}, {1, 0, 0}};
+		var pose = matrices.last();
+		for (int f = 0; f < 6; f++) {
+			for (int i = 0; i < 4; i++) {
+				float[] p = faces[f][i];
+				buffer.addVertex(pose, p[0], p[1], p[2]).setColor(colour).setUv(i == 1 || i == 2 ? 1 : 0, i > 1 ? 1 : 0)
+						.setOverlay(OverlayTexture.NO_OVERLAY).setLight(light)
+						.setNormal(pose, normals[f][0], normals[f][1], normals[f][2]);
+			}
+		}
+	}
+}
