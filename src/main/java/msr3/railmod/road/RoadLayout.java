@@ -83,8 +83,24 @@ public final class RoadLayout {
 		if (from == null) {
 			return List.of();
 		}
+		Vec arriving = roads.curve(segment).tangent(roads.curve(segment).length());
 		return roads.segmentsAt(from.b()).stream().filter(n -> n.a().equals(from.b()) && !n.id().equals(segment))
+				.filter(n -> {
+					Vec leaving = roads.curve(n.id()).tangent(0);
+					return arriving.x() * leaving.x() + arriving.z() * leaving.z() > 0;
+				})
 				.map(TrackSegment::id).sorted().toList();
+	}
+
+	/** Whether the road turns to the right: with traffic on the left, such turns give way to oncoming traffic. */
+	public boolean turnsRight(UUID segment) {
+		TrackCurve curve = roads.curve(segment);
+		Vec in = curve.tangent(0);
+		Vec out = curve.tangent(curve.length());
+		// yaw grows clockwise seen from above
+		double turned = Math.atan2(-out.x(), out.z()) - Math.atan2(-in.x(), in.z());
+		turned = Math.atan2(Math.sin(turned), Math.cos(turned));
+		return turned > Math.toRadians(30);
 	}
 
 	private void findConflicts() {

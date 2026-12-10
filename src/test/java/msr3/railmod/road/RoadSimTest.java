@@ -173,6 +173,40 @@ class RoadSimTest {
 	}
 
 	@Test
+	void aRoadSplitUnderACarKeepsItDriving() throws TrackException {
+		road(0, 0, 200, 0);
+		RoadLayout layout = new RoadLayout(roads, markers);
+		RoadSim.Car car = car(5, 0);
+		for (int i = 0; i < 20 * 5; i++) {
+			sim.step(layout, RoadSim.Surroundings.CLEAR, 0.05);
+		}
+		double x = RoadSim.position(roads, car).x();
+		roads.split(car.segment(), 100);
+		layout = new RoadLayout(roads, markers);
+		sim.relaid(layout);
+		assertEquals(x, RoadSim.position(roads, car).x(), 0.5);
+		for (int i = 0; i < 20 * 20 && !sim.cars().isEmpty(); i++) {
+			sim.step(layout, RoadSim.Surroundings.CLEAR, 0.05);
+			x = sim.cars().isEmpty() ? x : RoadSim.position(roads, car).x();
+		}
+		assertTrue(x > 190, "stopped at " + x);
+	}
+
+	@Test
+	void turningRightIsKnown() throws TrackException {
+		Vec east = new Vec(1, 0, 0);
+		// south is the driver's right when heading east
+		roads.connect(new Anchor(Anchor.Kind.FREE, new Vec(0, 0, 0), east, null),
+				new Anchor(Anchor.Kind.FREE, new Vec(30, 0, 30), new Vec(0, 0, 1), null), new TrackLimits(5, 200));
+		roads.connect(new Anchor(Anchor.Kind.FREE, new Vec(100, 0, 0), east, null),
+				new Anchor(Anchor.Kind.FREE, new Vec(130, 0, -30), new Vec(0, 0, -1), null), new TrackLimits(5, 200));
+		RoadLayout layout = new RoadLayout(roads, markers);
+		for (var segment : roads.segments()) {
+			assertEquals(roads.curve(segment.id()).position(0).x() < 50, layout.turnsRight(segment.id()));
+		}
+	}
+
+	@Test
 	void timetableTimes() {
 		assertEquals(List.of(25200, 25800, 26400), BusTimes.every(25200, 26400, 600));
 		assertEquals(List.of(86100, 300), BusTimes.every(86100, 300, 600));

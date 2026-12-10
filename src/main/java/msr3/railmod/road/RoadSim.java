@@ -28,7 +28,9 @@ public final class RoadSim {
 	private static final double ROOM = 2;
 	private static final double LOOK = 50;
 	private static final double STOP_SECONDS = 1.5;
-	private static final double DWELL_SECONDS = 8;
+	private static final double DWELL_SECONDS = 10;
+	/** The doors are shut this long before the bus leaves. */
+	private static final double SHUT_SECONDS = 3.5;
 	private static final double STUCK_SECONDS = 45;
 
 	/** Something in the road that is not simulated here: a person, or a bus someone drives. */
@@ -61,6 +63,9 @@ public final class RoadSim {
 		private double stuck;
 		/** Where on the last piece of its way the depot is. */
 		private double home;
+		private UUID depot;
+		/** Where it was after the last step, to find it again when the road under it is redrawn. */
+		private Vec at;
 
 		private Car(UUID segment, double s, String vehicle, boolean bus, double length) {
 			path.add(segment);
@@ -92,10 +97,55 @@ public final class RoadSim {
 		return cars;
 	}
 
-	/** After the roads changed: the crossings are numbered afresh. */
-	public void relaid() {
+	/**
+	 * After the roads changed: the crossings are numbered afresh, and a vehicle whose road was split or redrawn is
+	 * put back on what lies where it was. A bus finds its way again from there.
+	 */
+	public void relaid(RoadLayout layout) {
 		zones.clear();
-		cars.forEach(c -> c.held.clear());
+		TrackNetwork roads = layout.roads();
+		for (Car car : List.copyOf(cars)) {
+			car.held.clear();
+			boolean lost = car.path.stream().anyMatch(id -> roads.segment(id) == null);
+			if (!lost) {
+				continue;
+			}
+			var hit = car.at == null ? null : roads.nearestSegment(car.at, 1.5);
+			if (hit == null) {
+				remove(car);
+				continue;
+			}
+			car.path.clear();
+			car.path.add(hit.segment());
+			car.s = hit.s();
+			if (!car.fixed) {
+				continue;
+			}
+			RoadLayout.Placed home = layout.marker(car.depot);
+			List<RoadLayout.Point> visits = new ArrayList<>();
+			for (UUID halt : car.halts) {
+				RoadLayout.Placed stop = layout.marker(halt);
+				if (stop != null) {
+					visits.add(new RoadLayout.Point(stop.segment(), stop.s()));
+				}
+			}
+			if (home == null) {
+				remove(car);
+				continue;
+			}
+			visits.add(new RoadLayout.Point(home.segment(), home.s()));
+			car.home = home.s();
+			RoadLayout.Point from = new RoadLayout.Point(hit.segment(), hit.s());
+			for (RoadLayout.Point to : visits) {
+				List<UUID> leg = layout.way(from, to);
+				if (leg.isEmpty()) {
+					remove(car);
+					break;
+				}
+				car.path.addAll(leg.subList(1, leg.size()));
+				from = to;
+			}
+		}
 	}
 
 	private boolean free(TrackNetwork roads, Vec point, double length) {
@@ -164,6 +214,7 @@ public final class RoadSim {
 		car.path.addAll(path);
 		car.fixed = true;
 		car.home = home.s();
+		car.depot = depot;
 		car.halts.addAll(route.stops());
 		cars.add(car);
 		return car;
@@ -204,31 +255,44 @@ public final class RoadSim {
 		Map<Car, Vec> positions = new HashMap<>();
 		for (Car car : cars) {
 			plan(layout, car);
-			positions.put(car, position(roads, car));
+			car.at = position(roads, car);
+			positions.put(car, car.at);
 		}
-		Map<Integer, Integer> wanted = priorityTraffic(layout);
-		// those on a priority road choose first
+		Map<Integer, Claim> wanted = priorityTraffic(layout);
+		// those with the right of way choose first
 		List<Car> order = new ArrayList<>(cars);
-		order.sort(Comparator.comparing(c -> !layout.priority(c.segment())));
+		order.sort(Comparator.comparingInt((Car c) -> -rank(layout, c.segment())));
 		for (Car car : order) {
 			drive(layout, around, car, positions, wanted, dt);
 		}
 	}
 
-	/** The crossings a priority-road car is coming up to, with its side. */
-	private Map<Integer, Integer> priorityTraffic(RoadLayout layout) {
-		Map<Integer, Integer> wanted = new HashMap<>();
+	/** Priority road before straight on and left turns, and those before right turns. */
+	private static int rank(RoadLayout layout, UUID segment) {
+		return layout.priority(segment) ? 2 : layout.turnsRight(segment) ? 0 : 1;
+	}
+
+	private record Claim(int side, int rank) {
+	}
+
+	/** The crossings that traffic with some right of way is coming up to. */
+	private Map<Integer, Claim> priorityTraffic(RoadLayout layout) {
+		Map<Integer, Claim> wanted = new HashMap<>();
 		for (Car car : cars) {
 			double offset = -car.s;
 			for (UUID id : car.path) {
 				if (offset > 30 || layout.roads().segment(id) == null) {
 					break;
 				}
-				if (layout.priority(id)) {
+				int rank = rank(layout, id);
+				if (rank > 0) {
 					for (var c : layout.conflicts(id)) {
 						double distance = offset + c.s0();
 						if (distance > 0 && distance < 30 && car.speed > 0.5) {
-							wanted.put(c.zone(), c.side());
+							Claim before = wanted.get(c.zone());
+							if (before == null || before.rank() < rank) {
+								wanted.put(c.zone(), new Claim(c.side(), rank));
+							}
 						}
 					}
 				}
@@ -239,7 +303,7 @@ public final class RoadSim {
 	}
 
 	private void drive(RoadLayout layout, Surroundings around, Car car, Map<Car, Vec> positions,
-			Map<Integer, Integer> wanted, double dt) {
+			Map<Integer, Claim> wanted, double dt) {
 		TrackNetwork roads = layout.roads();
 		double front = car.length / 2;
 		double braking = car.speed * car.speed / (2 * BRAKE);
@@ -289,7 +353,7 @@ public final class RoadSim {
 								waiting = true;
 								car.waited += dt;
 								// open on arrival, shut a moment before leaving
-								car.doors = car.waited > 0.5 && car.waited < DWELL_SECONDS - 2;
+								car.doors = car.waited > 0.5 && car.waited < DWELL_SECONDS - SHUT_SECONDS;
 								if (car.waited >= DWELL_SECONDS) {
 									car.halts.remove(0);
 									car.waited = 0;
@@ -371,6 +435,7 @@ public final class RoadSim {
 			car.s -= roads.curve(car.segment()).length();
 			car.path.remove(0);
 		}
+		car.at = position(roads, car);
 		// a knot of cars all waiting for each other is cut by taking one away
 		car.stuck = car.speed < 0.1 && !waiting && !car.bus ? car.stuck + dt : 0;
 		if (car.stuck > STUCK_SECONDS) {
@@ -422,9 +487,9 @@ public final class RoadSim {
 	}
 
 	/** Takes the right to cross what lies just ahead, or says how far to the line where it must wait. */
-	private double crossings(RoadLayout layout, Car car, double clear, double braking, Map<Integer, Integer> wanted) {
+	private double crossings(RoadLayout layout, Car car, double clear, double braking, Map<Integer, Claim> wanted) {
 		double front = car.length / 2;
-		record Ahead(RoadLayout.Conflict conflict, double distance, boolean priority) {
+		record Ahead(RoadLayout.Conflict conflict, double distance, int rank) {
 		}
 		List<Ahead> ahead = new ArrayList<>();
 		Set<Integer> keep = new HashSet<>();
@@ -438,7 +503,7 @@ public final class RoadSim {
 					continue;
 				}
 				keep.add(c.zone());
-				ahead.add(new Ahead(c, offset + c.s0() - front, layout.priority(id)));
+				ahead.add(new Ahead(c, offset + c.s0() - front, rank(layout, id)));
 			}
 			offset += layout.roads().curve(id).length();
 		}
@@ -476,7 +541,8 @@ public final class RoadSim {
 				int side = a.conflict().side();
 				var holders = zones.getOrDefault(zone, Map.of());
 				boolean mine = holders.entrySet().stream().allMatch(h -> h.getKey() == car || h.getValue() == side);
-				boolean yield = !a.priority() && wanted.containsKey(zone) && wanted.get(zone) != side;
+				Claim claim = wanted.get(zone);
+				boolean yield = claim != null && claim.side() != side && claim.rank() > a.rank();
 				return a.distance() < 0 || mine && !yield;
 			});
 			if (!free) {

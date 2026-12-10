@@ -148,7 +148,7 @@ public final class RoadTraffic {
 		TrackNetwork roads = data.lines();
 		if (traffic.revision != data.revision()) {
 			traffic.revision = data.revision();
-			traffic.sim.relaid();
+			traffic.sim.relaid(layout);
 		}
 		long now = level.getGameTime();
 		crossings(level, data, traffic, now);

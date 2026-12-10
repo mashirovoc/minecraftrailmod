@@ -70,6 +70,8 @@ public final class RoadCarEntity extends Entity implements msr3.railmod.vehicle.
 	/** Nobody walks back on in the first moments after getting off: game time by entity id. */
 	private final java.util.Map<Integer, Long> left = new java.util.HashMap<>();
 	private Vec3 before = Vec3.ZERO;
+	/** The tick the driver last had the doors open. */
+	private int openedAt = -1000;
 
 	public RoadCarEntity(EntityType<? extends RoadCarEntity> type, Level level) {
 		super(type, level);
@@ -438,7 +440,10 @@ public final class RoadCarEntity extends Entity implements msr3.railmod.vehicle.
 			}
 			jumped = input.jump();
 			if (doors()) {
-				// it does not move with them open
+				openedAt = tickCount;
+			}
+			// it does not move with them open, nor for a moment after they shut
+			if (tickCount - openedAt < 40) {
 				speed = 0;
 			} else if (input.forward()) {
 				speed += (speed < 0 ? 4 : 0.8) * dt;
