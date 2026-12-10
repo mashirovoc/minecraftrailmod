@@ -29,7 +29,10 @@ public final class BusSounds {
 		final Map<String, CarSound> loops = new HashMap<>();
 		Vec3 at;
 		boolean doors;
+		boolean front;
 		double speed;
+		int notch;
+		int held;
 	}
 
 	private static final Map<Integer, Voice> VOICES = new HashMap<>();
@@ -82,13 +85,15 @@ public final class BusSounds {
 		if (voice == null) {
 			voice = new Voice();
 			voice.doors = bus.doors();
+			voice.front = bus.frontDoor();
 			VOICES.put(bus.getId(), voice);
 		}
 		voice.at = bus.position().add(0, 1.5, 0);
 		Voice v = voice;
 		RoadVehicle engine = own != null && !own.soundScript().isEmpty() ? own : fallback;
-		if (bus.doors() != voice.doors) {
+		if (bus.doors() != voice.doors || bus.frontDoor() != voice.front) {
 			voice.doors = bus.doors();
+			voice.front = bus.frontDoor();
 			RoadVehicle chime = own != null && !own.doorSound().isEmpty() ? own : fallback;
 			byte[] data = chime == null ? null : PackSounds.bytes(chime.pack(), chime.doorSound());
 			// a pack may name its own sound wrongly
@@ -104,13 +109,25 @@ public final class BusSounds {
 		}
 		// metres a tick to km/h, and a notch from how it changes
 		double speed = Math.hypot(bus.getX() - bus.xo, bus.getZ() - bus.zo) * 72;
-		int notch = speed > voice.speed + 0.15 ? 4 : bus.braking() || speed < voice.speed - 0.15 ? -4 : 0;
-		voice.speed += (speed - voice.speed) * 0.3;
+		voice.speed += (speed - voice.speed) * 0.15;
+		// powering unless the bus says it is braking; held a moment so the sounds do not flutter
+		int wanted = bus.braking() ? -4 : voice.speed > 1 ? 4 : 0;
+		if (wanted != voice.notch && --voice.held <= 0) {
+			voice.notch = wanted;
+			voice.held = 15;
+		}
+		int notch = voice.notch;
 		var commands = host.sounds(new ScriptHost.State(bus.getId(), tick, new int[19], voice.speed, notch));
 		if (commands == null) {
 			return;
 		}
+		// some scripts stop a sound in one branch and play it in another: playing wins
+		java.util.Set<String> kept = new java.util.HashSet<>();
+		commands.stream().filter(c -> !c.stop() && c.loop() && c.volume() >= 0.04f).forEach(c -> kept.add(c.sound()));
 		for (ScriptHost.Sound command : commands) {
+			if (command.stop() && kept.contains(command.sound())) {
+				continue;
+			}
 			CarSound playing = v.loops.get(command.sound());
 			float volume = Math.max(0, Math.min(1, command.volume())) * LOUDNESS;
 			if (command.stop() || volume < 0.02f || !command.loop()) {

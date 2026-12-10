@@ -314,5 +314,7 @@
   "msr3railmod.road.no_rail": "No rails there",
   "msr3railmod.road.board_first": "Board a bus first (bring one out on the operation screen)",
   "msr3railmod.bus.error.out": "That bus is already out",
-  "msr3railmod.bus.error.far": "Come nearer to the depot"
+  "msr3railmod.bus.error.far": "Come nearer to the depot",
+  "key.msr3railmod.stop_button": "Bus stop button",
+  "msr3railmod.road.stop_requested": "Stopping at the next stop"
 }

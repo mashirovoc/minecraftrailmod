@@ -45,6 +45,7 @@ public final class RoadPacks {
 	private static final Map<String, RtmMachine> alarms = new java.util.concurrent.ConcurrentSkipListMap<>();
 	/** From packs under sound-only: heard but never driven. */
 	private static volatile List<RoadVehicle> voices = List.of();
+	private static final Map<String, List<double[]>> DOORWAYS = new ConcurrentHashMap<>();
 	private static final Map<String, Size> SIZES = new ConcurrentHashMap<>();
 	/** Which cars drive about: NPC Cars Pack's modelList.json when the user has put that pack in. */
 	private static volatile List<String> carList = List.of();
@@ -63,6 +64,7 @@ public final class RoadPacks {
 	public static void load(Path folder) {
 		Map<String, RoadVehicle> found = new LinkedHashMap<>();
 		SIZES.clear();
+		DOORWAYS.clear();
 		signals.clear();
 		alarms.clear();
 		carList = List.of();
@@ -235,7 +237,15 @@ public final class RoadPacks {
 		}
 		List<RoadVehicle.Door> doors = new ArrayList<>();
 		List<Vec> lamps = new ArrayList<>();
+		List<Vec> seats = new ArrayList<>();
 		if (train) {
+			if (root.has("slotPos")) {
+				root.getAsJsonArray("slotPos").forEach(p -> {
+					if (seats.size() < 64) {
+						seats.add(vec(p.getAsJsonArray()));
+					}
+				});
+			}
 			for (String side : new String[] {"door_left", "door_right"}) {
 				if (root.has(side)) {
 					root.getAsJsonArray(side).forEach(d -> doors.add(door(d.getAsJsonObject(), 0)));
@@ -248,7 +258,8 @@ public final class RoadPacks {
 			}
 		}
 		return new RoadVehicle(id, pack, new RtmVehicle.Part(modelFile, textures), string(model, "rendererPath"), !car,
-				List.copyOf(doors), List.copyOf(lamps), string(root, "soundScriptPath"), string(root, "sound_DoorOpen"));
+				List.copyOf(doors), List.copyOf(lamps), string(root, "soundScriptPath"), string(root, "sound_DoorOpen"),
+				List.copyOf(seats));
 	}
 
 	private static String string(JsonObject object, String key) {
@@ -282,6 +293,53 @@ public final class RoadPacks {
 	public static RoadVehicle voice() {
 		return Stream.concat(voices.stream(), vehicles.values().stream())
 				.filter(v -> v.bus() && !v.soundScript().isEmpty()).findFirst().orElse(null);
+	}
+
+	/**
+	 * The stretches of the left side, along the bus, where its doors are: from the model's door parts, the
+	 * frontmost first. A plain bus has one in front and one in the middle.
+	 */
+	public static List<double[]> doorways(String id) {
+		RoadVehicle vehicle = vehicles.get(id);
+		double half = (vehicle == null ? Size.BUS : size(id)).length() / 2;
+		List<double[]> plain = List.of(new double[] {half - 2, half - 0.9}, new double[] {-0.8, 0.5});
+		if (vehicle == null) {
+			return plain;
+		}
+		return DOORWAYS.computeIfAbsent(vehicle.pack() + "!" + vehicle.body().modelFile(), key -> {
+			try {
+				ModelData data = read(vehicle.body().modelFile(),
+						PackFiles.text(PackFiles.read(vehicle.pack(), vehicle.body().modelFile())));
+				Map<String, double[]> parts = new LinkedHashMap<>();
+				for (var face : data.faces()) {
+					String name = face.object().toLowerCase(Locale.ROOT);
+					if (!name.contains("door") || name.contains("light")) {
+						continue;
+					}
+					for (Vec c : face.corners()) {
+						if (c.x() > 0.5) {
+							double[] range = parts.computeIfAbsent(name, n -> new double[] {c.z(), c.z()});
+							range[0] = Math.min(range[0], c.z());
+							range[1] = Math.max(range[1], c.z());
+						}
+					}
+				}
+				// leaves of one door touch or overlap
+				List<double[]> merged = new ArrayList<>();
+				parts.values().stream().sorted(java.util.Comparator.comparingDouble(r -> r[0])).forEach(r -> {
+					double[] last = merged.isEmpty() ? null : merged.get(merged.size() - 1);
+					if (last != null && r[0] <= last[1] + 0.25) {
+						last[1] = Math.max(last[1], r[1]);
+					} else {
+						merged.add(r.clone());
+					}
+				});
+				java.util.Collections.reverse(merged);
+				return merged.isEmpty() ? plain : List.copyOf(merged);
+			} catch (IOException e) {
+				return plain;
+			}
+		});
 	}
 
 	/** The road signal head to draw: a three-lamp one, or null when no pack has one. */

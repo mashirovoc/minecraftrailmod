@@ -314,5 +314,7 @@
   "msr3railmod.road.no_rail": "近くに線路がありません",
   "msr3railmod.road.board_first": "バスに乗ってから使います(バスは運行ツールの「出庫」で出します)",
   "msr3railmod.bus.error.out": "そのバスはもう出ています",
-  "msr3railmod.bus.error.far": "車庫の近くで操作してください"
+  "msr3railmod.bus.error.far": "車庫の近くで操作してください",
+  "key.msr3railmod.stop_button": "バスの降車ボタン",
+  "msr3railmod.road.stop_requested": "次、停まります"
 }

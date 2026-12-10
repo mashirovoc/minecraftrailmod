@@ -27,6 +27,16 @@ public final class DriveControls {
 		key(Action.DOOR_LEFT, GLFW.GLFW_KEY_LEFT);
 		key(Action.DOOR_RIGHT, GLFW.GLFW_KEY_RIGHT);
 		key(Action.HORN, GLFW.GLFW_KEY_H);
+		// the button to get off a bus
+		KeyMapping button = KeyBindingHelper.registerKeyBinding(new KeyMapping("key.msr3railmod.stop_button",
+				GLFW.GLFW_KEY_G, "key.categories.msr3railmod"));
+		ClientTickEvents.END_CLIENT_TICK.register(client -> {
+			while (button.consumeClick()) {
+				if (client.player != null && client.player.getVehicle() instanceof msr3.railmod.road.RoadCarEntity) {
+					ClientPlayNetworking.send(new msr3.railmod.road.StopRequestPayload());
+				}
+			}
+		});
 		ClientTickEvents.END_CLIENT_TICK.register(client -> KEYS.forEach((action, mapping) -> {
 			while (mapping.consumeClick()) {
 				if (client.player != null && client.player.getVehicle() instanceof CarEntity) {

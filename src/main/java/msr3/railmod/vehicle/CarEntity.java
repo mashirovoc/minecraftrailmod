@@ -31,7 +31,7 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 /** The visible, rideable form of one car. The server's train simulation moves it. */
-public final class CarEntity extends Entity {
+public final class CarEntity extends Entity implements Walkable {
 	private static final EntityDataAccessor<Float> LENGTH =
 			SynchedEntityData.defineId(CarEntity.class, EntityDataSerializers.FLOAT);
 	private static final EntityDataAccessor<Boolean> DOOR_LEFT =

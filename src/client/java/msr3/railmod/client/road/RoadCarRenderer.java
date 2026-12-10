@@ -22,6 +22,7 @@ final class RoadCarRenderer extends EntityRenderer<RoadCarEntity, RoadCarRendere
 		float length;
 		String vehicle = "";
 		float door;
+		float front;
 		boolean braking;
 	}
 
@@ -46,6 +47,7 @@ final class RoadCarRenderer extends EntityRenderer<RoadCarEntity, RoadCarRendere
 		state.length = car.length();
 		state.vehicle = car.vehicle();
 		state.door = car.doorProgress(partialTick);
+		state.front = car.frontProgress(partialTick);
 		state.braking = car.braking();
 	}
 
@@ -54,7 +56,7 @@ final class RoadCarRenderer extends EntityRenderer<RoadCarEntity, RoadCarRendere
 		matrices.pushPose();
 		matrices.mulPose(Axis.YP.rotationDegrees(-state.yaw));
 		matrices.mulPose(Axis.XP.rotationDegrees(state.pitch));
-		if (msr3.railmod.client.render.RoadModels.render(state.vehicle, state.door, state.braking, matrices, consumers, light)) {
+		if (msr3.railmod.client.render.RoadModels.render(state.vehicle, state.door, state.front, state.braking, matrices, consumers, light)) {
 			if (state.bus && !msr3.railmod.client.render.RoadModels.scripted(state.vehicle)) {
 				lamps(state, matrices, consumers);
 			}

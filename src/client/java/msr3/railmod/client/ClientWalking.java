@@ -1,6 +1,7 @@
 package msr3.railmod.client;
 
 import msr3.railmod.vehicle.CarEntity;
+import msr3.railmod.vehicle.Walkable;
 import msr3.railmod.vehicle.WalkPayload;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
@@ -18,7 +19,7 @@ import java.util.List;
 public final class ClientWalking {
 	private static final double SPEED = 0.14;
 
-	private static List<CarEntity> cars = List.of();
+	private static List<Walkable> cars = List.of();
 	private static int car = -1;
 	private static CarEntity.Rider place;
 	/** Ticks to wait for the server after changing cars. */
@@ -33,13 +34,13 @@ public final class ClientWalking {
 
 	/** The height rain stops at above this column, or the lowest int where there is no train. */
 	public static int roof(int x, int z) {
-		for (CarEntity c : cars) {
-			if (Math.abs(c.getX() - x) > 20 || Math.abs(c.getZ() - z) > 20) {
+		for (Walkable c : cars) {
+			if (Math.abs(c.self().getX() - x) > 20 || Math.abs(c.self().getZ() - z) > 20) {
 				continue;
 			}
-			Vec3 local = c.toLocal(new Vec3(x + 0.5, c.getY(), z + 0.5));
+			Vec3 local = c.toLocal(new Vec3(x + 0.5, c.self().getY(), z + 0.5));
 			if (Math.abs(local.x) < 1.9 && Math.abs(local.z) < c.carLength() / 2 + 0.5) {
-				return Mth.ceil(c.getY() + c.floorHeight() + 2.4);
+				return Mth.ceil(c.self().getY() + c.floorHeight() + 2.4);
 			}
 		}
 		return Integer.MIN_VALUE;
@@ -51,17 +52,17 @@ public final class ClientWalking {
 			car = -1;
 			return;
 		}
-		List<CarEntity> found = new ArrayList<>();
+		List<Walkable> found = new ArrayList<>();
 		client.level.entitiesForRendering().forEach(e -> {
-			if (e instanceof CarEntity c) {
+			if (e instanceof Walkable c) {
 				found.add(c);
 			}
 		});
 		cars = found;
 
 		var player = client.player;
-		if (!(player.getVehicle() instanceof CarEntity current) || current.isDriver(player)) {
-			if (car >= 0 && client.level.getEntity(car) instanceof CarEntity old) {
+		if (!(player.getVehicle() instanceof Walkable current) || current.isDriver(player)) {
+			if (car >= 0 && client.level.getEntity(car) instanceof Walkable old) {
 				old.setOwnRider(-1, null);
 			}
 			if (--changing <= 0) {
@@ -69,14 +70,14 @@ public final class ClientWalking {
 			}
 			return;
 		}
-		if (current.getId() != car) {
+		if (current.self().getId() != car) {
 			if (changing-- > 0) {
 				return;
 			}
-			if (car >= 0 && client.level.getEntity(car) instanceof CarEntity old) {
+			if (car >= 0 && client.level.getEntity(car) instanceof Walkable old) {
 				old.setOwnRider(-1, null);
 			}
-			car = current.getId();
+			car = current.self().getId();
 			current.setOwnRider(-1, null);
 			place = current.rider(player.getId());
 			// jumps pressed before getting on do not count
@@ -99,7 +100,7 @@ public final class ClientWalking {
 				float yaw = player.getYRot() * Mth.DEG_TO_RAD;
 				Vec3 world = new Vec3(-Mth.sin(yaw) * ahead + Mth.cos(yaw) * left, 0,
 						Mth.cos(yaw) * ahead + Mth.sin(yaw) * left).normalize().scale(SPEED);
-				Vec3 step = world.yRot(current.getYRot() * Mth.DEG_TO_RAD);
+				Vec3 step = world.yRot(current.self().getYRot() * Mth.DEG_TO_RAD);
 				if (walk(client, current, next, next.x() + step.x, next.z() + step.z)) {
 					return;
 				}
@@ -115,13 +116,13 @@ public final class ClientWalking {
 	}
 
 	/** Up from a seat, into the aisle beside it. */
-	private static CarEntity.Rider standUp(CarEntity current, CarEntity.Rider seated) {
+	private static CarEntity.Rider standUp(Walkable current, CarEntity.Rider seated) {
 		double[] spot = current.standingPlace(0, seated.z());
 		return new CarEntity.Rider((float) spot[0], (float) spot[1], false);
 	}
 
 	/** The nearest seat, if one is within reach. */
-	private static CarEntity.Rider seat(CarEntity current, CarEntity.Rider from) {
+	private static CarEntity.Rider seat(Walkable current, CarEntity.Rider from) {
 		Vec3 here = new Vec3(from.x(), 0, from.z());
 		return current.seatPlaces().stream()
 				.filter(s -> s.distanceTo(here) < 1.4)
@@ -131,7 +132,7 @@ public final class ClientWalking {
 	}
 
 	/** Moves to (x, z), handling doors and gangways; true if the player left this car. */
-	private static boolean walk(Minecraft client, CarEntity current, CarEntity.Rider from, double x, double z) {
+	private static boolean walk(Minecraft client, Walkable current, CarEntity.Rider from, double x, double z) {
 		if (current.throughDoor(x, z)) {
 			ClientPlayNetworking.send(new WalkPayload(car, (float) x, (float) z, false, true));
 			current.setOwnRider(-1, null);
@@ -150,14 +151,17 @@ public final class ClientWalking {
 			}
 		}
 		double[] range = current.walkRange();
-		if ((z < range[0] || z > range[1]) && Math.abs(x) < 0.55 && Math.abs(z) > current.carLength() / 2 - 0.4) {
+		if (current instanceof CarEntity && (z < range[0] || z > range[1]) && Math.abs(x) < 0.55 && Math.abs(z) > current.carLength() / 2 - 0.4) {
 			Vec3 beyond = current.toWorld(0, 0, z + Math.signum(z) * 1.0);
-			for (CarEntity other : cars) {
+			for (Walkable other : cars) {
+				if (!(other instanceof CarEntity)) {
+					continue;
+				}
 				Vec3 there = other.toLocal(beyond);
 				if (other != current && Math.abs(there.x) < 1.5 && Math.abs(there.z) < other.carLength() / 2 + 0.5) {
 					double[] theirs = other.walkRange();
 					current.setOwnRider(-1, null);
-					car = other.getId();
+					car = other.self().getId();
 					place = new CarEntity.Rider(0, (float) Mth.clamp(there.z, theirs[0], theirs[1]), false);
 					other.setOwnRider(client.player.getId(), place);
 					ClientPlayNetworking.send(new WalkPayload(car, place.x(), place.z(), false, false));

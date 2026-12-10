@@ -11,7 +11,7 @@ import java.util.List;
  * where its lamps are and what it sounds like; for cars those are empty.
  */
 public record RoadVehicle(String id, Path pack, RtmVehicle.Part body, String renderScript, boolean bus,
-		List<Door> doors, List<Vec> lamps, String soundScript, String doorSound) {
+		List<Door> doors, List<Vec> lamps, String soundScript, String doorSound, List<Vec> seats) {
 	/** One step of a door leaf's opening: a slide (angle 0), or a turn about an axis. */
 	public record Move(Vec axis, double angle) {
 	}

@@ -20,8 +20,8 @@ public final class Walking {
 	}
 
 	private static void handle(ServerPlayer player, WalkPayload walk) {
-		if (!(player.getVehicle() instanceof CarEntity car) || car.isDriver(player)
-				|| !(player.serverLevel().getEntity(walk.car()) instanceof CarEntity target)) {
+		if (!(player.getVehicle() instanceof Walkable car) || car.isDriver(player)
+				|| !(player.serverLevel().getEntity(walk.car()) instanceof Walkable target)) {
 			return;
 		}
 		if (walk.leave()) {
@@ -35,11 +35,12 @@ public final class Walking {
 		}
 		if (target != car) {
 			// through the gangway: only into the car next door
-			if (car.distanceTo(target) > (car.carLength() + target.carLength()) / 2 + 3) {
+			if (!(car instanceof CarEntity) || !(target instanceof CarEntity)
+					|| car.self().distanceTo(target.self()) > (car.carLength() + target.carLength()) / 2 + 3) {
 				return;
 			}
 			target.setRider(player.getId(), walk.x(), walk.z(), false);
-			player.startRiding(target, true);
+			player.startRiding(target.self(), true);
 		}
 		target.setRider(player.getId(), walk.x(), walk.z(), walk.seated());
 	}

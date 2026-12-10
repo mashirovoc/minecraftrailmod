@@ -43,16 +43,17 @@ public final class RoadModels {
 	 * Draws with the model's lowest point at the current height; false if there is nothing to draw. door is how
 	 * far a bus's doors are open, 0 to 1.
 	 */
-	public static boolean render(String id, float door, boolean braking, PoseStack matrices, MultiBufferSource consumers,
-			int light) {
+	public static boolean render(String id, float door, float front, boolean braking, PoseStack matrices,
+			MultiBufferSource consumers, int light) {
 		RoadVehicle vehicle = RoadPacks.vehicles().get(id);
 		if (vehicle == null) {
 			return false;
 		}
 		int step = vehicle.bus() ? Math.round(door * STEPS) : 0;
+		int ahead = vehicle.bus() ? Math.round(front * STEPS) : 0;
 		boolean brake = vehicle.bus() && braking;
-		List<ScriptHost.Draw> draws = DRAWS.computeIfAbsent(id + "|" + step + "|" + brake,
-				key -> vehicle.bus() ? bus(vehicle, step / (float) STEPS, brake) : draws(vehicle));
+		List<ScriptHost.Draw> draws = DRAWS.computeIfAbsent(id + "|" + step + "|" + ahead + "|" + brake,
+				key -> vehicle.bus() ? bus(vehicle, step / (float) STEPS, ahead / (float) STEPS, brake) : draws(vehicle));
 		if (draws.isEmpty()) {
 			return false;
 		}
@@ -86,7 +87,7 @@ public final class RoadModels {
 	}
 
 	/** A bus with its doors part open: by its script when it has one, else by its door description. */
-	private static List<ScriptHost.Draw> bus(RoadVehicle vehicle, float door, boolean braking) {
+	private static List<ScriptHost.Draw> bus(RoadVehicle vehicle, float door, float front, boolean braking) {
 		List<String> objects = objects(vehicle.id(), vehicle.pack(), vehicle.body().modelFile());
 		if (objects.isEmpty()) {
 			return List.of();
@@ -96,11 +97,11 @@ public final class RoadModels {
 			// RTM's train state: notch, head lamps on, inside lamps on, doors 0 to 60
 			int[] data = new int[19];
 			data[1] = braking ? -4 : 4;
-			data[4] = door > 0 ? 3 : 0;
+			data[4] = door > 0 || front > 0 ? 3 : 0;
 			data[5] = 1;
 			data[11] = 1;
 			data[16] = Math.round(door * 60);
-			data[17] = data[16];
+			data[17] = Math.round(front * 60);
 			var scripted = host.frame(new ScriptHost.State(1, 0, data, braking ? 0 : 30, data[1]));
 			if (scripted != null) {
 				return scripted.stream().filter(x -> x.pass() == 0 && !x.objects().get(0).equals("@quad")).toList();

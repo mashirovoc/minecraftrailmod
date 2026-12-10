@@ -72,6 +72,21 @@ public final class Roads {
 		PayloadTypeRegistry.playC2S().register(BusActionPayload.TYPE, BusActionPayload.CODEC);
 		net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking.registerGlobalReceiver(BusActionPayload.TYPE,
 				(payload, context) -> BusEditor.handle(context.player(), payload.data()));
+		PayloadTypeRegistry.playC2S().register(StopRequestPayload.TYPE, StopRequestPayload.CODEC);
+		net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking.registerGlobalReceiver(StopRequestPayload.TYPE,
+				(payload, context) -> {
+					if (context.player().getVehicle() instanceof RoadCarEntity bus && bus.bus() && bus.requestStop()) {
+						var pressed = Component.translatable("msr3railmod.road.stop_requested");
+						bus.getPassengers().forEach(p -> {
+							if (p instanceof net.minecraft.server.level.ServerPlayer rider) {
+								rider.displayClientMessage(pressed, true);
+							}
+						});
+						bus.level().playSound(null, bus.getX(), bus.getY() + 1.5, bus.getZ(),
+								net.minecraft.sounds.SoundEvents.NOTE_BLOCK_CHIME.value(),
+								net.minecraft.sounds.SoundSource.BLOCKS, 0.8f, 1.2f);
+					}
+				});
 		RoadTraffic.register();
 	}
 }

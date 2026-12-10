@@ -23,7 +23,7 @@ import net.minecraft.world.phys.Vec3;
 import java.util.UUID;
 
 /** A car or bus. The simulation moves it, unless a player has taken the wheel. */
-public final class RoadCarEntity extends Entity {
+public final class RoadCarEntity extends Entity implements msr3.railmod.vehicle.Walkable {
 	private static final EntityDataAccessor<String> VEHICLE =
 			SynchedEntityData.defineId(RoadCarEntity.class, EntityDataSerializers.STRING);
 	private static final EntityDataAccessor<Boolean> BUS =
@@ -36,6 +36,15 @@ public final class RoadCarEntity extends Entity {
 			SynchedEntityData.defineId(RoadCarEntity.class, EntityDataSerializers.BOOLEAN);
 	private static final EntityDataAccessor<Boolean> BRAKE =
 			SynchedEntityData.defineId(RoadCarEntity.class, EntityDataSerializers.BOOLEAN);
+	private static final EntityDataAccessor<Boolean> FRONT =
+			SynchedEntityData.defineId(RoadCarEntity.class, EntityDataSerializers.BOOLEAN);
+	private static final EntityDataAccessor<Integer> DRIVER =
+			SynchedEntityData.defineId(RoadCarEntity.class, EntityDataSerializers.INT);
+	private static final EntityDataAccessor<CompoundTag> RIDERS =
+			SynchedEntityData.defineId(RoadCarEntity.class, EntityDataSerializers.COMPOUND_TAG);
+	/** The floor above the road: these are low-floor buses. */
+	private static final double FLOOR = 0.36;
+	private static final double AISLE = 1.0;
 	private static final EntityDimensions BUS_SIZE = EntityDimensions.scalable(2.5f, 3.0f);
 	private static final double TOP_SPEED = 60 / 3.6;
 
@@ -52,6 +61,15 @@ public final class RoadCarEntity extends Entity {
 	private boolean jumped;
 	private float doorBefore;
 	private float door;
+	private float frontBefore;
+	private float front;
+	/** Someone has pressed the button to get off at the next stop. */
+	private boolean requested;
+	private int ownRider = -1;
+	private msr3.railmod.vehicle.CarEntity.Rider ownPlace;
+	/** Nobody walks back on in the first moments after getting off: game time by entity id. */
+	private final java.util.Map<Integer, Long> left = new java.util.HashMap<>();
+	private Vec3 before = Vec3.ZERO;
 
 	public RoadCarEntity(EntityType<? extends RoadCarEntity> type, Level level) {
 		super(type, level);
@@ -91,9 +109,32 @@ public final class RoadCarEntity extends Entity {
 		return entityData.get(BRAKE);
 	}
 
+	/** doors is the middle one; the front one opens with it only when someone wants to get off. */
 	public void setSignals(boolean doors, boolean braking) {
+		boolean forward = doors && requested;
+		if (!doors && frontDoor()) {
+			requested = false;
+		}
 		entityData.set(DOORS, doors);
+		entityData.set(FRONT, forward);
 		entityData.set(BRAKE, braking);
+	}
+
+	public boolean frontDoor() {
+		return entityData.get(FRONT);
+	}
+
+	public float frontProgress(float partialTick) {
+		return Mth.lerp(partialTick, frontBefore, front);
+	}
+
+	/** The button to get off; false when it was pressed already. */
+	public boolean requestStop() {
+		if (requested) {
+			return false;
+		}
+		requested = true;
+		return true;
 	}
 
 	/** How far the doors are open on screen, 0 to 1. */
@@ -125,11 +166,13 @@ public final class RoadCarEntity extends Entity {
 			makeDrivable();
 		}
 		driver = player.getUUID();
+		entityData.set(DRIVER, player.getId());
 		return true;
 	}
 
 	public void letGo() {
 		driver = null;
+		entityData.set(DRIVER, -1);
 		speed = 0;
 	}
 
@@ -140,6 +183,9 @@ public final class RoadCarEntity extends Entity {
 		builder.define(PAINT, 0);
 		builder.define(LENGTH, 4.4f);
 		builder.define(DOORS, false);
+		builder.define(FRONT, false);
+		builder.define(DRIVER, -1);
+		builder.define(RIDERS, new CompoundTag());
 		builder.define(BRAKE, false);
 	}
 
@@ -177,9 +223,13 @@ public final class RoadCarEntity extends Entity {
 				if (key && drivable && getPassengers().isEmpty()) {
 					discard();
 				}
-			} else if (player.startRiding(this) && key) {
-				takeOver(player);
-				player.displayClientMessage(Component.translatable("msr3railmod.road.drive_on"), true);
+			} else {
+				double[] spot = standingPlace(0.5, toLocal(player.position()).z);
+				setRider(player.getId(), (float) spot[0], (float) spot[1], false);
+				if (player.startRiding(this) && key) {
+					takeOver(player);
+					player.displayClientMessage(Component.translatable("msr3railmod.road.drive_on"), true);
+				}
 			}
 		}
 		return InteractionResult.SUCCESS;
@@ -191,30 +241,167 @@ public final class RoadCarEntity extends Entity {
 	}
 
 	@Override
-	protected void positionRider(Entity passenger, Entity.MoveFunction move) {
-		// the driver at the front on the right; everyone else in two rows behind
-		double x;
-		double z;
-		if (passenger instanceof Player player && isDriver(player)) {
-			x = -0.65;
-			z = length() / 2 - 1.2;
-		} else {
-			int seat = Math.max(0, getPassengers().indexOf(passenger));
-			x = seat % 2 == 0 ? 0.65 : -0.65;
-			z = length() / 2 - 2.8 - seat / 2 * 0.9;
+	public float speed() {
+		// km/h, from how far it came this tick
+		return (float) (Math.hypot(getX() - before.x, getZ() - before.z) * 72);
+	}
+
+	@Override
+	public boolean isDriver(Entity entity) {
+		return entity.getId() == entityData.get(DRIVER);
+	}
+
+	@Override
+	public double floorHeight() {
+		return FLOOR;
+	}
+
+	@Override
+	public float carLength() {
+		return length();
+	}
+
+	@Override
+	public Vec3 toLocal(Vec3 world) {
+		return world.subtract(position()).yRot(getYRot() * Mth.DEG_TO_RAD);
+	}
+
+	@Override
+	public Vec3 toWorld(double x, double y, double z) {
+		return position().add(new Vec3(x, y, z).yRot(-getYRot() * Mth.DEG_TO_RAD));
+	}
+
+	/** Whether z is in an open door. The doors are on the left (+x), the front one first. */
+	private boolean openAt(double z) {
+		var ways = RoadPacks.doorways(vehicle());
+		for (int i = 0; i < ways.size(); i++) {
+			boolean open = i == 0 ? frontDoor() : doors();
+			if (open && z > ways.get(i)[0] - 0.1 && z < ways.get(i)[1] + 0.1) {
+				return true;
+			}
 		}
-		float yaw = getYRot() * Mth.DEG_TO_RAD;
-		double dx = x * Math.cos(yaw) - z * Math.sin(yaw);
-		double dz = x * Math.sin(yaw) + z * Math.cos(yaw);
-		move.accept(passenger, getX() + dx, getY() + 0.75, getZ() + dz);
+		return false;
+	}
+
+	@Override
+	public boolean canStand(double x, double z) {
+		double[] range = walkRange();
+		if (z < range[0] || z > range[1]) {
+			return false;
+		}
+		return Math.abs(x) <= AISLE || x > 0 && x < 1.7 && openAt(z);
+	}
+
+	@Override
+	public boolean throughDoor(double x, double z) {
+		return x > 1.35 && openAt(z);
+	}
+
+	@Override
+	public double[] standingPlace(double x, double z) {
+		double[] range = walkRange();
+		return new double[] {Mth.clamp(x, -AISLE, AISLE), Mth.clamp(z, range[0], range[1])};
+	}
+
+	@Override
+	public double[] walkRange() {
+		return new double[] {-length() / 2 + 0.7, length() / 2 - 0.8};
+	}
+
+	@Override
+	public java.util.List<Vec3> seatPlaces() {
+		var model = RoadPacks.vehicles().get(vehicle());
+		return model == null ? java.util.List.of()
+				: model.seats().stream().map(v -> new Vec3(v.x(), 0, v.z())).toList();
+	}
+
+	@Override
+	public msr3.railmod.vehicle.CarEntity.Rider rider(int entity) {
+		if (entity == ownRider && ownPlace != null) {
+			return ownPlace;
+		}
+		CompoundTag all = entityData.get(RIDERS);
+		String key = Integer.toString(entity);
+		if (!all.contains(key)) {
+			return new msr3.railmod.vehicle.CarEntity.Rider(0, 0, false);
+		}
+		CompoundTag tag = all.getCompound(key);
+		return new msr3.railmod.vehicle.CarEntity.Rider(tag.getFloat("x"), tag.getFloat("z"), tag.getBoolean("s"));
+	}
+
+	@Override
+	public void setRider(int entity, float x, float z, boolean seated) {
+		double[] range = walkRange();
+		CompoundTag all = entityData.get(RIDERS).copy();
+		for (String key : java.util.List.copyOf(all.getAllKeys())) {
+			if (getPassengers().stream().noneMatch(p -> Integer.toString(p.getId()).equals(key))) {
+				all.remove(key);
+			}
+		}
+		CompoundTag tag = new CompoundTag();
+		tag.putFloat("x", Float.isFinite(x) ? (float) Mth.clamp(x, -AISLE, 1.7) : 0);
+		tag.putFloat("z", Float.isFinite(z) ? (float) Mth.clamp(z, range[0], range[1]) : 0);
+		tag.putBoolean("s", seated);
+		all.put(Integer.toString(entity), tag);
+		entityData.set(RIDERS, all);
+	}
+
+	@Override
+	public void setOwnRider(int entity, msr3.railmod.vehicle.CarEntity.Rider place) {
+		ownRider = entity;
+		ownPlace = place;
+	}
+
+	/** Walking into an open door gets on, as with trains. */
+	private void boardWalkers() {
+		for (Player player : level().players()) {
+			if (player.isPassenger() || player.isSpectator() || player.isShiftKeyDown()
+					|| left.getOrDefault(player.getId(), 0L) > level().getGameTime()
+					|| player.distanceTo(this) > length() / 2 + 3) {
+				continue;
+			}
+			Vec3 at = toLocal(player.position());
+			double height = player.getY() - (getY() + FLOOR);
+			if (at.x > 0.9 && at.x < 2.6 && height > -1.3 && height < 1.6 && openAt(at.z)) {
+				setRider(player.getId(), 0.9f, (float) at.z, false);
+				player.startRiding(this);
+			}
+		}
+	}
+
+	@Override
+	protected void removePassenger(Entity passenger) {
+		super.removePassenger(passenger);
+		left.put(passenger.getId(), level().getGameTime() + 50);
+	}
+
+	@Override
+	public Vec3 getDismountLocationForPassenger(net.minecraft.world.entity.LivingEntity passenger) {
+		return toWorld(2.3, 0.3, rider(passenger.getId()).z());
+	}
+
+	@Override
+	protected void positionRider(Entity passenger, Entity.MoveFunction move) {
+		Vec3 at;
+		if (isDriver(passenger)) {
+			// the driver sits at the front on the right
+			at = toWorld(-0.65, FLOOR + 0.35, length() / 2 - 1.2);
+		} else {
+			var rider = rider(passenger.getId());
+			at = toWorld(rider.x(), FLOOR - (rider.seated() ? 0.25 : 0), rider.z());
+		}
+		move.accept(passenger, at.x, at.y, at.z);
 	}
 
 	@Override
 	public void tick() {
+		before = position();
 		super.tick();
 		if (level().isClientSide) {
 			doorBefore = door;
 			door = Mth.clamp(door + (doors() ? 0.05f : -0.05f), 0, 1);
+			frontBefore = front;
+			front = Mth.clamp(front + (frontDoor() ? 0.05f : -0.05f), 0, 1);
 			if (lerpSteps > 0) {
 				double t = 1.0 / lerpSteps;
 				setPos(getX() + (lerpX - getX()) * t, getY() + (lerpY - getY()) * t, getZ() + (lerpZ - getZ()) * t);
@@ -222,8 +409,13 @@ public final class RoadCarEntity extends Entity {
 				setXRot((float) (getXRot() + (lerpPitch - getXRot()) * t));
 				lerpSteps--;
 			}
-		} else if (drivable) {
-			steer();
+		} else {
+			if (drivable) {
+				steer();
+			}
+			if (bus() && (doors() || frontDoor()) && speed() < 1) {
+				boardWalkers();
+			}
 		}
 	}
 

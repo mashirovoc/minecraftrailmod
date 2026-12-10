@@ -1,6 +1,6 @@
 package msr3.railmod.mixin;
 
-import msr3.railmod.vehicle.CarEntity;
+import msr3.railmod.vehicle.Walkable;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
@@ -30,7 +30,7 @@ abstract class PlayerMixin {
 	@Inject(method = "wantsToStopRiding", at = @At("HEAD"), cancellable = true)
 	private void msr3$stayAboard(CallbackInfoReturnable<Boolean> result) {
 		Player self = (Player) (Object) this;
-		if (!(self.getVehicle() instanceof CarEntity car) || car.isDriver(self)) {
+		if (!(self.getVehicle() instanceof Walkable car) || car.isDriver(self)) {
 			return;
 		}
 		result.setReturnValue(false);
