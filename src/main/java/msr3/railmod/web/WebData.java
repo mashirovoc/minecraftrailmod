@@ -93,6 +93,12 @@ final class WebData {
 			names.forEach(stops::add);
 			line.add("stations", stops);
 			line.add("path", path(network, service.stops()));
+			// routes of one line are shown as one: under the line's name and colour
+			var group = data.lines().get(service.line());
+			line.addProperty("group", group == null ? service.id().toString() : group.id().toString());
+			line.addProperty("groupName", group == null ? service.name() : group.name());
+			line.addProperty("groupColor", color(group == null ? service.typeColor() : group.color()));
+			line.addProperty("symbol", group == null ? "" : group.symbol());
 			lines.add(line);
 
 			String destination = names.get(names.size() - 1);
@@ -318,22 +324,40 @@ final class WebData {
 				d.addProperty("id", departure.id().toString());
 				d.addProperty("time", clock.normalize(departure.time()));
 				d.addProperty("formation", departure.formation().toString());
+				JsonArray set = new JsonArray();
+				departure.times().forEach(set::add);
+				d.add("times", set);
 				departures.add(d);
 			}
 			object.add("departures", departures);
+			object.addProperty("line", service.line().toString());
 			Formation reference = data.formations().values().stream()
 					.min(Comparator.comparingDouble(Formation::length)).orElse(null);
 			var entries = TimetableCalculator.calculate(network, service.stops(),
 					reference == null ? 20 : reference.length(), settings());
 			if (entries != null) {
 				JsonArray times = new JsonArray();
+				JsonArray leaves = new JsonArray();
 				entries.forEach(e -> times.add(e.arrive()));
+				entries.forEach(e -> leaves.add(e.depart()));
 				object.add("times", times);
+				object.add("leaves", leaves);
 				object.add("path", path(network, service.stops()));
 			}
 			services.add(object);
 		}
 		root.add("services", services);
+		JsonArray groups = new JsonArray();
+		for (var line : data.lines().values()) {
+			JsonObject object = new JsonObject();
+			object.addProperty("id", line.id().toString());
+			object.addProperty("version", line.version());
+			object.addProperty("name", line.name());
+			object.addProperty("symbol", line.symbol());
+			object.addProperty("color", color(line.color()));
+			groups.add(object);
+		}
+		root.add("lines", groups);
 
 		JsonArray formations = new JsonArray();
 		for (Formation formation : data.formations().values()) {
@@ -462,6 +486,10 @@ final class WebData {
 				case "putService", "deleteService", "addDepartures", "copyDepartures", "deleteDeparture",
 						"assignDeparture" -> ScheduleEditor.execute(level, tag(edit), user);
 				case "register", "deleteFormation", "dispatch", "recall", "sign" -> depot(level, edit);
+				case "putLine" -> putLine(data, edit);
+				case "deleteLine" -> deleteLine(data, uuid(edit, "id"));
+				case "assignLine" -> assignLine(data, uuid(edit, "id"), uuid(edit, "line"));
+				case "setDepartures" -> setDepartures(level, edit);
 				case "signalBlock" -> signalBlock(level, edit);
 				case "deleteMarker" -> deleteMarker(level, data, uuid(edit, "id"));
 				case "renameStation" -> renameStation(level, data, uuid(edit, "id"), edit);
@@ -474,6 +502,58 @@ final class WebData {
 		} catch (RuntimeException e) {
 			return "invalid";
 		}
+	}
+
+	private static String putLine(NetworkData data, JsonObject edit) {
+		UUID id = uuid(edit, "id");
+		var old = data.lines().get(id);
+		String name = edit.get("name").getAsString().strip();
+		String symbol = edit.get("symbol").getAsString().strip();
+		String color = edit.get("color").getAsString();
+		if (old != null && old.version() != edit.get("version").getAsInt()) {
+			return "conflict";
+		}
+		if (name.isEmpty() || name.length() > 32 || symbol.length() > 4 || !color.matches("#[0-9a-fA-F]{6}")
+				|| old == null && data.lines().size() >= 100) {
+			return "invalid";
+		}
+		data.lines().put(id, new msr3.railmod.schedule.Line(id, old == null ? 1 : old.version() + 1, name, symbol,
+				Integer.parseInt(color.substring(1), 16), old == null ? List.of() : old.stations()));
+		data.setDirty();
+		return null;
+	}
+
+	private static String deleteLine(NetworkData data, UUID id) {
+		data.lines().remove(id);
+		data.services().replaceAll((k, s) -> s.line().equals(id) ? s.withLine(Service.NO_LINE) : s);
+		data.setDirty();
+		return null;
+	}
+
+	private static String assignLine(NetworkData data, UUID service, UUID line) {
+		Service found = data.services().get(service);
+		if (found == null || !line.equals(Service.NO_LINE) && !data.lines().containsKey(line)) {
+			return "not_found";
+		}
+		data.services().put(service, found.withLine(line));
+		data.setDirty();
+		return null;
+	}
+
+	private static String setDepartures(ServerLevel level, JsonObject edit) {
+		var changed = new ArrayList<Departure>();
+		for (JsonElement element : edit.getAsJsonArray("departures")) {
+			JsonObject d = element.getAsJsonObject();
+			var times = new ArrayList<Integer>();
+			for (JsonElement t : d.getAsJsonArray("times")) {
+				times.add(t.getAsInt());
+			}
+			changed.add(new Departure(uuid(d, "id"), d.get("time").getAsInt(), uuid(d, "formation"), List.copyOf(times)));
+			if (changed.size() > Service.MAX_DEPARTURES) {
+				return "invalid";
+			}
+		}
+		return msr3.railmod.sim.ScheduleEditor.setDepartures(level, uuid(edit, "id"), changed);
 	}
 
 	private static UUID uuid(JsonObject object, String key) {

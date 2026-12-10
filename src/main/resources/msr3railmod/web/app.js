@@ -9,11 +9,12 @@ const ERRORS = {
   name: '名前が空か、同じ名前があります', cars: '両数が正しくありません', full: '車庫がいっぱいです', no_depot: '車庫がありません',
   no_model: 'その車両のパックがありません', train_out: '運行中です', stations: '別々の2駅を選んでください',
   platform_short: 'ホームが編成より短いです', no_route: '経路がありません', occupied: '車庫に別の列車がいます',
-  depot_in_use: '編成がある車庫は削除できません', depot_short: '車庫の長さより長い編成です', not_found: '見つかりません'
+  depot_in_use: '編成がある車庫は削除できません',
+  no_return: 'この変更をすると、車庫に戻れない運用ができるため保存できません', pass_end: 'ルートの始点と終点は通過にできません', depot_short: '車庫の長さより長い編成です', not_found: '見つかりません'
 };
 const state = { me: { role: 'VISITOR', name: null }, map: null, ed: null, tab: 'map', station: null, service: 0,
   draft: null, formation: null, depot: null, build: [], buildPick: '', buildSel: -1, timer: null,
-  pick: null, sig: { sel: null, dirty: false, draft: null, key: '' } };
+  pick: null, grid: null, sig: { sel: null, dirty: false, draft: null, key: '' } };
 
 function h(tag, props, ...children) {
   const node = document.createElement(tag);
@@ -185,9 +186,9 @@ function board() {
   } else {
     boardBox.append(h('h2', {}, '路線'));
     if (!m.lines.length) boardBox.append(h('div', { class: 'dim' }, 'まだ路線がありません'));
-    m.lines.forEach(l => boardBox.append(h('div', { class: 'item' }, h('span', { class: 'chip', style: 'background:' + l.color }),
-      h('div', { class: 'grow' }, h('div', {}, l.name), h('div', { class: 'dim' }, l.stations[0] + ' ⇔ ' + l.stations[l.stations.length - 1])),
-      h('span', { class: 'badge' }, l.type))));
+    lineGroups(m).forEach(g => ({ ...g, ...g.routes.reduce((a, b) => b.stations.length > a.stations.length ? b : a) })).forEach(l => boardBox.append(h('div', { class: 'item' }, h('span', { class: 'chip', style: 'background:' + l.color }),
+      h('div', { class: 'grow' }, h('div', {}, l.groupName), h('div', { class: 'dim' }, l.stations[0] + ' ⇔ ' + l.stations[l.stations.length - 1])),
+      h('span', { class: 'badge' }, [...new Set(l.routes.map(r => r.type))].join('・')))));
     boardBox.append(h('h3', {}, '走行中の列車'));
     if (!m.trains.length) boardBox.append(h('div', { class: 'dim' }, 'いまは走っていません'));
     m.trains.forEach(t => boardBox.append(h('div', { class: 'item' }, h('div', { class: 'grow' },
@@ -207,6 +208,60 @@ async function loadMap() {
     board();
     trainList();
   }
+}
+
+// ---- line diagram: lines and their stations, as on a train's wall ----
+/** The routes of the passenger data, gathered into their lines. */
+function lineGroups(m) {
+  const groups = new Map();
+  m.lines.forEach(r => {
+    if (!groups.has(r.group)) groups.set(r.group, { name: r.groupName, color: r.groupColor, symbol: r.symbol, routes: [] });
+    groups.get(r.group).routes.push(r);
+  });
+  return [...groups.values()].map(g => ({ ...g, color: g.color, groupName: g.name }));
+}
+/** Every station of a line in order: the longest route's, with the others' stations slotted in. */
+function lineStations(group) {
+  const sorted = [...group.routes].sort((a, b) => b.stations.length - a.stations.length);
+  const all = [...sorted[0].stations];
+  sorted.slice(1).forEach(r => {
+    const backwards = all.indexOf(r.stations[0]) > all.indexOf(r.stations[r.stations.length - 1]);
+    const list = backwards ? [...r.stations].reverse() : r.stations;
+    list.forEach((s, i) => {
+      if (all.includes(s)) return;
+      const before = list.slice(0, i).reverse().find(x => all.includes(x));
+      all.splice(before === undefined ? 0 : all.indexOf(before) + 1, 0, s);
+    });
+  });
+  return all;
+}
+function diagramPage(root) {
+  const page = h('section', { class: 'page' });
+  root.append(page);
+  const m = state.map;
+  const groups = m ? lineGroups(m) : [];
+  if (!groups.length) { page.append(h('div', { class: 'dim' }, 'まだ路線がありません')); return; }
+  const where = {};
+  groups.forEach(g => lineStations(g).forEach(s => where[s] = (where[s] || 0) + 1));
+  groups.forEach(g => {
+    const stations = lineStations(g);
+    const table = h('table', { class: 'diagram' });
+    table.append(h('tr', {}, h('th', {}), stations.map(s => h('th', {}, h('div', { class: 'st' + (where[s] > 1 ? ' transfer' : '') }, s)))));
+    const seen = new Set();
+    g.routes.forEach(r => {
+      // one row per stopping pattern: the two directions of a route usually share one
+      const key = r.type + '|' + [...r.stations].sort().join(',');
+      if (seen.has(key)) return;
+      seen.add(key);
+      const ends = r.stations.map(s => stations.indexOf(s));
+      const from = Math.min(...ends), to = Math.max(...ends);
+      table.append(h('tr', {}, h('td', {}, h('span', { class: 'type', style: 'background:' + r.color }, r.type || r.name)),
+        stations.map((s, i) => h('td', { class: 'seg' + (i > from ? ' left' : '') + (i < to ? ' right' : ''), style: '--route:' + g.color },
+          i >= from && i <= to ? h('span', { class: r.stations.includes(s) ? 'stop' : 'skip' }) : null))));
+    });
+    page.append(h('h2', {}, h('span', { class: 'chip', style: 'background:' + g.color }), ' ', (g.symbol ? g.symbol + ' ' : '') + g.name),
+      h('div', { class: 'scroll' }, table));
+  });
 }
 
 // ---- route editor ----
@@ -285,11 +340,30 @@ function trackAt(x, y) {
   }
   return best;
 }
+/** A line's own settings, above its routes. */
+function lineRow(line) {
+  const name = h('input', { class: 'grow', value: line.name, maxLength: 32 }), symbol = h('input', { value: line.symbol, maxLength: 4, size: 3, placeholder: '記号' });
+  const color = h('input', { type: 'color', value: line.color });
+  const save = () => edit({ op: 'putLine', id: line.id, version: line.version, name: name.value, symbol: symbol.value, color: color.value }, '保存しました');
+  name.onchange = symbol.onchange = color.onchange = save;
+  return h('div', { class: 'row', style: 'margin-top:10px' }, color, symbol, name,
+    h('button', { class: 'small danger', title: '路線を削除(ルートは残ります)', onclick: () => { if (confirm(line.name + ' を削除しますか?')) edit({ op: 'deleteLine', id: line.id }, '削除しました'); } }, '×'));
+}
 function renderRoutes() {
   const d = state.draft;
-  routeSide.replaceChildren(h('div', { class: 'row' }, h('h2', { class: 'grow' }, '路線'), h('button', { class: 'primary', onclick: newService }, '+ 新規')));
-  state.ed.services.forEach((s, i) => routeSide.append(h('div', { class: 'item' + (d && d.id === s.id ? ' on' : ''), onclick: () => { selectService(i); renderRoutes(); } },
-    h('span', { class: 'chip', style: 'background:' + s.color }), h('span', { class: 'grow' }, s.name), h('span', { class: 'badge' }, s.type))));
+  routeSide.replaceChildren(h('div', { class: 'row' }, h('h2', { class: 'grow' }, 'ルート'), h('button', { class: 'primary', onclick: newService }, '+ 新規')));
+  const item = (s, i) => h('div', { class: 'item' + (d && d.id === s.id ? ' on' : ''), onclick: () => { selectService(i); renderRoutes(); } },
+    h('span', { class: 'chip', style: 'background:' + s.color }), h('span', { class: 'grow' }, s.name), h('span', { class: 'badge' }, s.type));
+  const lines = state.ed.lines || [];
+  [...lines, { id: NONE, name: '路線に未割当' }].forEach(line => {
+    const members = state.ed.services.map((s, i) => [s, i]).filter(([s]) => (lines.some(l => l.id === s.line) ? s.line : NONE) === line.id);
+    if (line.id === NONE) { if (!members.length) return; routeSide.append(h('h3', {}, line.name)); }
+    else routeSide.append(lineRow(line));
+    members.forEach(([s, i]) => routeSide.append(item(s, i)));
+  });
+  routeSide.append(h('button', { class: 'small', onclick: () => edit({ op: 'putLine', id: crypto.randomUUID(), version: 0, name: '路線 ' + (lines.length + 1), symbol: '', color: '#0057b8' }) }, '+ 路線を作る(ルートをまとめる)'));
+  if (d && d.version > 0) routeSide.append(h('h3', {}, 'このルートの路線'), h('select', { onchange: e => { state.draft = null; edit({ op: 'assignLine', id: d.id, line: e.target.value }, '割り当てました'); } },
+    [{ id: NONE, name: '(割り当てない)' }, ...lines].map(l => h('option', { value: l.id, selected: l.id === (d.line || NONE) }, l.name))));
   if (!d) { routeView.render(); return; }
   const change = (key, value) => { d[key] = value; d.dirty = true; routeView.render(); };
   routeSide.append(h('h3', {}, '名前・種別・色'), h('div', { class: 'row' },
@@ -309,12 +383,13 @@ function renderRoutes() {
       ondrop: e => { e.preventDefault(); const [moved] = d.stops.splice(+e.dataTransfer.getData('text/plain'), 1); d.stops.splice(i, 0, moved); d.dirty = true; renderRoutes(); } },
       h('span', { class: 'dim' }, '≡'), h('span', { class: 'grow' + (s.pass ? ' dim' : '') }, platformName(marker(s.platform))),
       h('span', { class: 'dim' }, time),
-      h('button', { class: 'small', onclick: () => { s.pass = !s.pass; d.dirty = true; renderRoutes(); } }, s.pass ? '通過' : '停車'),
+      h('button', { class: 'small', disabled: !s.pass && (i === 0 || i === d.stops.length - 1), title: i === 0 || i === d.stops.length - 1 ? '始点と終点は停車です' : '', onclick: () => { s.pass = !s.pass; d.dirty = true; renderRoutes(); } }, s.pass ? '通過' : '停車'),
       h('input', { style: 'width:52px;padding:2px 6px', placeholder: '秒', title: '停車秒数(空欄は自動)', value: s.dwell < 0 ? '' : s.dwell,
         onchange: e => { s.dwell = /^\d+$/.test(e.target.value) ? +e.target.value : -1; d.dirty = true; renderRoutes(); } }),
       h('button', { class: 'small danger', onclick: () => { d.stops.splice(i, 1); d.dirty = true; renderRoutes(); } }, '×')));
   });
   routeSide.append(list);
+  [d.stops[0], d.stops[d.stops.length - 1]].forEach(s => { if (s && s.pass && marker(s.platform) && marker(s.platform).kind !== 'route' && !marker(s.platform).segment) s.pass = false; });
   if (!d.stops.length) routeSide.append(h('div', { class: 'dim' }, '地図の駅を、停まる順にクリックしてください'));
   else if (!d.dirty && !d.times) routeSide.append(h('div', { class: 'bad' }, '経路がつながっていないため、所要時間を計算できません'));
   routeSide.append(h('div', { class: 'row' },
@@ -353,11 +428,95 @@ function timetablePage(root) {
     h('div', { class: 'row' }, h('span', { class: 'dim' }, '時刻'), from, h('button', { class: 'primary', onclick: () => add(parseTime(from.value), parseTime(from.value)) }, '1本追加'),
       h('span', { class: 'dim' }, '〜'), to, every, h('span', { class: 'dim' }, '分おき'), h('button', { onclick: () => add(parseTime(from.value), parseTime(to.value)) }, 'まとめて追加')),
     h('div', { class: 'row' }, h('span', { class: 'dim' }, 'コピー'), source, offset, h('span', { class: 'dim' }, '分ずらして'),
-      h('button', { disabled: services.length < 2, onclick: () => edit({ op: 'copyDepartures', id: s.id, source: source.value, formation: state.formation, offset: (+offset.value || 0) * 60 }, 'コピーしました') }, 'コピー')),
-    h('table', { class: 'board', style: 'max-width:560px' }, h('tr', {}, h('th', {}, '発車'), h('th', {}, '編成'), h('th', {})),
-      s.departures.map(dep => h('tr', {}, h('td', { class: 'time' }, hhmmss(dep.time)),
-        h('td', {}, formationSelect(dep.formation, e => edit({ op: 'assignDeparture', id: s.id, departure: dep.id, formation: e.target.value }))),
-        h('td', {}, h('button', { class: 'small danger', onclick: () => edit({ op: 'deleteDeparture', id: s.id, departure: dep.id }, '削除しました') }, '削除'))))));
+      h('button', { disabled: services.length < 2, onclick: () => edit({ op: 'copyDepartures', id: s.id, source: source.value, formation: state.formation, offset: (+offset.value || 0) * 60 }, 'コピーしました') }, 'コピー')));
+  timeGrid(page, s);
+}
+/** The route's trains side by side: a row per stop, a column per train, edited like a spreadsheet. */
+function timeGrid(page, s) {
+  const stops = s.stops.filter(x => !x.pass);
+  if (!s.leaves) { page.append(h('div', { class: 'bad' }, '経路がつながっていないため、時刻表を作れません')); return; }
+  if (!state.grid || state.grid.id !== s.id || !state.grid.dirty.size) {
+    state.grid = { id: s.id, deps: JSON.parse(JSON.stringify(s.departures)), dirty: new Set() };
+  }
+  const grid = state.grid, n = stops.length;
+  const leaves = (d, i) => i === 0 ? 0 : d.times[i] >= 0 ? d.times[i] : s.leaves[i];
+  const arrives = d => s.times[n - 1] + Math.max(0, ...stops.slice(1, n - 1).map((_, k) => leaves(d, k + 1) - s.leaves[k + 1]));
+  const clockText = v => v % 60 ? hhmmss(v) : hhmm(v);
+  const box = h('div', { class: 'scroll' });
+  const bar = h('div', { class: 'row' });
+  const draw = () => {
+    const table = h('table', { class: 'grid' });
+    table.append(h('tr', {}, h('th', {}, '駅 ／ 列車'), grid.deps.map((d, c) => h('th', {}, h('div', {}, (c + 1) + '本目'),
+      formationSelect(d.formation, e => { d.formation = e.target.value; grid.dirty.add(d.id); draw(); }),
+      h('button', { class: 'small danger', title: 'この列車を削除', onclick: () => { grid.dirty.delete(d.id); edit({ op: 'deleteDeparture', id: s.id, departure: d.id }, '削除しました'); } }, '×'))), h('th', {}, '追加')));
+    stops.forEach((stop, i) => {
+      const row = h('tr', {}, h('th', {}, platformName(marker(stop.platform)) + (i === n - 1 ? ' 着' : ' 発')));
+      [...grid.deps, null].forEach((d, c) => {
+        const value = !d ? '' : clockText(d.time + (i === n - 1 ? arrives(d) : leaves(d, i)));
+        const input = h('input', { value, size: 7, readOnly: i === n - 1 || (!d && i > 0),
+          class: (d && i > 0 && i < n - 1 && d.times[i] >= 0 ? 'hand ' : '') + (d && grid.dirty.has(d.id) ? 'changed' : '') });
+        input.dataset.r = i; input.dataset.c = c;
+        input.onchange = () => { put(i, c, input.value); draw(); focus(i, c); };
+        input.onkeydown = e => {
+          const move = { ArrowUp: [-1, 0], ArrowDown: [1, 0], Enter: [1, 0] }[e.key]
+            || (e.key === 'ArrowLeft' && input.selectionStart === 0 && input.selectionEnd === 0 ? [0, -1] : null)
+            || (e.key === 'ArrowRight' && input.selectionStart === input.value.length ? [0, 1] : null);
+          if (!move) return;
+          e.preventDefault();
+          if (input.value !== value) { put(i, c, input.value); draw(); }
+          focus(i + move[0], c + move[1]);
+        };
+        input.onpaste = e => {
+          const text = e.clipboardData.getData('text');
+          if (!/[\t\n]/.test(text.trim())) return;
+          e.preventDefault();
+          // a block copied from a spreadsheet: tabs between trains, lines between stops
+          text.replace(/\r/g, '').replace(/\n$/, '').split('\n').forEach((line, dr) => line.split('\t').forEach((cell, dc) => { if (i + dr < n - 1) put(i + dr, c + dc, cell); }));
+          draw(); focus(i, c);
+        };
+        row.append(h('td', {}, input));
+      });
+      table.append(row);
+    });
+    box.replaceChildren(table);
+    bar.replaceChildren(h('button', { class: 'primary', disabled: !grid.dirty.size, onclick: save }, '保存' + (grid.dirty.size ? '(' + grid.dirty.size + '本変更)' : '')),
+      h('button', { disabled: !grid.dirty.size, onclick: () => { grid.dirty.clear(); state.grid = null; show(); } }, '元に戻す'),
+      h('span', { class: 'dim' }, '時刻は 0630 / 6:30 / 6:30:15、「+2」で2分後ろへ。空欄は自動。Excelから貼り付けできます'));
+  };
+  const focus = (r, c) => { const el = box.querySelector('input[data-r="' + r + '"][data-c="' + c + '"]'); if (el) { el.focus(); el.select(); } };
+  const put = (i, c, text) => {
+    let d = grid.deps[c];
+    const raw = text.trim();
+    if (!d) {
+      const time = i === 0 ? readTime(raw, null) : null;
+      if (time === null || c > grid.deps.length) { if (raw) toast(ERRORS.time, true); return; }
+      d = { id: crypto.randomUUID(), time, formation: state.formation, times: [] };
+      grid.deps.push(d); grid.dirty.add(d.id);
+      return;
+    }
+    while (d.times.length < n) d.times.push(-1);
+    if (!raw && i > 0) { d.times[i] = -1; grid.dirty.add(d.id); return; }
+    const time = readTime(raw, d.time + leaves(d, i));
+    if (time === null || (i > 0 && time < d.time)) { toast(ERRORS.time, true); return; }
+    if (i === 0) d.time = time; else if (i < n - 1) d.times[i] = time - d.time;
+    grid.dirty.add(d.id);
+  };
+  const save = async () => {
+    const departures = grid.deps.filter(d => grid.dirty.has(d.id)).map(d => ({ id: d.id, time: d.time, formation: d.formation, times: d.times }));
+    grid.dirty.clear();
+    state.grid = null;
+    await edit({ op: 'setDepartures', id: s.id, departures }, '保存しました');
+  };
+  page.append(h('h3', {}, '時刻表'), bar, box);
+  draw();
+}
+/** "0630", "6:30", "6:30:15", or "+2" / "-2" minutes from 'now'. */
+function readTime(text, now) {
+  const shift = /^([+-])(\d{1,3})$/.exec(text);
+  if (shift) return now === null ? null : now + (shift[1] === '+' ? 60 : -60) * +shift[2];
+  const bare = /^(\d{1,2})(\d{2})$/.exec(text);
+  const value = parseTime(bare ? bare[1] + ':' + bare[2] : text);
+  return value === null || value >= 48 * 3600 ? null : value;
 }
 
 // ---- duty chart ----
@@ -794,11 +953,11 @@ async function sigRefresh() {
 
 // ---- shell ----
 
-const PAGES = { map: ['路線図', mapPage, 'VISITOR'], routes: ['路線', routesPage, 'ADMIN'], timetable: ['ダイヤ', timetablePage, 'ADMIN'],
+const PAGES = { map: ['配線図', mapPage, 'VISITOR'], diagram: ['路線図', diagramPage, 'VISITOR'], routes: ['ルート', routesPage, 'ADMIN'], timetable: ['ダイヤ', timetablePage, 'ADMIN'],
   duty: ['運用', dutyPage, 'ADMIN'], vehicles: ['車両', vehiclesPage, 'ADMIN'], signals: ['信号', signalsPage, 'BUILDER'], equipment: ['設備・メンバー', equipmentPage, 'BUILDER'] };
 const SVG = 'http://www.w3.org/2000/svg';
 // small line icons of the mod's own
-const ICONS = { map: ['M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z', 'M9 4v14', 'M15 6v14'], routes: ['M4 19c4 0 4-14 8-14s4 14 8 14', 'M4 19h.01', 'M20 19h.01'],
+const ICONS = { diagram: ['M3 12h18', 'M6 12a1.6 1.6 0 1 0 .01 0', 'M12 12a1.6 1.6 0 1 0 .01 0', 'M18 12a1.6 1.6 0 1 0 .01 0'], map: ['M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z', 'M9 4v14', 'M15 6v14'], routes: ['M4 19c4 0 4-14 8-14s4 14 8 14', 'M4 19h.01', 'M20 19h.01'],
   timetable: ['M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z', 'M12 7v5l3 2'], duty: ['M4 6h16v14H4z', 'M4 10h16', 'M8 3v4', 'M16 3v4'],
   vehicles: ['M6 4h12a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z', 'M4 11h16', 'M8 20l2-3', 'M16 20l-2-3'],
   signals: ['M9 3h6a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z', 'M12 7h.01', 'M12 10h.01', 'M12 13h.01', 'M12 17v4'],
@@ -826,7 +985,7 @@ function show() {
 }
 async function reload() {
   try {
-    if (state.tab !== 'map' && RANK[state.me.role] > 0) state.ed = await api('editor');
+    if (state.tab !== 'map' && state.tab !== 'diagram' && RANK[state.me.role] > 0) state.ed = await api('editor');
     else await loadMap();
   } catch (e) {
     toast(ERRORS[e.message] || 'サーバーに接続できません', true);

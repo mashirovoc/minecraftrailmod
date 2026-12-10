@@ -1,9 +1,18 @@
 package msr3.railmod.schedule;
 
+import java.util.List;
 import java.util.UUID;
 
 /** time is seconds of the service day (may exceed 24 h). */
-public record Departure(UUID id, int time, UUID formation) {
+/**
+ * times: for each stopping station, how long after 'time' the train is to leave it, or -1 for what the running
+ * time gives; empty when nothing is set by hand.
+ */
+public record Departure(UUID id, int time, UUID formation, List<Integer> times) {
+	public Departure(UUID id, int time, UUID formation) {
+		this(id, time, formation, List.of());
+	}
+
 	/** Not part of any formation's duty yet. */
 	public static final UUID UNASSIGNED = new UUID(0, 0);
 }

@@ -1,5 +1,9 @@
 package msr3.railmod.sim;
 
+import msr3.railmod.schedule.Duty;
+import java.util.Map;
+import java.util.HashMap;
+import java.util.ArrayList;
 import msr3.railmod.RailMod;
 import msr3.railmod.net.RailNetworking;
 import msr3.railmod.net.ScheduleStatePayload;
@@ -11,6 +15,7 @@ import msr3.railmod.schedule.Service;
 import msr3.railmod.schedule.Timetable;
 import msr3.railmod.track.MarkerDirection;
 import msr3.railmod.track.NetworkData;
+import msr3.railmod.RailMod;
 import msr3.railmod.track.RouteMarker;
 import msr3.railmod.vehicle.Formation;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
@@ -94,11 +99,24 @@ public final class ScheduleEditor {
 						|| old == null && data.services().size() >= MAX_ITEMS) {
 					return "invalid";
 				}
+				if (!service.stops().isEmpty() && (service.stops().get(0).pass()
+						|| service.stops().get(service.stops().size() - 1).pass())) {
+					return "pass_end";
+				}
 				addRoutePoints(data, edit.getList("vias", Tag.TAG_COMPOUND), creator);
 				// departures are only changed by the timetable operations
 				data.services().put(service.id(), new Service(service.id(), service.version() + 1, service.name(),
 						service.type(), service.typeColor(), service.stops(),
-						old == null ? List.of() : old.departures()));
+						old == null ? List.of() : old.departures(), old == null ? Service.NO_LINE : old.line()));
+				if (old != null) {
+					// a changed route must not leave a train unable to get home
+					String broken = check(data, old, data.services().get(service.id()));
+					if (broken != null) {
+						data.services().put(old.id(), old);
+						dropUnusedRoutePoints(data);
+						return broken;
+					}
+				}
 				dropUnusedRoutePoints(data);
 			}
 			case "deleteLine" -> data.lines().remove(edit.getUUID("id"));
@@ -146,9 +164,8 @@ public final class ScheduleEditor {
 		}
 		if (edit.getString("op").equals("deleteDeparture")) {
 			UUID departure = edit.getUUID("departure");
-			data.services().put(service.id(), service.withDepartures(
+			return put(data, service, service.withDepartures(
 					service.departures().stream().filter(d -> !d.id().equals(departure)).toList()));
-			return null;
 		}
 		UUID formation = edit.getUUID("formation");
 		if (!formation.equals(Departure.UNASSIGNED) && !data.formations().containsKey(formation)) {
@@ -157,9 +174,8 @@ public final class ScheduleEditor {
 		if (edit.getString("op").equals("assignDeparture")) {
 			UUID departure = edit.getUUID("departure");
 			ScheduleRunner.forget(departure);
-			data.services().put(service.id(), service.withDepartures(service.departures().stream()
-					.map(d -> d.id().equals(departure) ? new Departure(d.id(), d.time(), formation) : d).toList()));
-			return null;
+			return put(data, service, service.withDepartures(service.departures().stream()
+					.map(d -> d.id().equals(departure) ? new Departure(d.id(), d.time(), formation, d.times()) : d).toList()));
 		}
 		List<Departure> added;
 		if (edit.getString("op").equals("copyDepartures")) {
@@ -178,8 +194,109 @@ public final class ScheduleEditor {
 			added = Timetable.repeat(from, to, Math.max(60, interval), formation);
 		}
 		added.forEach(d -> ScheduleRunner.forget(d.id()));
-		data.services().put(service.id(), service.withDepartures(Timetable.merge(service.departures(), added)));
+		return put(data, service, service.withDepartures(Timetable.merge(service.departures(), added)));
+	}
+
+	/** Stores a service's new timetable unless it would leave a train that cannot get back to its depot. */
+	private static String put(NetworkData data, Service old, Service next) {
+		data.services().put(next.id(), next);
+		String broken = check(data, old, next);
+		if (broken != null) {
+			data.services().put(old.id(), old);
+		}
+		return broken;
+	}
+
+	/**
+	 * Whether a change from 'old' to 'next' (already stored) breaks a duty: a formation that could run its day
+	 * and come home before must still be able to. One that already could not may be edited, to be put right.
+	 */
+	private static String check(NetworkData data, Service old, Service next) {
+		Set<UUID> touched = new HashSet<>();
+		old.departures().forEach(d -> touched.add(d.formation()));
+		next.departures().forEach(d -> touched.add(d.formation()));
+		touched.remove(Departure.UNASSIGNED);
+		for (UUID formation : touched) {
+			if (!comesHome(data, formation)) {
+				data.services().put(old.id(), old);
+				boolean before = comesHome(data, formation);
+				data.services().put(next.id(), next);
+				if (before) {
+					return "no_return";
+				}
+			}
+		}
 		return null;
+	}
+
+	/** Whether every duty of the formation has a route from its depot, through its trips and back to it. */
+	private static boolean comesHome(NetworkData data, UUID id) {
+		var formation = data.formations().get(id);
+		if (formation == null) {
+			return true;
+		}
+		Map<UUID, List<TimetableCalculator.Entry>> plans = new HashMap<>();
+		Map<UUID, Departure> departures = new HashMap<>();
+		List<Duty.Trip> trips = new ArrayList<>();
+		for (Service service : data.services().values()) {
+			for (Departure departure : service.departures()) {
+				if (!departure.formation().equals(id)) {
+					continue;
+				}
+				var entries = plans.computeIfAbsent(service.id(), k -> TimetableCalculator.calculate(data.network(),
+						service.stops(), formation.length(), formation.spec(), ScheduleRunner.calculation()));
+				if (entries == null) {
+					return false;
+				}
+				departures.put(departure.id(), departure);
+				trips.add(new Duty.Trip(departure.id(), service.id(), departure.time(),
+						departure.time() + DutyPlanner.duration(entries, departure.times())));
+			}
+		}
+		for (List<Duty.Trip> block : Duty.blocks(trips, RailMod.config().schedule.stayOutMin * 60)) {
+			List<DutyPlanner.Leg> legs = block.stream().map(t -> new DutyPlanner.Leg(t.time(), plans.get(t.service()),
+					departures.get(t.departure()).times())).toList();
+			if (!Train.canRun(data.network(), formation,
+					DutyPlanner.calls(legs, formation.depot(), RailMod.config().schedule.minTurnaroundSec), TrainManager.settings())) {
+				return false;
+			}
+		}
+		return true;
+	}
+
+	/**
+	 * Sets departures of a route as a whole, from the timetable grid: changed ones by id, new ones with new ids.
+	 * Departures not named stay. Returns null or what is wrong.
+	 */
+	public static String setDepartures(ServerLevel level, UUID id, List<Departure> changed) {
+		NetworkData data = NetworkData.get(level);
+		Service service = data.services().get(id);
+		if (service == null) {
+			return "no_service";
+		}
+		Map<UUID, Departure> all = new java.util.LinkedHashMap<>();
+		service.departures().forEach(d -> all.put(d.id(), d));
+		for (Departure d : changed) {
+			if (d.time() < 0 || d.time() >= 48 * 3600 || d.times().size() > Service.MAX_STOPS
+					|| d.times().stream().anyMatch(t -> t < -1 || t >= 48 * 3600)) {
+				return "time";
+			}
+			if (!d.formation().equals(Departure.UNASSIGNED) && !data.formations().containsKey(d.formation())) {
+				return "no_formation";
+			}
+			all.put(d.id(), d);
+		}
+		if (all.size() > Service.MAX_DEPARTURES) {
+			return "invalid";
+		}
+		String error = put(data, service,
+				service.withDepartures(all.values().stream().sorted(java.util.Comparator.comparingInt(Departure::time)).toList()));
+		if (error == null) {
+			changed.forEach(d -> ScheduleRunner.forget(d.id()));
+			data.setDirty();
+			RailNetworking.syncAll(level);
+		}
+		return error;
 	}
 
 	private static boolean allowed(ServerPlayer player) {

@@ -23,7 +23,7 @@ public final class Timetable {
 	public static List<Departure> shifted(List<Departure> source, int offset, UUID formation) {
 		return source.stream()
 				.filter(d -> d.time() + offset >= 0 && d.time() + offset < 48 * 3600)
-				.map(d -> new Departure(UUID.randomUUID(), d.time() + offset, formation))
+				.map(d -> new Departure(UUID.randomUUID(), d.time() + offset, formation, d.times()))
 				.toList();
 	}
 

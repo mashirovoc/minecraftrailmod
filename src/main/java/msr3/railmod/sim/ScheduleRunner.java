@@ -176,7 +176,7 @@ public final class ScheduleRunner {
 				}
 				int time = clock.normalize(departure.time());
 				trips.add(new Duty.Trip(departure.id(), service.id(), time,
-						time + entries.get(entries.size() - 1).arrive()));
+						time + DutyPlanner.duration(entries, departure.times())));
 			}
 		}
 		return trips;
@@ -186,7 +186,9 @@ public final class ScheduleRunner {
 			LocalDate date, List<Duty.Trip> block) {
 		List<DutyPlanner.Leg> legs = block.stream().map(t -> new DutyPlanner.Leg(
 				clock.epochSeconds(date, t.time()),
-				plan(data, level, data.services().get(t.service()), formation))).toList();
+				plan(data, level, data.services().get(t.service()), formation),
+				data.services().get(t.service()).departures().stream().filter(d -> d.id().equals(t.departure()))
+						.findFirst().map(msr3.railmod.schedule.Departure::times).orElse(List.of()))).toList();
 		return DutyPlanner.calls(legs, formation.depot(), RailMod.config().schedule.minTurnaroundSec);
 	}
 
