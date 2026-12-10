@@ -43,6 +43,8 @@ public final class CarEffects {
 		String model;
 		int lastDoors;
 		int soundDoors;
+		/** The doors as the chime last saw them. */
+		int chimed;
 		/** Ticks left in which one-off sounds are dropped, while the script catches up with the doors. */
 		int settling = 10;
 	}
@@ -155,6 +157,7 @@ public final class CarEffects {
 				voice = new Voice();
 				voice.lastDoors = doors(speaker);
 				voice.soundDoors = voice.lastDoors;
+				voice.chimed = voice.lastDoors;
 				VOICES.put(key, voice);
 			}
 			if (voice.model != null && !voice.model.equals(speaker.model())) {
@@ -219,6 +222,8 @@ public final class CarEffects {
 
 	private static void sound(Minecraft client, int key, Voice voice, CarEntity car) {
 		RtmVehicle vehicle = RtmPacks.vehicles().get(car.model());
+		// the chimes named in the vehicle's own file are played by the mod, as RTM does; scripts only add to them
+		boolean chimes = vehicle != null && chime(client, voice, vehicle, doors(car));
 		ScriptHost host = vehicle == null ? null : script(vehicle, vehicle.soundScript());
 		if (host != null) {
 			// sound scripts expect one side to change at a time: step through in two ticks
@@ -250,12 +255,30 @@ public final class CarEffects {
 		if (voice.settling > 0) {
 			voice.lastDoors = doors;
 		}
-		if (doors != voice.lastDoors) {
+		if (!chimes && doors != voice.lastDoors) {
 			var event = (doors & ~voice.lastDoors) != 0 ? SoundEvents.IRON_DOOR_OPEN : SoundEvents.IRON_DOOR_CLOSE;
 			client.getSoundManager().play(CarSound.moving(() -> voice.at, event, null, false, 1, 0.9f).heardUpTo(Falloff.DOORS));
 			PLAYED.add(event.location().toString());
 			voice.lastDoors = doors;
 		}
+	}
+
+	/** Plays the vehicle's door chime when its doors have just moved; false if it has none. */
+	private static boolean chime(Minecraft client, Voice voice, RtmVehicle vehicle, int doors) {
+		if (vehicle.doorOpen().isEmpty() && vehicle.doorClose().isEmpty()) {
+			return false;
+		}
+		if (voice.settling == 0 && doors != voice.chimed) {
+			String name = (doors & ~voice.chimed) != 0 ? vehicle.doorOpen() : vehicle.doorClose();
+			byte[] data = name.isEmpty() ? null : PackSounds.bytes(vehicle.pack(), name);
+			if (data != null) {
+				client.getSoundManager().play(
+						CarSound.moving(() -> voice.at, null, data, false, 1, 1).heardUpTo(Falloff.DOORS));
+				PLAYED.add(name);
+			}
+		}
+		voice.chimed = doors;
+		return true;
 	}
 
 	/** The packs' compressors are far louder than the rest of the train: turned down. */
