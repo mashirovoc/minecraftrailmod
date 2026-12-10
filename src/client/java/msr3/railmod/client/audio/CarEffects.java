@@ -308,6 +308,7 @@ public final class CarEffects {
 	private static void apply(Minecraft client, Voice voice, RtmVehicle vehicle, ScriptHost.Sound command) {
 		if (command.stop()) {
 			CarSound playing = voice.loops.remove(command.sound());
+			voice.last.remove(command.sound());
 			if (playing != null) {
 				playing.end();
 			}
@@ -320,10 +321,13 @@ public final class CarEffects {
 		};
 		if (command.loop()) {
 			loop(client, voice, command.sound(), create, level(command), command.pitch());
-		} else if (command.volume() > 0.02f && voice.settling == 0
-				&& tick - voice.last.getOrDefault(command.sound(), -1000L) > 60) {
-			// the same one-off sound is not repeated within three seconds: a script may ask for it every step
-			voice.last.put(command.sound(), tick);
+		} else if (command.volume() > 0.02f) {
+			// scripts ask for a one-off sound in every step for as long as it applies (RTM plays it once): play it
+			// only when the asking starts, again after a stop or a pause
+			Long asked = voice.last.put(command.sound(), tick);
+			if (voice.settling > 0 || asked != null && tick - asked <= 10) {
+				return;
+			}
 			CarSound sound = create.get();
 			if (sound != null && command.sound().contains("door")) {
 				sound.heardUpTo(Falloff.DOORS);
