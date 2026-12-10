@@ -184,13 +184,33 @@ public final class ScheduleRunner {
 
 	private static List<Train.Call> calls(NetworkData data, Level level, Formation formation, ServiceTime clock,
 			LocalDate date, List<Duty.Trip> block) {
-		List<DutyPlanner.Leg> legs = block.stream().map(t -> new DutyPlanner.Leg(
-				clock.epochSeconds(date, t.time()),
-				plan(data, level, data.services().get(t.service()), formation),
-				departure(data, t).map(msr3.railmod.schedule.Departure::times).orElse(List.of()),
-				departure(data, t).map(msr3.railmod.schedule.Departure::state).orElse(msr3.railmod.schedule.CarState.UNSET)
-						.over(data.services().get(t.service()).state()))).toList();
+		List<DutyPlanner.Leg> legs = block.stream().map(t -> {
+			Service service = data.services().get(t.service());
+			var entries = plan(data, level, service, formation);
+			var trip = departure(data, t);
+			var state = trip.map(msr3.railmod.schedule.Departure::state).orElse(msr3.railmod.schedule.CarState.UNSET)
+					.over(service.state());
+			return new DutyPlanner.Leg(clock.epochSeconds(date, t.time()), entries,
+					trip.map(msr3.railmod.schedule.Departure::times).orElse(List.of()),
+					destination(data, formation, service, entries.get(entries.size() - 1).platform(), state));
+		}).toList();
 		return DutyPlanner.calls(legs, formation.depot(), RailMod.config().schedule.minTurnaroundSec);
+	}
+
+	/**
+	 * Where neither the trip, the route nor the formation names a destination sign, takes the vehicle's sign for
+	 * this type and terminus, if it has one.
+	 */
+	private static msr3.railmod.schedule.CarState destination(NetworkData data, Formation formation, Service service,
+			UUID terminus, msr3.railmod.schedule.CarState state) {
+		var vehicle = msr3.railmod.rtm.RtmPacks.vehicles().get(formation.units().get(0).model());
+		if (state.sign() >= 0 || formation.sign() > 0 || vehicle == null
+				|| !(data.network().marker(terminus) instanceof msr3.railmod.track.StationMarker station)) {
+			return state;
+		}
+		int sign = msr3.railmod.rtm.SignChooser.choose(vehicle.rollsign().names(), service.type(), station.station());
+		return sign < 0 || sign > 255 ? state
+				: new msr3.railmod.schedule.CarState(state.lights(), state.pantograph(), sign);
 	}
 
 	/** Calculated times, cached until the network or the schedule changes. */

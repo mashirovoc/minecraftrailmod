@@ -179,7 +179,9 @@ public final class CarEffects {
 	}
 
 	private static ScriptHost.State state(CarEntity car) {
-		int[] data = new int[16];
+		int[] data = new int[18];
+		data[16] = Math.round(60 * car.doorProgress(car.reversed(), 1));
+		data[17] = Math.round(60 * car.doorProgress(!car.reversed(), 1));
 		data[0] = car.lead() ? 0 : 1;
 		data[4] = doors(car);
 		data[6] = car.pantographUp() ? 1 : 0; // many packs switch their lamps on this too

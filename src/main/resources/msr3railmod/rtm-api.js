@@ -79,7 +79,9 @@ var __tessellator = { startDrawingQuads: function () { __q = []; }, startDrawing
 	} };
 var NGTTessellator = { instance: __tessellator };
 var NGTUtilClient = { bindTexture: function (rl) { __tex = rl && rl.path ? String(rl.path) : ""; }, getMinecraft: function () { return { field_71071_by: null, field_71439_g: null }; } };
-var NGTUtil = { getClientPlayer: function () { return null; } };
+var NGTUtil = { getClientPlayer: function () { return null; }, getField: function () { return null; } };
+// scripts name this class only to reach into the original mod's own sounds, which are not here
+var SoundUpdaterTrain = {};
 var notch = null;
 function ResourceLocation(domain, path) { this.domain = domain; this.path = path === undefined ? domain : path; }
 function Vector3f(x, y, z) { this.x = x || 0; this.y = y || 0; this.z = z || 0; }
@@ -153,6 +155,8 @@ function __entity() {
 	var panto = read(6) ? 40 : 0;
 	self = {
 		pantograph_F: panto, pantograph_B: panto, complessorActive: false,
+		// how far each side's doors have slid, 0 to 60 as in RTM; air pressures for the cab gauges
+		doorMoveR: read(16), doorMoveL: read(17), brakeAirCount: 2880, brakeCount: 0,
 		// the car's own heading: scripts turn the bogies by the difference to theirs, so both are 0
 		rotationYaw: 0, rotationPitch: 0, field_70177_z: 0, field_70125_t: 0,
 		isControlCar: function () { return !!read(13); },
