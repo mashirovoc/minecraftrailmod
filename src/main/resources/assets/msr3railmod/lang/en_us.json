@@ -264,5 +264,9 @@
   "msr3railmod.hud.ats_emergency": "ATS emergency brake",
   "msr3railmod.hud.atc": "ATC active",
   "msr3railmod.screen.built_in": "built-in",
-  "msr3railmod.depot.error.no_model": "The server does not have that vehicle's pack"
+  "msr3railmod.depot.error.no_model": "The server does not have that vehicle's pack",
+  "block.msr3railmod.platform_block": "Platform Block",
+  "block.msr3railmod.fluorescent_lamp": "Fluorescent Lamp",
+  "item.msr3railmod.platform_tool": "Platform Tool",
+  "msr3railmod.tool.platform": "Platform: %s blocks changed"
 }

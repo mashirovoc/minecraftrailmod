@@ -264,5 +264,9 @@
   "msr3railmod.hud.ats_emergency": "ATS 非常ブレーキ",
   "msr3railmod.hud.atc": "ATC 作動中",
   "msr3railmod.screen.built_in": "内蔵",
-  "msr3railmod.depot.error.no_model": "その車両のパックがサーバーにありません"
+  "msr3railmod.depot.error.no_model": "その車両のパックがサーバーにありません",
+  "block.msr3railmod.platform_block": "ホームブロック(0.25m刻み)",
+  "block.msr3railmod.fluorescent_lamp": "蛍光灯",
+  "item.msr3railmod.platform_tool": "ホーム設置ツール",
+  "msr3railmod.tool.platform": "ホーム: %sブロックを変更しました"
 }

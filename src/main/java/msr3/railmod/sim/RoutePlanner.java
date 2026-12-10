@@ -130,6 +130,11 @@ public final class RoutePlanner {
 		return new Route(spans, offset, length);
 	}
 
+	/** The track from a point on, as a train would run it, for laying things along. */
+	public static Route ahead(TrackNetwork network, UUID segment, double s, boolean forward, double distance) {
+		return from(network, new RoutePoint(segment, s, forward), distance);
+	}
+
 	/** The track ahead of a signal, in the direction it faces. */
 	static Route from(TrackNetwork network, RoutePoint point, double distance) {
 		TrackCurve curve = network.curve(point.segment());

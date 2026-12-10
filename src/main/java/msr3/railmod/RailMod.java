@@ -75,6 +75,7 @@ public final class RailMod implements ModInitializer {
 		Shop.register();
 		msr3.railmod.station.StationBlocks.register();
 		msr3.railmod.sound.Speakers.register();
+		msr3.railmod.build.Building.register();
 		msr3.railmod.signal.SignalBlocks.register();
 		msr3.railmod.vehicle.Walking.register();
 		RailNetworking.register();

@@ -21,7 +21,9 @@ import java.util.List;
  * the periodic ones come, and its model.
  */
 public final class SpeakerScreen extends Screen {
-	private static final String[] TABS = {"接近放送", "接近メロディー", "発車メロディー", "発車放送", "定期放送"};
+	private static final String[] TABS = {"接近放送", "接近メロディー", "発車メロディー", "発車放送", "定期放送", "通過接近放送", "通過警告音"};
+	/** Rows of tabs above the list. */
+	private static final int TOP = 68;
 	private static final int[] LEADS = {3, 5, 7, 10, 15, 20, 25, 30, 40, 50, 60, 90, 120};
 	private static final int[] EVERY = {0, 30, 60, 120, 180, 300, 600};
 
@@ -62,7 +64,7 @@ public final class SpeakerScreen extends Screen {
 
 	/** The choices for this tab first: melodies for melodies, announcements and chimes for announcements. */
 	private List<String> offered() {
-		boolean melody = tab == 1 || tab == 2;
+		boolean melody = tab == 1 || tab == 2 || tab == 6;
 		return SoundPacks.all().values().stream()
 				.sorted(java.util.Comparator.<SoundPacks.Sound>comparingInt(s -> {
 					boolean tune = s.category().equals("melody") || s.category().equals("bell")
@@ -76,20 +78,20 @@ public final class SpeakerScreen extends Screen {
 		int left = Math.max(4, width / 2 - 200);
 		for (int i = 0; i < TABS.length; i++) {
 			int index = i;
-			button(TABS[i], left + i * 80, 20, 80, () -> {
+			button(TABS[i], left + (i % 5) * 80, 20 + i / 5 * 22, 80, () -> {
 				tab = index;
 				picking = false;
 				page = 0;
 				rebuildWidgets();
 			}).active = picking || tab != i;
 		}
-		int rows = Math.max(3, (height - 156) / 22);
+		int rows = Math.max(3, (height - 178) / 22);
 		if (picking) {
 			List<String> choices = offered();
 			page = Math.max(0, Math.min(page, (choices.size() - 1) / rows));
 			for (int i = 0; i < rows && page * rows + i < choices.size(); i++) {
 				String key = choices.get(page * rows + i);
-				button(label(key), left, 46 + i * 22, 400, () -> {
+				button(label(key), left, TOP + i * 22, 400, () -> {
 					List<String> next = sounds();
 					next.add(key);
 					picking = false;
@@ -97,15 +99,15 @@ public final class SpeakerScreen extends Screen {
 					set(next);
 				});
 			}
-			button("<", left, 46 + rows * 22, 40, () -> {
+			button("<", left, TOP + rows * 22, 40, () -> {
 				page--;
 				rebuildWidgets();
 			}).active = page > 0;
-			button(">", left + 360, 46 + rows * 22, 40, () -> {
+			button(">", left + 360, TOP + rows * 22, 40, () -> {
 				page++;
 				rebuildWidgets();
 			}).active = (page + 1) * rows < choices.size();
-			button("やめる", left + 150, 46 + rows * 22, 100, () -> {
+			button("やめる", left + 150, TOP + rows * 22, 100, () -> {
 				picking = false;
 				page = 0;
 				rebuildWidgets();
@@ -114,7 +116,7 @@ public final class SpeakerScreen extends Screen {
 			List<String> sounds = sounds();
 			for (int i = 0; i < sounds.size(); i++) {
 				int index = i;
-				int y = 46 + i * 22;
+				int y = TOP + i * 22;
 				button("▲", left + 352, y, 22, () -> {
 					List<String> next = sounds();
 					next.add(index - 1, next.remove(index));
@@ -126,11 +128,12 @@ public final class SpeakerScreen extends Screen {
 					set(next);
 				});
 			}
-			if (tab < SpeakerEntity.TIMED.length) {
+			if (tab != 4) {
 				String event = SpeakerEntity.EVENTS[tab];
 				int lead = SpeakerEntity.lead(data, event);
-				String when = (tab < 2 ? "停車の " : "発車の ") + lead + " 秒前" + (tab == 1 ? "から停車まで" : "");
-				button(when, left + 204, 46 + sounds.size() * 22, 196, () -> {
+				String when = tab >= 5 ? "通過の " + lead + " 秒前" + (tab == 6 ? "から通過まで" : "")
+						: (tab < 2 ? "停車の " : "発車の ") + lead + " 秒前" + (tab == 1 ? "から停車まで" : "");
+				button(when, left + 204, TOP + sounds.size() * 22, 196, () -> {
 					int next = LEADS[0];
 					for (int value : LEADS) {
 						if (value > lead) {
@@ -142,7 +145,7 @@ public final class SpeakerScreen extends Screen {
 					rebuildWidgets();
 				});
 			}
-			button("+ 音を追加", left, 46 + sounds.size() * 22, 100, () -> {
+			button("+ 音を追加", left, TOP + sounds.size() * 22, 100, () -> {
 				picking = true;
 				page = 0;
 				rebuildWidgets();
@@ -184,6 +187,11 @@ public final class SpeakerScreen extends Screen {
 			data.putString("model", models.get((models.indexOf(model) + 1) % models.size()));
 			rebuildWidgets();
 		});
+		int volume = Math.round(SpeakerEntity.volume(data) * 100);
+		button("音量: " + volume + "%", left, bottom + 48, 90, () -> {
+			data.putInt("volume", volume >= 100 ? 10 : volume + 10);
+			rebuildWidgets();
+		});
 		button("保存", left + 94, bottom + 48, 100, () -> {
 			CompoundTag out = data.copy();
 			out.remove("platforms");
@@ -201,10 +209,10 @@ public final class SpeakerScreen extends Screen {
 		if (!picking) {
 			List<String> sounds = sounds();
 			for (int i = 0; i < sounds.size(); i++) {
-				graphics.drawString(font, (i + 1) + ". " + label(sounds.get(i)), left, 52 + i * 22, 0xFFE0E0E0);
+				graphics.drawString(font, (i + 1) + ". " + label(sounds.get(i)), left, TOP + 6 + i * 22, 0xFFE0E0E0);
 			}
 			if (SoundPacks.all().isEmpty()) {
-				graphics.drawString(font, "サウンドパックがありません (config/msr3railmod/sound-packs)", left, 74, 0xFFFFA060);
+				graphics.drawString(font, "サウンドパックがありません (config/msr3railmod/sound-packs)", left, TOP + 28, 0xFFFFA060);
 			}
 		}
 	}

@@ -28,12 +28,13 @@ import java.util.UUID;
 /** What a speaker plays, and when: the settings, and the watching of its platform. */
 public final class SpeakerEntity extends BlockEntity {
 	/** The events a speaker has sounds for, as stored. */
-	public static final String[] EVENTS = {"approach", "approachMelody", "departMelody", "depart", "periodic"};
+	public static final String[] EVENTS = {"approach", "approachMelody", "departMelody", "depart", "periodic", "passAnnounce",
+			"passWarn"};
 	public static final int MAX_SOUNDS = 8;
 	private static final double HEARD = 80;
 	/** The events with a time of their own, and how many seconds ahead of the stop or departure they come unless set. */
-	public static final String[] TIMED = {"approach", "approachMelody", "departMelody", "depart"};
-	public static final int[] DEFAULT_LEAD = {25, 15, 15, 7};
+	public static final String[] TIMED = {"approach", "approachMelody", "departMelody", "depart", "passAnnounce", "passWarn"};
+	public static final int[] DEFAULT_LEAD = {25, 15, 15, 7, 20, 12};
 	public static final int MAX_LEAD = 180;
 	/** Roughly how hard a train brakes, for guessing when it will stop. */
 	private static final double BRAKING = 1;
@@ -45,6 +46,8 @@ public final class SpeakerEntity extends BlockEntity {
 	/** The train the approach melody is playing for, and the stop it is coming to; null when silent. */
 	private UUID melodyFor;
 	private int melodyStop;
+	/** The train the passing warning is sounding for; null when silent. */
+	private UUID warningFor;
 
 	public SpeakerEntity(BlockPos pos, BlockState state) {
 		super(Speakers.ENTITY, pos, state);
@@ -61,6 +64,12 @@ public final class SpeakerEntity extends BlockEntity {
 		if (level != null) {
 			level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), 2);
 		}
+	}
+
+	/** 0.1 to 1; unset is full. */
+	public static float volume(CompoundTag config) {
+		int percent = config.getInt("volume");
+		return percent <= 0 ? 1 : Math.min(100, percent) / 100f;
 	}
 
 	public String model() {
@@ -95,13 +104,13 @@ public final class SpeakerEntity extends BlockEntity {
 
 	private void play(ServerLevel level, List<String> sounds) {
 		if (!sounds.isEmpty()) {
-			send(level, new PlaySoundsPayload(worldPosition, PlaySoundsPayload.VOICE, false, sounds));
+			send(level, new PlaySoundsPayload(worldPosition, PlaySoundsPayload.VOICE, false, volume(config), sounds));
 		}
 	}
 
 	private void stopMelody(ServerLevel level) {
 		melodyFor = null;
-		send(level, new PlaySoundsPayload(worldPosition, PlaySoundsPayload.MELODY, false, List.of()));
+		send(level, new PlaySoundsPayload(worldPosition, PlaySoundsPayload.MELODY, false, 1, List.of()));
 	}
 
 	private void send(ServerLevel level, PlaySoundsPayload payload) {
@@ -123,17 +132,31 @@ public final class SpeakerEntity extends BlockEntity {
 		}
 		double now = TrainManager.now();
 		boolean coming = false;
+		boolean passing = false;
 		for (Train train : TrainManager.trains(level)) {
 			if (train.formation().id().equals(melodyFor) && train.reached() == melodyStop
 					&& train.phase() == Train.Phase.RUNNING) {
 				coming = true;
 			}
+			String call = train.formation().id() + ":" + train.reached();
 			UUID stop = train.currentStop();
 			if (!(network.marker(stop) instanceof StationMarker at) || !at.station().equals(platform.station())
 					|| !at.platform().equals(platform.platform())) {
+				// not stopping here: does it run through this platform?
+				double eta = passes(network, train, platform, now);
+				if (eta <= lead(config, "passAnnounce") && done.add(call + ":p")) {
+					play(level, sounds("passAnnounce"));
+				}
+				if (eta <= lead(config, "passWarn") && !sounds("passWarn").isEmpty()) {
+					passing = true;
+					if (done.add(call + ":w")) {
+						warningFor = train.formation().id();
+						send(level, new PlaySoundsPayload(worldPosition, PlaySoundsPayload.WARNING, true, volume(config),
+								sounds("passWarn")));
+					}
+				}
 				continue;
 			}
-			String call = train.formation().id() + ":" + train.reached();
 			if (train.phase() == Train.Phase.RUNNING && train.speed() > 0.5) {
 				// the way left at this speed, and the longer it takes while braking to a stand
 				double eta = train.distanceToStop() / train.speed() + train.speed() / (2 * BRAKING);
@@ -144,7 +167,7 @@ public final class SpeakerEntity extends BlockEntity {
 					melodyFor = train.formation().id();
 					melodyStop = train.reached();
 					coming = true;
-					send(level, new PlaySoundsPayload(worldPosition, PlaySoundsPayload.MELODY, true, sounds("approachMelody")));
+					send(level, new PlaySoundsPayload(worldPosition, PlaySoundsPayload.MELODY, true, volume(config), sounds("approachMelody")));
 				}
 			}
 			boolean standing = train.phase() == Train.Phase.DOORS_OPEN || train.phase() == Train.Phase.DOORS_CLOSING;
@@ -164,9 +187,29 @@ public final class SpeakerEntity extends BlockEntity {
 		if (melodyFor != null && !coming) {
 			stopMelody(level);
 		}
+		if (warningFor != null && !passing) {
+			warningFor = null;
+			send(level, new PlaySoundsPayload(worldPosition, PlaySoundsPayload.WARNING, false, 1, List.of()));
+		}
 		while (done.size() > 200) {
 			done.remove(done.iterator().next());
 		}
+	}
+
+	/** Seconds until a running train goes through the platform (0 while it is there); never if it does not. */
+	private static double passes(msr3.railmod.track.TrackNetwork network, Train train, StationMarker platform, double now) {
+		double soonest = Train.NEVER;
+		if (train.phase() != Train.Phase.RUNNING || train.speed() < 1) {
+			return soonest;
+		}
+		for (var marker : network.markers()) {
+			if (marker instanceof StationMarker s && s.station().equals(platform.station())
+					&& s.platform().equals(platform.platform())) {
+				var probe = train.probe(network, s, now);
+				soonest = Math.min(soonest, probe.occupied() ? 0 : probe.arrives());
+			}
+		}
+		return soonest;
 	}
 
 	@Override

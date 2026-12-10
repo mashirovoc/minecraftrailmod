@@ -21,6 +21,7 @@ public final class SpeakerSounds {
 		java.util.List<String> again = java.util.List.of();
 		CarSound playing;
 		int since;
+		float volume = 1;
 	}
 
 	private record Channel(BlockPos pos, int channel) {
@@ -43,6 +44,7 @@ public final class SpeakerSounds {
 				}
 				return;
 			}
+			speaker.volume = payload.volume();
 			speaker.again = payload.loop() ? java.util.List.copyOf(payload.sounds()) : java.util.List.of();
 			payload.sounds().forEach(s -> {
 				if (speaker.waiting.size() < MAX_WAITING) {
@@ -76,7 +78,7 @@ public final class SpeakerSounds {
 			}
 			byte[] data = SoundPacks.bytes(next);
 			if (data != null) {
-				speaker.playing = CarSound.at(entry.getKey().pos().getCenter(), SoundEvents.NOTE_BLOCK_BELL.value(), data, 1, 1)
+				speaker.playing = CarSound.at(entry.getKey().pos().getCenter(), SoundEvents.NOTE_BLOCK_BELL.value(), data, speaker.volume, 1)
 						.heardUpTo(Falloff.DOORS * 2);
 				speaker.since = 0;
 				client.getSoundManager().play(speaker.playing);

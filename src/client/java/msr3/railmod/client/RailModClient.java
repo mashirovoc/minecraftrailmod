@@ -130,6 +130,7 @@ public final class RailModClient implements ClientModInitializer {
 				Minecraft.getInstance().setScreen(new DepotScreen(payload.formations()));
 			}
 		});
+		msr3.railmod.build.PlatformTool.openSettings = player -> Minecraft.getInstance().setScreen(new msr3.railmod.client.gui.PlatformScreen());
 		MarkerToolItem.openSettings = (player, kind) -> Minecraft.getInstance().setScreen(new MarkerScreen(kind));
 	}
 }
