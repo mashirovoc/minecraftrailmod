@@ -92,15 +92,24 @@ public final class RoadLayout {
 				.map(TrackSegment::id).sorted().toList();
 	}
 
-	/** Whether the road turns to the right: with traffic on the left, such turns give way to oncoming traffic. */
-	public boolean turnsRight(UUID segment) {
+	/** How much a road's heading changes from its start to its end, radians; positive is to the right. */
+	public double turn(UUID segment) {
 		TrackCurve curve = roads.curve(segment);
 		Vec in = curve.tangent(0);
 		Vec out = curve.tangent(curve.length());
 		// yaw grows clockwise seen from above
 		double turned = Math.atan2(-out.x(), out.z()) - Math.atan2(-in.x(), in.z());
-		turned = Math.atan2(Math.sin(turned), Math.cos(turned));
-		return turned > Math.toRadians(30);
+		return Math.atan2(Math.sin(turned), Math.cos(turned));
+	}
+
+	/** With traffic on the left, right turns give way to oncoming traffic. */
+	public boolean turnsRight(UUID segment) {
+		return turn(segment) > Math.toRadians(30);
+	}
+
+	/** Of the ways on, the one that bends least. */
+	public UUID straightest(List<UUID> onward) {
+		return onward.stream().min(Comparator.comparingDouble(id -> Math.abs(turn(id)))).orElseThrow();
 	}
 
 	private void findConflicts() {

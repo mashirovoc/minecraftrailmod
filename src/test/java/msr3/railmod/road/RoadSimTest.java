@@ -207,6 +207,32 @@ class RoadSimTest {
 	}
 
 	@Test
+	void aDriverPicksTheSideAtAForkAndStaysOnTheRoad() throws TrackException {
+		road(0, 0, 50, 0);
+		var node = roads.nearestNode(new Vec(50, 0, 0), 1);
+		var from = new Anchor(Anchor.Kind.NODE, node.position(), node.direction(), node.id());
+		Vec east = new Vec(1, 0, 0);
+		roads.connect(from, new Anchor(Anchor.Kind.FREE, new Vec(100, 0, 0), east, null), new TrackLimits(5, 200));
+		roads.connect(from, new Anchor(Anchor.Kind.FREE, new Vec(80, 0, 30), new Vec(0, 0, 1), null), new TrackLimits(5, 200));
+		RoadLayout layout = new RoadLayout(roads, markers);
+		for (int wish : new int[] {1, 0}) {
+			RoadSim.Car bus = sim.park(roads, new Vec(10, 0, 0), "", 10);
+			assertNotNull(bus);
+			bus.throttle = 1;
+			bus.wish = wish;
+			boolean blinked = false;
+			for (int i = 0; i < 20 * 14; i++) {
+				sim.step(layout, RoadSim.Surroundings.CLEAR, 0.05);
+				blinked |= bus.blink == wish && wish != 0;
+			}
+			Vec at = RoadSim.position(roads, bus);
+			assertTrue(wish == 1 ? at.z() > 3 : Math.abs(at.z()) < 0.01 && at.x() > 50, "wish " + wish + " ended at " + at);
+			assertTrue(wish == 0 || blinked);
+			sim.remove(bus);
+		}
+	}
+
+	@Test
 	void timetableTimes() {
 		assertEquals(List.of(25200, 25800, 26400), BusTimes.every(25200, 26400, 600));
 		assertEquals(List.of(86100, 300), BusTimes.every(86100, 300, 600));

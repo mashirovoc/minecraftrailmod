@@ -299,7 +299,7 @@
   "msr3railmod.road.route_made": "%sを作りました(停留所%s、%s秒間隔)",
   "msr3railmod.road.no_stop": "バス停の近くを右クリックしてください",
   "msr3railmod.road.no_way": "前の停留所から道がつながっていません",
-  "msr3railmod.road.drive_on": "運転開始: W加速 S制動・後退 A/Dハンドル Space扉 Shift降車",
+  "msr3railmod.road.drive_on": "運転開始: W加速 S制動 分岐でA/D Space扉 G次停車 Shift降車",
   "msr3railmod.road.drive_off": "運転をやめました",
   "msr3railmod.road.speed": "%skm/h",
   "item.msr3railmod.bus_depot_marker": "バス車庫マーカー",

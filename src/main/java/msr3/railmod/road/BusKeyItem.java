@@ -5,7 +5,8 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.context.UseOnContext;
 
 /**
- * The bus key. Aboard a bus it takes the wheel (W, S, A, D) or lets go. It brings no bus out: that is done at the
+ * The bus key. Aboard a bus it takes the wheel or lets go: W and S for speed, A or D for the side to take at a fork; the bus
+ * stays on the road. It brings no bus out: that is done at the
  * depot, on the bus operation screen. Sneak and use on a parked bus removes it.
  */
 public final class BusKeyItem extends RoadItem {

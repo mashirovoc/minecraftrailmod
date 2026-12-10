@@ -37,12 +37,11 @@ public final class RoadTraffic {
 		final Map<UUID, Long> spawned = new HashMap<>();
 		/** Crossings closed, and until which tick at least. */
 		final Map<UUID, Long> closed = new HashMap<>();
-		final Set<RoadCarEntity> driven = new HashSet<>();
 		/** Departures already gone, and the car of each bus that is out. */
 		final Set<UUID> left = new HashSet<>();
 		final Map<UUID, RoadSim.Car> out = new HashMap<>();
 		/** Buses brought out by hand, by their unit. */
-		final Map<UUID, RoadCarEntity> parked = new HashMap<>();
+		final Map<UUID, RoadSim.Car> parked = new HashMap<>();
 		long revision = -1;
 	}
 
@@ -79,8 +78,7 @@ public final class RoadTraffic {
 			return "gone";
 		}
 		Traffic traffic = LEVELS.computeIfAbsent(level, l -> new Traffic());
-		RoadCarEntity there = traffic.parked.get(unit);
-		if (there != null && !there.isRemoved() || traffic.out.containsKey(unit)) {
+		if (traffic.parked.containsKey(unit) || traffic.out.containsKey(unit)) {
 			return "out";
 		}
 		var home = data.layout().marker(bus.depot());
@@ -88,17 +86,12 @@ public final class RoadTraffic {
 			return "no_depot";
 		}
 		Vec at = data.lines().curve(home.segment()).position(home.s());
-		Vec ahead = data.lines().curve(home.segment()).tangent(home.s());
-		if (!level.isPositionEntityTicking(BlockPos.containing(at.x(), at.y(), at.z()))) {
-			return "far";
+		double length = bus.vehicle().isEmpty() ? RoadPacks.Size.BUS.length() : RoadPacks.size(bus.vehicle()).length();
+		RoadSim.Car car = traffic.sim.park(data.lines(), at, bus.vehicle(), length);
+		if (car == null) {
+			return "out";
 		}
-		RoadCarEntity entity = new RoadCarEntity(Roads.CAR, level);
-		entity.setVehicle(bus.vehicle(), true);
-		entity.makeDrivable();
-		entity.moveTo(at.x(), at.y(), at.z(), (float) (Mth.atan2(-ahead.x(), ahead.z()) * Mth.RAD_TO_DEG), 0);
-		level.addFreshEntity(entity);
-		traffic.parked.put(unit, entity);
-		traffic.driven.add(entity);
+		traffic.parked.put(unit, car);
 		return null;
 	}
 
@@ -108,30 +101,52 @@ public final class RoadTraffic {
 		if (traffic == null) {
 			return "gone";
 		}
-		RoadCarEntity parked = traffic.parked.remove(unit);
-		if (parked != null) {
-			parked.discard();
-		}
-		RoadSim.Car car = traffic.out.remove(unit);
-		if (car != null) {
-			traffic.sim.remove(car);
-		}
-		return parked == null && car == null ? "gone" : null;
-	}
-
-	/** A player takes a bus off its route: the simulation lets go of it. */
-	static void takeOver(RoadCarEntity entity) {
-		Traffic traffic = LEVELS.get((ServerLevel) entity.level());
-		if (traffic == null) {
-			return;
-		}
-		for (var entry : List.copyOf(traffic.seen.entrySet())) {
-			if (entry.getValue() == entity) {
-				traffic.sim.remove(entry.getKey());
-				traffic.seen.remove(entry.getKey());
+		RoadSim.Car parked = traffic.parked.remove(unit);
+		RoadSim.Car running = traffic.out.remove(unit);
+		for (RoadSim.Car car : new RoadSim.Car[] {parked, running}) {
+			if (car != null) {
+				traffic.sim.remove(car);
 			}
 		}
-		traffic.driven.add(entity);
+		return parked == null && running == null ? "gone" : null;
+	}
+
+	/** The simulated vehicle an entity shows, or null. */
+	static RoadSim.Car car(RoadCarEntity entity) {
+		Traffic traffic = LEVELS.get((ServerLevel) entity.level());
+		if (traffic != null) {
+			for (var entry : traffic.seen.entrySet()) {
+				if (entry.getValue() == entity) {
+					return entry.getKey();
+				}
+			}
+		}
+		return null;
+	}
+
+	static boolean takeOver(RoadCarEntity entity) {
+		RoadSim.Car car = car(entity);
+		if (car == null) {
+			return false;
+		}
+		LEVELS.get((ServerLevel) entity.level()).sim.takeOver(car);
+		return true;
+	}
+
+	static void letGo(RoadCarEntity entity) {
+		RoadSim.Car car = car(entity);
+		if (car != null) {
+			var level = (ServerLevel) entity.level();
+			LEVELS.get(level).sim.letGo(RoadData.get(level).layout(), car);
+		}
+	}
+
+	static void remove(RoadCarEntity entity) {
+		RoadSim.Car car = car(entity);
+		if (car != null) {
+			LEVELS.get((ServerLevel) entity.level()).sim.remove(car);
+		}
+		entity.discard();
 	}
 
 	private static boolean near(ServerLevel level, Vec at) {
@@ -215,7 +230,7 @@ public final class RoadTraffic {
 		traffic.left.removeIf(id -> !data.departures().containsKey(id)
 				|| !BusTimes.due(data.departures().get(id).time(), now));
 		traffic.out.values().removeIf(car -> !traffic.sim.cars().contains(car));
-		traffic.parked.values().removeIf(RoadCarEntity::isRemoved);
+		traffic.parked.values().removeIf(car -> !traffic.sim.cars().contains(car));
 		for (BusDeparture departure : data.departures().values()) {
 			if (!BusTimes.due(departure.time(), now) || traffic.left.contains(departure.id())
 					|| traffic.out.containsKey(departure.bus()) || traffic.parked.containsKey(departure.bus())) {
@@ -247,14 +262,6 @@ public final class RoadTraffic {
 			if (entity instanceof LivingEntity living && !living.isSpectator() && !living.isPassenger()
 					&& vehicles.stream().anyMatch(v -> Math.hypot(v.x() - living.getX(), v.z() - living.getZ()) < 60)) {
 				obstacles.add(new RoadSim.Obstacle(new Vec(living.getX(), living.getY(), living.getZ()), living.getBbWidth() / 2));
-			}
-		}
-		traffic.driven.removeIf(RoadCarEntity::isRemoved);
-		for (RoadCarEntity bus : traffic.driven) {
-			double yaw = bus.getYRot() * Mth.DEG_TO_RAD;
-			for (double along = -bus.length() / 2 + 1; along <= bus.length() / 2 - 1; along += 2.5) {
-				obstacles.add(new RoadSim.Obstacle(new Vec(bus.getX() - Math.sin(yaw) * along, bus.getY(),
-						bus.getZ() + Math.cos(yaw) * along), 1));
 			}
 		}
 		Set<UUID> busy = new HashSet<>();
@@ -296,6 +303,7 @@ public final class RoadTraffic {
 				entity.setYRot(yaw);
 				entity.setXRot(pitch);
 				entity.setSignals(car.doors, car.braking);
+				entity.setBlink(car.blink);
 			} else if (level.isPositionEntityTicking(BlockPos.containing(at.x(), at.y(), at.z()))) {
 				entity = new RoadCarEntity(Roads.CAR, level);
 				entity.setVehicle(car.vehicle, car.bus);

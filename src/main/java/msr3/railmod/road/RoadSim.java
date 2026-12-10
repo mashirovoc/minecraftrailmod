@@ -50,6 +50,14 @@ public final class RoadSim {
 		/** For the lamps and doors that are seen. */
 		public boolean doors;
 		public boolean braking;
+		/** The indicator: -1 left, 0 off, 1 right. */
+		public int blink;
+		/** Driven by hand: the driver works speed and doors and picks the way at forks, but stays on the road. */
+		public boolean manual;
+		/** 1 power, -1 brake, 0 neither. */
+		public int throttle;
+		/** Which way the driver wants at the next fork: -1 left, 0 as planned, 1 right. */
+		public int wish;
 		public final String vehicle;
 		public final boolean bus;
 		public final double length;
@@ -113,37 +121,12 @@ public final class RoadSim {
 			var hit = car.at == null ? null : roads.nearestSegment(car.at, 1.5);
 			if (hit == null) {
 				remove(car);
-				continue;
-			}
-			car.path.clear();
-			car.path.add(hit.segment());
-			car.s = hit.s();
-			if (!car.fixed) {
-				continue;
-			}
-			RoadLayout.Placed home = layout.marker(car.depot);
-			List<RoadLayout.Point> visits = new ArrayList<>();
-			for (UUID halt : car.halts) {
-				RoadLayout.Placed stop = layout.marker(halt);
-				if (stop != null) {
-					visits.add(new RoadLayout.Point(stop.segment(), stop.s()));
-				}
-			}
-			if (home == null) {
-				remove(car);
-				continue;
-			}
-			visits.add(new RoadLayout.Point(home.segment(), home.s()));
-			car.home = home.s();
-			RoadLayout.Point from = new RoadLayout.Point(hit.segment(), hit.s());
-			for (RoadLayout.Point to : visits) {
-				List<UUID> leg = layout.way(from, to);
-				if (leg.isEmpty()) {
-					remove(car);
-					break;
-				}
-				car.path.addAll(leg.subList(1, leg.size()));
-				from = to;
+			} else if (car.fixed && !car.manual) {
+				reroute(layout, car, hit.segment(), hit.s());
+			} else {
+				car.path.clear();
+				car.path.add(hit.segment());
+				car.s = hit.s();
 			}
 		}
 	}
@@ -218,6 +201,67 @@ public final class RoadSim {
 		car.halts.addAll(route.stops());
 		cars.add(car);
 		return car;
+	}
+
+	/** A bus brought out by hand: it stands where it is put until driven. */
+	public Car park(TrackNetwork roads, Vec at, String vehicle, double length) {
+		var hit = roads.nearestSegment(at, 2);
+		if (hit == null || !free(roads, roads.curve(hit.segment()).position(hit.s()), length)) {
+			return null;
+		}
+		Car car = new Car(hit.segment(), hit.s(), vehicle, true, length);
+		car.manual = true;
+		car.at = roads.curve(hit.segment()).position(hit.s());
+		cars.add(car);
+		return car;
+	}
+
+	/** A driver takes the wheel, where the bus is. */
+	public void takeOver(Car car) {
+		car.manual = true;
+		release(car);
+	}
+
+	/** The driver lets go: a bus on a route carries on from where it stands, finding its way again. */
+	public void letGo(RoadLayout layout, Car car) {
+		car.throttle = -1;
+		car.wish = 0;
+		if (car.fixed) {
+			car.manual = false;
+			car.doors = false;
+			reroute(layout, car, car.segment(), car.s);
+		}
+	}
+
+	/** Lays a bus's way afresh from a point: its remaining stops, then home. Takes it off if there is none. */
+	private void reroute(RoadLayout layout, Car car, UUID segment, double s) {
+		car.path.clear();
+		car.path.add(segment);
+		car.s = s;
+		RoadLayout.Placed home = layout.marker(car.depot);
+		if (home == null) {
+			remove(car);
+			return;
+		}
+		List<RoadLayout.Point> visits = new ArrayList<>();
+		for (UUID halt : car.halts) {
+			RoadLayout.Placed stop = layout.marker(halt);
+			if (stop != null) {
+				visits.add(new RoadLayout.Point(stop.segment(), stop.s()));
+			}
+		}
+		visits.add(new RoadLayout.Point(home.segment(), home.s()));
+		car.home = home.s();
+		RoadLayout.Point from = new RoadLayout.Point(segment, s);
+		for (RoadLayout.Point to : visits) {
+			List<UUID> leg = layout.way(from, to);
+			if (leg.isEmpty()) {
+				remove(car);
+				return;
+			}
+			car.path.addAll(leg.subList(1, leg.size()));
+			from = to;
+		}
 	}
 
 	public static Vec position(TrackNetwork roads, Car car) {
@@ -305,6 +349,11 @@ public final class RoadSim {
 	private void drive(RoadLayout layout, Surroundings around, Car car, Map<Car, Vec> positions,
 			Map<Integer, Claim> wanted, double dt) {
 		TrackNetwork roads = layout.roads();
+		car.blink = blink(layout, car);
+		if (car.manual) {
+			steered(layout, around, car, positions, dt);
+			return;
+		}
 		double front = car.length / 2;
 		double braking = car.speed * car.speed / (2 * BRAKE);
 		// how far it may go before it has to stand, and whether it stands for a good reason
@@ -443,6 +492,87 @@ public final class RoadSim {
 		}
 	}
 
+	/** The indicator: on coming up to a fork where it does not go straight on, and while turning off. */
+	private int blink(RoadLayout layout, Car car) {
+		if (car.manual && car.wish != 0) {
+			return car.wish;
+		}
+		TrackNetwork roads = layout.roads();
+		if (car.path.size() > 1 && roads.curve(car.segment()).length() - car.s - car.length / 2 < 30) {
+			List<UUID> onward = layout.onward(car.segment());
+			UUID next = car.path.get(1);
+			if (onward.size() > 1 && onward.contains(next)) {
+				UUID straight = layout.straightest(onward);
+				double aside = layout.turn(next) - layout.turn(straight);
+				if (!next.equals(straight) && Math.abs(aside) > Math.toRadians(3)) {
+					return aside > 0 ? 1 : -1;
+				}
+				if (Math.abs(layout.turn(next)) > Math.toRadians(30)) {
+					return layout.turn(next) > 0 ? 1 : -1;
+				}
+			}
+		}
+		double turning = layout.turn(car.segment());
+		// still on a short turning piece
+		return Math.abs(turning) > Math.toRadians(30) && roads.curve(car.segment()).length() < 60 ? turning > 0 ? 1 : -1 : 0;
+	}
+
+	/** The next road for a hand-driven vehicle: the driver's side, else toward its next stop, else straight on. */
+	private UUID choose(RoadLayout layout, Car car, UUID from, List<UUID> onward) {
+		if (car.wish != 0 && from.equals(car.segment())) {
+			Comparator<UUID> bend = Comparator.comparingDouble(layout::turn);
+			return onward.stream().max(car.wish > 0 ? bend : bend.reversed()).orElseThrow();
+		}
+		RoadLayout.Placed stop = car.halts.isEmpty() ? layout.marker(car.depot) : layout.marker(car.halts.get(0));
+		if (stop != null) {
+			double end = layout.roads().curve(from).length();
+			List<UUID> way = layout.way(new RoadLayout.Point(from, end), new RoadLayout.Point(stop.segment(), stop.s()));
+			if (way.size() > 1 && onward.contains(way.get(1))) {
+				return way.get(1);
+			}
+		}
+		return layout.straightest(onward);
+	}
+
+	/** One step of a hand-driven bus: it moves along the road only. */
+	private void steered(RoadLayout layout, Surroundings around, Car car, Map<Car, Vec> positions, double dt) {
+		TrackNetwork roads = layout.roads();
+		double rate = car.throttle > 0 ? BUS_ACCELERATE : car.throttle < 0 ? -4 : -0.4;
+		car.speed = Math.max(0, Math.min(60 / 3.6, car.speed + rate * dt));
+		if (car.doors) {
+			car.speed = 0;
+		}
+		double clear = inTheWay(layout, around, car, positions);
+		double moved = Math.min(car.speed * dt, Math.max(0, clear));
+		if (clear <= 0) {
+			car.speed = 0;
+		}
+		car.braking = car.throttle < 0 || car.speed < 0.3;
+		car.s += moved;
+		while (car.s > roads.curve(car.segment()).length()) {
+			if (car.path.size() < 2) {
+				// the end of the road
+				car.s = roads.curve(car.segment()).length();
+				car.speed = 0;
+				break;
+			}
+			car.s -= roads.curve(car.segment()).length();
+			car.path.remove(0);
+		}
+		car.at = position(roads, car);
+		// standing at the next stop with the doors open counts as calling there
+		if (!car.halts.isEmpty() && car.doors && car.speed == 0) {
+			RoadLayout.Placed stop = layout.marker(car.halts.get(0));
+			if (stop != null && car.at.distance(roads.curve(stop.segment()).position(stop.s())) < car.length / 2 + 3) {
+				car.halts.remove(0);
+			}
+		}
+		RoadLayout.Placed home = car.fixed && car.halts.isEmpty() ? layout.marker(car.depot) : null;
+		if (home != null && car.segment().equals(home.segment()) && Math.abs(car.s - home.s()) < 1.5) {
+			remove(car);
+		}
+	}
+
 	/** Free distance to the nearest vehicle, person or driven bus on the way ahead. */
 	private double inTheWay(RoadLayout layout, Surroundings around, Car car, Map<Car, Vec> positions) {
 		TrackNetwork roads = layout.roads();
@@ -565,7 +695,10 @@ public final class RoadSim {
 				car.path.subList(i, car.path.size()).clear();
 			}
 		}
-		if (car.fixed) {
+		if (car.manual) {
+			// chosen afresh, so the driver can change their mind up to the fork
+			car.path.subList(1, car.path.size()).clear();
+		} else if (car.fixed) {
 			return;
 		}
 		double ahead = -car.s;
@@ -577,7 +710,8 @@ public final class RoadSim {
 			if (onward.isEmpty()) {
 				break;
 			}
-			UUID next = onward.get(random.nextInt(onward.size()));
+			UUID next = car.manual ? choose(layout, car, car.path.get(car.path.size() - 1), onward)
+					: onward.get(random.nextInt(onward.size()));
 			car.path.add(next);
 			ahead += roads.curve(next).length();
 		}

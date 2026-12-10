@@ -14,7 +14,6 @@ import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityDimensions;
 import net.minecraft.world.entity.EntityType;
-import net.minecraft.world.entity.MoverType;
 import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
@@ -45,8 +44,9 @@ public final class RoadCarEntity extends Entity implements msr3.railmod.vehicle.
 	/** The floor above the road: these are low-floor buses. */
 	private static final double FLOOR = 0.36;
 	private static final double AISLE = 1.0;
+	private static final EntityDataAccessor<Integer> BLINK =
+			SynchedEntityData.defineId(RoadCarEntity.class, EntityDataSerializers.INT);
 	private static final EntityDimensions BUS_SIZE = EntityDimensions.scalable(2.5f, 3.0f);
-	private static final double TOP_SPEED = 60 / 3.6;
 
 	private int lerpSteps;
 	private double lerpX;
@@ -54,10 +54,7 @@ public final class RoadCarEntity extends Entity implements msr3.railmod.vehicle.
 	private double lerpZ;
 	private float lerpYaw;
 	private float lerpPitch;
-	/** Off the roads: it stands, or its driver steers it. */
-	private boolean drivable;
 	private UUID driver;
-	private double speed;
 	private boolean jumped;
 	private float doorBefore;
 	private float door;
@@ -144,28 +141,22 @@ public final class RoadCarEntity extends Entity implements msr3.railmod.vehicle.
 		return Mth.lerp(partialTick, doorBefore, door);
 	}
 
-	public boolean drivable() {
-		return drivable;
-	}
-
-	public void makeDrivable() {
-		drivable = true;
-		noPhysics = false;
-		speed = 0;
-	}
-
 	public boolean isDriver(Player player) {
 		return player.getUUID().equals(driver);
 	}
 
-	/** False when someone else is driving. A bus out on its route leaves it. */
+	public int blink() {
+		return entityData.get(BLINK);
+	}
+
+	public void setBlink(int blink) {
+		entityData.set(BLINK, blink);
+	}
+
+	/** False when someone else is driving. A bus out on its route is driven from where it is. */
 	public boolean takeOver(Player player) {
-		if (!bus() || driver != null && !driver.equals(player.getUUID())) {
+		if (!bus() || driver != null && !driver.equals(player.getUUID()) || !RoadTraffic.takeOver(this)) {
 			return false;
-		}
-		if (!drivable) {
-			RoadTraffic.takeOver(this);
-			makeDrivable();
 		}
 		driver = player.getUUID();
 		entityData.set(DRIVER, player.getId());
@@ -175,7 +166,7 @@ public final class RoadCarEntity extends Entity implements msr3.railmod.vehicle.
 	public void letGo() {
 		driver = null;
 		entityData.set(DRIVER, -1);
-		speed = 0;
+		RoadTraffic.letGo(this);
 	}
 
 	@Override
@@ -184,6 +175,7 @@ public final class RoadCarEntity extends Entity implements msr3.railmod.vehicle.
 		builder.define(BUS, false);
 		builder.define(PAINT, 0);
 		builder.define(LENGTH, 4.4f);
+		builder.define(BLINK, 0);
 		builder.define(DOORS, false);
 		builder.define(FRONT, false);
 		builder.define(DRIVER, -1);
@@ -222,8 +214,8 @@ public final class RoadCarEntity extends Entity implements msr3.railmod.vehicle.
 		if (player instanceof ServerPlayer) {
 			boolean key = player.getItemInHand(hand).is(Roads.BUS_KEY);
 			if (player.isSecondaryUseActive()) {
-				if (key && drivable && getPassengers().isEmpty()) {
-					discard();
+				if (key && getPassengers().isEmpty()) {
+					RoadTraffic.remove(this);
 				}
 			} else {
 				double[] spot = standingPlace(0.5, toLocal(player.position()).z);
@@ -412,7 +404,7 @@ public final class RoadCarEntity extends Entity implements msr3.railmod.vehicle.
 				lerpSteps--;
 			}
 		} else {
-			if (drivable) {
+			if (driver != null) {
 				steer();
 			}
 			if (bus() && (doors() || frontDoor()) && speed() < 1) {
@@ -421,53 +413,30 @@ public final class RoadCarEntity extends Entity implements msr3.railmod.vehicle.
 		}
 	}
 
+	/** Passes the driver's keys on: the bus itself moves along its road. */
 	private void steer() {
-		ServerPlayer player = driver == null ? null : ((ServerLevel) level()).getServer().getPlayerList().getPlayer(driver);
-		if (driver != null && (player == null || player.getVehicle() != this
-				|| !player.getInventory().contains(stack -> stack.is(Roads.BUS_KEY)))) {
+		ServerPlayer player = ((ServerLevel) level()).getServer().getPlayerList().getPlayer(driver);
+		RoadSim.Car car = RoadTraffic.car(this);
+		if (player == null || car == null || player.getVehicle() != this
+				|| !player.getInventory().contains(stack -> stack.is(Roads.BUS_KEY))) {
 			letGo();
-			player = null;
+			return;
 		}
-		double dt = 0.05;
-		if (player == null) {
-			speed = 0;
-			setSignals(doors(), true);
-		} else {
-			var input = player.getLastClientInput();
-			// the jump key works the doors, only while standing
-			if (input.jump() && !jumped && Math.abs(speed) < 0.5) {
-				setSignals(!doors(), true);
-			}
-			jumped = input.jump();
-			if (doors()) {
-				openedAt = tickCount;
-			}
-			// it does not move with them open, nor for a moment after they shut
-			if (tickCount - openedAt < 40) {
-				speed = 0;
-			} else if (input.forward()) {
-				speed += (speed < 0 ? 4 : 0.8) * dt;
-			} else if (input.backward()) {
-				// the brake, and from standing the reverse gear
-				speed -= (speed > 0 ? 4 : 0.6) * dt;
-			} else {
-				speed -= Math.signum(speed) * Math.min(Math.abs(speed), 0.4 * dt);
-			}
-			speed = Mth.clamp(speed, -3, TOP_SPEED);
-			setSignals(doors(), Math.abs(speed) < 0.2 || input.backward() && speed > 0);
-			double turn = (input.right() ? 1 : 0) - (input.left() ? 1 : 0);
-			setYRot((float) (getYRot() + turn * 35 * Mth.clamp(speed / 5, -1, 1) * dt));
-			if (tickCount % 5 == 0) {
-				player.displayClientMessage(Component.translatable("msr3railmod.road.speed",
-						Math.round(Math.abs(speed) * 3.6)), true);
-			}
+		var input = player.getLastClientInput();
+		// the jump key works the doors, only while standing
+		if (input.jump() && !jumped && car.speed < 0.5) {
+			car.doors = !car.doors;
 		}
-		float yaw = getYRot() * Mth.DEG_TO_RAD;
-		double fall = onGround() ? -0.05 : Math.max(-1, getDeltaMovement().y - 0.08);
-		setDeltaMovement(new Vec3(-Math.sin(yaw) * speed * dt, fall, Math.cos(yaw) * speed * dt));
-		move(MoverType.SELF, getDeltaMovement());
-		if (horizontalCollision) {
-			speed = 0;
+		jumped = input.jump();
+		if (car.doors) {
+			openedAt = tickCount;
+		}
+		// it does not move with them open, nor for a moment after they shut
+		car.throttle = tickCount - openedAt < 40 ? -1 : input.forward() ? 1 : input.backward() ? -1 : 0;
+		// A and D, held coming up to a fork, take that side
+		car.wish = (input.right() ? 1 : 0) - (input.left() ? 1 : 0);
+		if (tickCount % 5 == 0) {
+			player.displayClientMessage(Component.translatable("msr3railmod.road.speed", Math.round(car.speed * 3.6)), true);
 		}
 	}
 
