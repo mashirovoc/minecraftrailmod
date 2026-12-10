@@ -29,8 +29,47 @@ public final class Looks {
 		PayloadTypeRegistry.playS2C().register(LookPayload.TYPE, LookPayload.CODEC);
 		PayloadTypeRegistry.playS2C().register(GateSoundPayload.TYPE, GateSoundPayload.CODEC);
 		PayloadTypeRegistry.playC2S().register(LookPayload.TYPE, LookPayload.CODEC);
+		PayloadTypeRegistry.playS2C().register(PickPayload.TYPE, PickPayload.CODEC);
+		PayloadTypeRegistry.playC2S().register(PickPayload.TYPE, PickPayload.CODEC);
+		ServerPlayNetworking.registerGlobalReceiver(PickPayload.TYPE,
+				(payload, context) -> FareBlocks.FareBlockItem.chosen(context.player(), payload.choice()));
 		ServerPlayNetworking.registerGlobalReceiver(LookPayload.TYPE,
 				(payload, context) -> apply(context.player(), payload));
+	}
+
+	/** Whether blocks of this kind can wear that model: none, a built-in signal head, or a pack model of the kind. */
+	static boolean fits(int kind, String model) {
+		if (model.isEmpty()) {
+			return true;
+		}
+		if (kind == LookPayload.SIGNAL && model.startsWith(msr3.railmod.station.SignalKinds.PREFIX)) {
+			return msr3.railmod.station.SignalKinds.get(model.substring(msr3.railmod.station.SignalKinds.PREFIX.length())) != null;
+		}
+		RtmMachine machine = RtmPacks.machines().get(model);
+		RtmMachine.Kind wanted = switch (kind) {
+			case LookPayload.GATE -> RtmMachine.Kind.TURNSTILE;
+			case LookPayload.MACHINE -> RtmMachine.Kind.VENDOR;
+			case LookPayload.DOOR -> RtmMachine.Kind.PLATFORM_DOOR;
+			case LookPayload.SIGNAL -> RtmMachine.Kind.SIGNAL;
+			default -> null;
+		};
+		return machine != null && machine.kind() == wanted;
+	}
+
+	/** Dresses a block that has just been placed in the model chosen for it. */
+	static void wear(net.minecraft.server.level.ServerLevel level, BlockPos pos, String model) {
+		BlockState state = level.getBlockState(pos);
+		int kind = kindOf(state);
+		if (model.isEmpty() || kind < 0 || !fits(kind, model) || !(level.getBlockEntity(pos) instanceof MachineEntity entity)) {
+			return;
+		}
+		entity.setModel(model);
+		BlockState next = state.setValue(CUSTOM, true);
+		level.setBlock(pos, next, Block.UPDATE_ALL);
+		level.sendBlockUpdated(pos, state, next, Block.UPDATE_ALL);
+		if (state.getBlock() instanceof StationBlock block) {
+			block.refresh(level, pos, entity);
+		}
 	}
 
 	/** What kind of settings the block has, or -1. */

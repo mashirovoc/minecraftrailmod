@@ -48,7 +48,76 @@ public final class FareBlocks {
 				player.displayClientMessage(Component.translatable("msr3railmod.tool.no_permission"), true);
 				return InteractionResult.FAIL;
 			}
-			return super.place(context);
+			// read before placing: that uses up the item
+			String model = chosenModel(context.getItemInHand());
+			var pos = context.getClickedPos();
+			InteractionResult result = super.place(context);
+			if (result.consumesAction() && context.getLevel() instanceof net.minecraft.server.level.ServerLevel level) {
+				Looks.wear(level, pos, model);
+			}
+			return result;
+		}
+
+		/** Sneak and use opens the model list instead of placing. */
+		@Override
+		public InteractionResult useOn(net.minecraft.world.item.context.UseOnContext context) {
+			var player = context.getPlayer();
+			if (player != null && player.isShiftKeyDown()) {
+				list(player, context.getItemInHand());
+				return InteractionResult.SUCCESS;
+			}
+			return super.useOn(context);
+		}
+
+		@Override
+		public InteractionResult use(net.minecraft.world.level.Level level, net.minecraft.world.entity.player.Player player,
+				net.minecraft.world.InteractionHand hand) {
+			if (player.isShiftKeyDown()) {
+				list(player, player.getItemInHand(hand));
+				return InteractionResult.SUCCESS;
+			}
+			return super.use(level, player, hand);
+		}
+
+		private static String chosenModel(net.minecraft.world.item.ItemStack stack) {
+			return stack.getOrDefault(net.minecraft.core.component.DataComponents.CUSTOM_DATA,
+					net.minecraft.world.item.component.CustomData.EMPTY).copyTag().getString("look");
+		}
+
+		private void list(net.minecraft.world.entity.player.Player player, net.minecraft.world.item.ItemStack stack) {
+			if (player instanceof ServerPlayer server && RailPermissions.can(server, RailPermissions.TRACK_EDIT)) {
+				int kind = Looks.kindOf(getBlock().defaultBlockState());
+				String now = chosenModel(stack);
+				// signs and boards have two designs instead of models: say which this one is
+				String id = BuiltInRegistries.BLOCK.getKey(getBlock()).getPath();
+				if (kind == LookPayload.SIGN || kind == LookPayload.BOARD) {
+					now = "design:" + id.substring(id.length() - 1);
+				}
+				net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking.send(server, new PickPayload(kind, now));
+			}
+		}
+
+		/** The player's choice from the list, kept on the item in hand. */
+		static void chosen(ServerPlayer player, String choice) {
+			for (var hand : net.minecraft.world.InteractionHand.values()) {
+				var stack = player.getItemInHand(hand);
+				if (!(stack.getItem() instanceof FareBlockItem item) || !RailPermissions.can(player, RailPermissions.TRACK_EDIT)) {
+					continue;
+				}
+				int kind = Looks.kindOf(item.getBlock().defaultBlockState());
+				if (choice.equals("design:a") || choice.equals("design:b")) {
+					String id = BuiltInRegistries.BLOCK.getKey(item.getBlock()).getPath();
+					if (kind == LookPayload.SIGN || kind == LookPayload.BOARD) {
+						var other = BuiltInRegistries.ITEM.getValue(ResourceLocation.fromNamespaceAndPath(RailMod.MOD_ID,
+								id.substring(0, id.length() - 1) + choice.charAt(choice.length() - 1)));
+						player.setItemInHand(hand, new net.minecraft.world.item.ItemStack(other, stack.getCount()));
+					}
+				} else if (Looks.fits(kind, choice)) {
+					net.minecraft.world.item.component.CustomData.update(net.minecraft.core.component.DataComponents.CUSTOM_DATA,
+							stack, tag -> tag.putString("look", choice));
+				}
+				return;
+			}
 		}
 	}
 

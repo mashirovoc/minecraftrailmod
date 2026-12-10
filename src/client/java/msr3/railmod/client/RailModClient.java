@@ -90,6 +90,8 @@ public final class RailModClient implements ClientModInitializer {
 			}
 		};
 		CarEffects.register();
+		net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking.registerGlobalReceiver(msr3.railmod.fare.PickPayload.TYPE,
+				(payload, context) -> context.client().setScreen(new msr3.railmod.client.gui.PickScreen(payload)));
 		msr3.railmod.client.ClientWalking.register();
 		WorldRenderEvents.AFTER_ENTITIES.register(msr3.railmod.client.render.Headlights::render);
 		ClientPlayNetworking.registerGlobalReceiver(HornPayload.TYPE,
