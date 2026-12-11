@@ -764,7 +764,12 @@ public final class Train {
 	 */
 	public String visit() {
 		double planned = plannedDeparture();
-		return Double.isNaN(planned) ? "n" + index : Long.toString(Math.round(planned));
+		return Double.isNaN(planned) ? "n" + index + "@" + System.identityHashCode(this) : Long.toString(Math.round(planned));
+	}
+
+	/** Seconds the train has stood at the stop it is at, doors and all; 0 while it is on its way. */
+	public double openFor() {
+		return phase == Phase.DOORS_OPEN ? waited : 0;
 	}
 
 	/** Number of calls already reached. */

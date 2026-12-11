@@ -143,7 +143,9 @@ public final class SpeakerEntity extends BlockEntity {
 		boolean coming = false;
 		boolean passing = false;
 		for (Train train : TrainManager.trains(level)) {
-			if (train.shunting()) {
+			// of a set being moved only its coming in is announced: not its standing, its leaving or its running off
+			if (train.shunting() && !(train.phase() == Train.Phase.RUNNING && network.marker(train.currentStop()) instanceof StationMarker to
+					&& to.station().equals(platform.station()) && to.platform().equals(platform.platform()))) {
 				continue;
 			}
 			if (train.formation().id().equals(melodyFor) && train.reached() == melodyStop

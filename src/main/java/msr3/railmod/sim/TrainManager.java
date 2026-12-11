@@ -201,12 +201,14 @@ public final class TrainManager {
 				}
 				continue;
 			}
-			// short of the cars it is to pick up, a train stops forward, so that the whole is where it belongs
+			// at a two-way marker, where the middle stops, a train short of the cars it is to pick up stops forward, so
+			// that the whole is where it belongs (a one-way marker is where the front stops: nothing to move there)
 			if (train.phase() == Train.Phase.RUNNING && running.set == null && !train.adjusted()
 					&& train.reached() < train.calls().size()) {
 				var ahead = train.calls().get(train.reached()).change();
 				Formation extra = ahead == null || ahead.drop() ? null : formations.get(ahead.set());
-				if (extra != null) {
+				if (extra != null && network.marker(train.currentStop()) instanceof StationMarker mark
+						&& mark.direction() == MarkerDirection.BOTH) {
 					train.stopBeyond(network, extra.length() / 2);
 				}
 			}
@@ -265,6 +267,9 @@ public final class TrainManager {
 		return NetworkData.get(level).services().values().stream().anyMatch(s -> s.stops().stream()
 				.anyMatch(stop -> stop.change() != null && stop.change().set().equals(formation)));
 	}
+
+	/** Seconds a set stands at the platform, its doors opening, before it counts as coupled. */
+	private static final double DOORS_FIRST = 6;
 
 	private static boolean standsAt(TrackNetwork network, Train train, String station, String platform) {
 		return (train.phase() == Train.Phase.DOORS_OPEN || train.phase() == Train.Phase.DOORS_CLOSING)
@@ -328,7 +333,7 @@ public final class TrainManager {
 			boolean arrived = train.reached() == join.call() + 1 && standsAt(network, train, join.station(), join.platform());
 			if (arrived) {
 				train.await(true);
-				if (there) {
+				if (there && train.openFor() >= DOORS_FIRST) {
 					Train whole = Coupling.merge(network, onto.train, train, settings());
 					if (whole != null) {
 						List<CarEntity> cars = new ArrayList<>(Coupling.frontFirst(onto.train, java.util.Arrays.asList(onto.cars)));
