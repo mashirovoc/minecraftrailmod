@@ -325,5 +325,14 @@
   "msr3railmod.tool.bed_block": "敷くブロック: %s",
   "block.msr3railmod.route_map": "路線図",
   "block.msr3railmod.line_sign": "路線看板",
-  "block.msr3railmod.way_sign": "方面案内看板"
+  "block.msr3railmod.way_sign": "方面案内看板",
+  "item.msr3railmod.eraser_tool": "撤去ツール",
+  "msr3railmod.tool.erase_kind": "消す対象: %s",
+  "msr3railmod.tool.erased": "%sを1本消しました(Shift+右クリックで戻す)",
+  "msr3railmod.tool.restored": "%sを元に戻しました",
+  "msr3railmod.tool.nothing_to_restore": "戻すものがありません",
+  "msr3railmod.tool.kind.all": "すべて",
+  "msr3railmod.tool.kind.platform": "ホーム",
+  "msr3railmod.tool.kind.tunnel": "トンネル内装",
+  "msr3railmod.tool.kind.wire": "架線"
 }

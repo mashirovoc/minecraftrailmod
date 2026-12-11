@@ -325,5 +325,14 @@
   "msr3railmod.tool.bed_block": "Bed block: %s",
   "block.msr3railmod.route_map": "Route Map",
   "block.msr3railmod.line_sign": "Line Sign",
-  "block.msr3railmod.way_sign": "Direction Sign"
+  "block.msr3railmod.way_sign": "Direction Sign",
+  "item.msr3railmod.eraser_tool": "Eraser Tool",
+  "msr3railmod.tool.erase_kind": "Removes: %s",
+  "msr3railmod.tool.erased": "Removed a %s (sneak and use to undo)",
+  "msr3railmod.tool.restored": "Put the %s back",
+  "msr3railmod.tool.nothing_to_restore": "Nothing to put back",
+  "msr3railmod.tool.kind.all": "anything",
+  "msr3railmod.tool.kind.platform": "platform",
+  "msr3railmod.tool.kind.tunnel": "tunnel lining",
+  "msr3railmod.tool.kind.wire": "overhead wire"
 }
