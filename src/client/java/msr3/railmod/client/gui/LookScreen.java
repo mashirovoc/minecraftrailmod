@@ -80,10 +80,15 @@ public final class LookScreen extends Screen {
 	/** Markers this block can follow, nearest first for signals and by name for stations. */
 	private List<Marker> candidates() {
 		List<Marker> found = new ArrayList<>();
+		var here = new msr3.railmod.track.Vec(start.pos().getX() + 0.5, start.pos().getY(), start.pos().getZ() + 0.5);
 		for (Marker marker : ClientTrack.NETWORK.markers()) {
 			if (start.kind() == LookPayload.SIGNAL ? marker instanceof SignalMarker
 					: marker instanceof StationMarker s && !s.stabling()) {
-				found.add(marker);
+				// only what is near, and what is tied already
+				if (marker.id().equals(link) || platforms.contains(marker.id())
+						|| ClientTrack.NETWORK.curve(marker.segment()).position(marker.s()).distance(here) <= 500) {
+					found.add(marker);
+				}
 			}
 		}
 		if (start.kind() == LookPayload.SIGNAL) {

@@ -317,6 +317,10 @@ final class WebData {
 				s.addProperty("pass", stop.pass());
 				s.addProperty("dwell", stop.dwellSec());
 				s.addProperty("run", stop.runSec());
+				if (stop.change() != null) {
+					s.addProperty("drop", stop.change().drop());
+					s.addProperty("set", stop.change().set().toString());
+				}
 				stops.add(s);
 			}
 			object.add("stops", stops);
@@ -668,6 +672,10 @@ final class WebData {
 				s.putBoolean("pass", stop.get("pass").getAsBoolean());
 				s.putInt("dwell", stop.get("dwell").getAsInt());
 				s.putInt("run", stop.get("run").getAsInt());
+				if (stop.has("set") && !stop.get("set").isJsonNull() && stop.has("drop")) {
+					s.putBoolean("drop", stop.get("drop").getAsBoolean());
+					s.putUUID("set", UUID.fromString(stop.get("set").getAsString()));
+				}
 				stops.add(s);
 			}
 			t.put("stops", stops);

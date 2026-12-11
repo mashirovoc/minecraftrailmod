@@ -62,7 +62,7 @@ public final class StationInfo {
 	}
 
 	/** Name board: station, line symbol and number, neighbours. Empty if the marker is gone. */
-	public static CompoundTag sign(ServerLevel level, UUID link) {
+	public static CompoundTag sign(ServerLevel level, UUID link, net.minecraft.core.Direction facing) {
 		CompoundTag tag = new CompoundTag();
 		NetworkData data = NetworkData.get(level);
 		if (link == null || !(data.network().marker(link) instanceof StationMarker station)) {
@@ -86,9 +86,49 @@ public final class StationInfo {
 				tag.putString("next", line.stations().get(index + 1));
 				tag.putString("nextNumber", String.format(Locale.ROOT, "%02d", index + 2));
 			}
+			if (onTheLeft(data, station, tag.getString("next"), tag.getString("prev"), facing)) {
+				swap(tag, "prev", "next");
+				swap(tag, "prevNumber", "nextNumber");
+			}
 			break;
 		}
 		return tag;
+	}
+
+	/** Where a station lies, by the platform of it nearest to 'from'; null if it has none. */
+	private static Vec place(NetworkData data, String station, Vec from) {
+		var network = data.network();
+		return network.markers().stream()
+				.filter(m -> m instanceof StationMarker s && s.station().equals(station) && network.curve(s.segment()) != null)
+				.map(m -> network.curve(m.segment()).position(m.s()))
+				.min(Comparator.comparingDouble(p -> p.distance(from))).orElse(null);
+	}
+
+	/**
+	 * Whether, to someone reading a sign that faces 'facing', the next station lies to the left (a sign shows it at
+	 * the right unless told otherwise).
+	 */
+	private static boolean onTheLeft(NetworkData data, StationMarker here, String next, String prev,
+			net.minecraft.core.Direction facing) {
+		var curve = data.network().curve(here.segment());
+		if (curve == null) {
+			return false;
+		}
+		Vec at = curve.position(here.s());
+		Vec ahead = next.isEmpty() ? null : place(data, next, at);
+		Vec behind = prev.isEmpty() ? null : place(data, prev, at);
+		if (ahead == null && behind == null) {
+			return false;
+		}
+		Vec way = (ahead == null ? at : ahead).sub(behind == null ? at : behind);
+		// the reader looks against the way the sign faces: their right is (facing.z, -facing.x)
+		return way.x() * facing.getStepZ() - way.z() * facing.getStepX() < 0;
+	}
+
+	private static void swap(CompoundTag tag, String a, String b) {
+		String first = tag.getString(a);
+		tag.putString(a, tag.getString(b));
+		tag.putString(b, first);
 	}
 
 	/**

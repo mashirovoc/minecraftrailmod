@@ -418,7 +418,8 @@ function renderRoutes() {
       h('button', { class: 'small', disabled: !s.pass && (i === 0 || i === d.stops.length - 1), title: i === 0 || i === d.stops.length - 1 ? '始点と終点は停車です' : '', onclick: () => { s.pass = !s.pass; d.dirty = true; renderRoutes(); } }, s.pass ? '通過' : '停車'),
       h('input', { style: 'width:52px;padding:2px 6px', placeholder: '秒', title: '停車秒数(空欄は自動)', value: s.dwell < 0 ? '' : s.dwell,
         onchange: e => { s.dwell = /^\d+$/.test(e.target.value) ? +e.target.value : -1; d.dirty = true; renderRoutes(); } }),
-      h('button', { class: 'small danger', onclick: () => { d.stops.splice(i, 1); d.dirty = true; renderRoutes(); } }, '×')));
+      h('button', { class: 'small danger', onclick: () => { d.stops.splice(i, 1); d.dirty = true; renderRoutes(); } }, '×'),
+      s.pass ? null : setSelect(s)));
   });
   routeSide.append(list);
   [d.stops[0], d.stops[d.stops.length - 1]].forEach(s => { if (s && s.pass && marker(s.platform) && marker(s.platform).kind !== 'route' && !marker(s.platform).segment) s.pass = false; });
@@ -435,6 +436,19 @@ function renderRoutes() {
 }
 
 // ---- how the cars are set up: lights, pantograph, destination sign ----
+/** At a stop: nothing, or a set of cars that is split off (the front ones) or coupled on at the back there. */
+function setSelect(stop) {
+  const value = stop.set ? (stop.drop ? 'd:' : 'p:') + stop.set : '';
+  const options = [['', '分割・併結なし'], ...state.ed.formations.flatMap(f => [['d:' + f.id, '分割: 前の' + f.name + 'を切り離す'], ['p:' + f.id, '併結: ' + f.name + 'を後ろに連結']])];
+  return h('select', { style: 'flex-basis:100%', title: 'この駅で車両を切り離す・連結する', onchange: e => {
+    const v = e.target.value;
+    stop.set = v ? v.slice(2) : null;
+    stop.drop = v.startsWith('d:');
+    state.draft.dirty = true;
+    renderRoutes();
+  } }, options.map(([id, name]) => h('option', { value: id, selected: id === value }, name)));
+}
+
 /** The sign names of the vehicle at the head of a formation (or of any formation). */
 function signNames(formationId) {
   const forms = state.ed.formations;

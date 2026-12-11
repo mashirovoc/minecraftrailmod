@@ -31,6 +31,9 @@ public final class Speakers {
 			ResourceLocation.fromNamespaceAndPath(RailMod.MOD_ID, "speaker"),
 			FabricBlockEntityTypeBuilder.create(SpeakerEntity::new, SPEAKER).build());
 
+	/** How far off a platform may be and still be offered. */
+	private static final double NEARBY = 500;
+
 	private Speakers() {
 	}
 
@@ -52,8 +55,12 @@ public final class Speakers {
 		// one entry per platform: a platform may have several stop markers
 		ListTag platforms = new ListTag();
 		List<String> seen = new ArrayList<>();
+		var from = new msr3.railmod.track.Vec(pos.getX(), pos.getY(), pos.getZ());
+		UUID tied = data.hasUUID("link") ? data.getUUID("link") : null;
 		NetworkData.get(level).network().markers().stream()
 				.filter(StationMarker.class::isInstance).map(StationMarker.class::cast).filter(s -> !s.stabling())
+				.filter(s -> s.id().equals(tied) || NetworkData.get(level).network().curve(s.segment()).position(s.s())
+						.distance(from) <= NEARBY)
 				.sorted(java.util.Comparator.comparingDouble(s -> NetworkData.get(level).network().curve(s.segment())
 						.position(s.s()).distance(new msr3.railmod.track.Vec(pos.getX(), pos.getY(), pos.getZ()))))
 				.forEach(s -> {

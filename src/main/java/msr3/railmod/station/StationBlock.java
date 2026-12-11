@@ -204,7 +204,8 @@ public final class StationBlock extends Block implements EntityBlock, BuilderBlo
 		}
 		UUID link = effectiveLink(level, pos, entity);
 		switch (type) {
-			case SIGN_A, SIGN_B -> entity.setInfo(StationInfo.sign(level, link));
+			case SIGN_A, SIGN_B -> entity.setInfo(StationInfo.sign(level, link,
+					state.getValue(BlockStateProperties.HORIZONTAL_FACING)));
 			case ROUTE_MAP, LINE_SIGN, WAY_SIGN -> entity.setInfo(StationInfo.guide(level, link, variant(entity)));
 			case BOARD_A, BOARD_B -> {
 				java.util.List<UUID> links = new java.util.ArrayList<>();
