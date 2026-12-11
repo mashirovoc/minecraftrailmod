@@ -31,7 +31,6 @@ public final class SpeakerEntity extends BlockEntity {
 	public static final String[] EVENTS = {"approach", "approachMelody", "departMelody", "depart", "periodic", "passAnnounce",
 			"passWarn"};
 	public static final int MAX_SOUNDS = 8;
-	private static final double HEARD = 80;
 	/** The events with a time of their own, and how many seconds ahead of the stop or departure they come unless set. */
 	public static final String[] TIMED = {"approach", "approachMelody", "departMelody", "depart", "passAnnounce", "passWarn"};
 	public static final int[] DEFAULT_LEAD = {25, 15, 15, 7, 20, 12};
@@ -64,6 +63,14 @@ public final class SpeakerEntity extends BlockEntity {
 		if (level != null) {
 			level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), 2);
 		}
+	}
+
+	public static final int DEFAULT_RANGE = 64;
+
+	/** How far a speaker is heard, in metres. */
+	public static int range(CompoundTag config) {
+		int set = config.getInt("range");
+		return set <= 0 ? DEFAULT_RANGE : Math.max(8, Math.min(192, set));
 	}
 
 	/** 0.1 to 1; unset is full. */
@@ -104,17 +111,17 @@ public final class SpeakerEntity extends BlockEntity {
 
 	private void play(ServerLevel level, List<String> sounds) {
 		if (!sounds.isEmpty()) {
-			send(level, new PlaySoundsPayload(worldPosition, PlaySoundsPayload.VOICE, false, volume(config), sounds));
+			send(level, new PlaySoundsPayload(worldPosition, PlaySoundsPayload.VOICE, false, volume(config), range(config), sounds));
 		}
 	}
 
 	private void stopMelody(ServerLevel level) {
 		melodyFor = null;
-		send(level, new PlaySoundsPayload(worldPosition, PlaySoundsPayload.MELODY, false, 1, List.of()));
+		send(level, new PlaySoundsPayload(worldPosition, PlaySoundsPayload.MELODY, false, 1, range(config), List.of()));
 	}
 
 	private void send(ServerLevel level, PlaySoundsPayload payload) {
-		PlayerLookup.around(level, worldPosition.getCenter(), HEARD).forEach(p -> ServerPlayNetworking.send(p, payload));
+		PlayerLookup.around(level, worldPosition.getCenter(), range(config) + 16).forEach(p -> ServerPlayNetworking.send(p, payload));
 	}
 
 	void tick(ServerLevel level) {
@@ -167,7 +174,7 @@ public final class SpeakerEntity extends BlockEntity {
 					melodyFor = train.formation().id();
 					melodyStop = train.reached();
 					coming = true;
-					send(level, new PlaySoundsPayload(worldPosition, PlaySoundsPayload.MELODY, true, volume(config), sounds("approachMelody")));
+					send(level, new PlaySoundsPayload(worldPosition, PlaySoundsPayload.MELODY, true, volume(config), range(config), sounds("approachMelody")));
 				}
 			}
 			boolean standing = train.phase() == Train.Phase.DOORS_OPEN || train.phase() == Train.Phase.DOORS_CLOSING;
@@ -189,7 +196,7 @@ public final class SpeakerEntity extends BlockEntity {
 		}
 		if (warningFor != null && !passing) {
 			warningFor = null;
-			send(level, new PlaySoundsPayload(worldPosition, PlaySoundsPayload.WARNING, false, 1, List.of()));
+			send(level, new PlaySoundsPayload(worldPosition, PlaySoundsPayload.WARNING, false, 1, range(config), List.of()));
 		}
 		while (done.size() > 200) {
 			done.remove(done.iterator().next());

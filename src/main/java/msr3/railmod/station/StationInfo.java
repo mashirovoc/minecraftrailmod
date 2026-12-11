@@ -166,7 +166,7 @@ public final class StationInfo {
 		tag.putString("platform", platform.platform());
 		double now = TrainManager.clock().at(Instant.now()).seconds();
 
-		record Row(int time, Service service, String destination) {
+		record Row(int time, Service service, String destination, int cars, int delay) {
 		}
 		List<Row> rows = new ArrayList<>();
 		for (Service service : data.services().values()) {
@@ -190,7 +190,10 @@ public final class StationInfo {
 			for (var departure : service.departures()) {
 				int time = departure.time() + offset;
 				if (time >= now - 20 && time < now + 6 * 3600) {
-					rows.add(new Row(time, service, destination));
+					var formation = data.formations().get(departure.formation());
+					var out = TrainManager.train(level, departure.formation());
+					int delay = out == null ? 0 : (int) Math.round(out.delay() / 60);
+					rows.add(new Row(time, service, destination, formation == null ? 0 : formation.cars(), delay));
 				}
 			}
 		}
@@ -204,10 +207,43 @@ public final class StationInfo {
 			int seconds = row.time() % 86400;
 			t.putString("time", String.format(Locale.ROOT, "%d:%02d", seconds / 3600, seconds / 60 % 60));
 			t.putInt("minutes", (int) Math.max(0, Math.ceil((row.time() - now) / 60)));
+			t.putInt("cars", row.cars());
+			t.putInt("delay", row.delay());
 			list.add(t);
 		}
 		tag.put("rows", list);
+		tag.putInt("coming", coming(level, data, platform));
 		return tag;
+	}
+
+	/** Seconds ahead a board starts saying that a train is coming. */
+	private static final double COMING = 30;
+
+	/** 1 when a train about to stop at the platform is close, 2 when one about to run through it is, else 0. */
+	private static int coming(ServerLevel level, NetworkData data, StationMarker platform) {
+		var network = data.network();
+		double now = TrainManager.now();
+		for (Train train : TrainManager.trains(level)) {
+			if (train.phase() != Train.Phase.RUNNING || train.speed() < 0.5) {
+				continue;
+			}
+			if (samePlatform(data, train.currentStop(), platform)) {
+				if (train.distanceToStop() / train.speed() < COMING) {
+					return 1;
+				}
+				continue;
+			}
+			for (var marker : network.markers()) {
+				if (marker instanceof StationMarker s && s.station().equals(platform.station())
+						&& s.platform().equals(platform.platform())) {
+					var probe = train.probe(network, s, now);
+					if (probe.occupied() || probe.arrives() < COMING) {
+						return 2;
+					}
+				}
+			}
+		}
+		return 0;
 	}
 
 	/**

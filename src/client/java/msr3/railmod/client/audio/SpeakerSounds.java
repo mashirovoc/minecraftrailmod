@@ -22,6 +22,7 @@ public final class SpeakerSounds {
 		CarSound playing;
 		int since;
 		float volume = 1;
+		float range = 64;
 	}
 
 	private record Channel(BlockPos pos, int channel) {
@@ -32,6 +33,27 @@ public final class SpeakerSounds {
 
 	private SpeakerSounds() {
 	}
+
+	/** Lets the settings screen hear a sound. */
+	public static void preview(String key, float volume) {
+		Minecraft client = Minecraft.getInstance();
+		byte[] data = SoundPacks.bytes(key);
+		if (data != null && client.player != null) {
+			stopPreview();
+			trying = CarSound.at(client.player.position(), SoundEvents.NOTE_BLOCK_BELL.value(), data, volume, 1)
+					.heardUpTo(Falloff.DOORS);
+			client.getSoundManager().play(trying);
+		}
+	}
+
+	public static void stopPreview() {
+		if (trying != null) {
+			trying.end();
+			trying = null;
+		}
+	}
+
+	private static CarSound trying;
 
 	public static void register() {
 		ClientPlayNetworking.registerGlobalReceiver(PlaySoundsPayload.TYPE, (payload, context) -> {
@@ -45,6 +67,7 @@ public final class SpeakerSounds {
 				return;
 			}
 			speaker.volume = payload.volume();
+			speaker.range = payload.range();
 			speaker.again = payload.loop() ? java.util.List.copyOf(payload.sounds()) : java.util.List.of();
 			payload.sounds().forEach(s -> {
 				if (speaker.waiting.size() < MAX_WAITING) {
@@ -79,7 +102,7 @@ public final class SpeakerSounds {
 			byte[] data = SoundPacks.bytes(next);
 			if (data != null) {
 				speaker.playing = CarSound.at(entry.getKey().pos().getCenter(), SoundEvents.NOTE_BLOCK_BELL.value(), data, speaker.volume, 1)
-						.heardUpTo(Falloff.DOORS * 2);
+						.heardUpTo(speaker.range);
 				speaker.since = 0;
 				client.getSoundManager().play(speaker.playing);
 			}

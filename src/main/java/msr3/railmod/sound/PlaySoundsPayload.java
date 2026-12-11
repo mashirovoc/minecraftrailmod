@@ -14,7 +14,8 @@ import java.util.List;
  * Server to client: a speaker plays these sounds, one after the other, on one of its channels; looped, they start
  * over until told otherwise. An empty list that is not looped stops the channel at once.
  */
-public record PlaySoundsPayload(BlockPos pos, int channel, boolean loop, float volume, List<String> sounds) implements CustomPacketPayload {
+public record PlaySoundsPayload(BlockPos pos, int channel, boolean loop, float volume, float range, List<String> sounds)
+		implements CustomPacketPayload {
 	/** Announcements. */
 	public static final int VOICE = 0;
 	/** The approach melody, which goes on until the train has stopped. */
@@ -29,9 +30,10 @@ public record PlaySoundsPayload(BlockPos pos, int channel, boolean loop, float v
 				buf.writeVarInt(payload.channel);
 				buf.writeBoolean(payload.loop);
 				buf.writeFloat(payload.volume);
+				buf.writeFloat(payload.range);
 				buf.writeCollection(payload.sounds, (b, s) -> b.writeUtf(s, 64));
 			},
-			buf -> new PlaySoundsPayload(buf.readBlockPos(), buf.readVarInt(), buf.readBoolean(), buf.readFloat(), buf.readCollection(ArrayList::new, b -> b.readUtf(64))));
+			buf -> new PlaySoundsPayload(buf.readBlockPos(), buf.readVarInt(), buf.readBoolean(), buf.readFloat(), buf.readFloat(), buf.readCollection(ArrayList::new, b -> b.readUtf(64))));
 
 	@Override
 	public Type<PlaySoundsPayload> type() {

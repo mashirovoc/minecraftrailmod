@@ -1,5 +1,6 @@
 package msr3.railmod.client.gui;
 
+import msr3.railmod.client.audio.SpeakerSounds;
 import msr3.railmod.rtm.RtmPacks;
 import msr3.railmod.sound.SoundPacks;
 import msr3.railmod.sound.SpeakerEntity;
@@ -7,6 +8,7 @@ import msr3.railmod.sound.SpeakerPayload;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
@@ -15,22 +17,23 @@ import net.minecraft.network.chat.Component;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.IntConsumer;
 
 /**
- * A speaker's settings. For each event the sounds played, in order; below them the platform it watches, how often
- * the periodic ones come, and its model.
+ * A speaker's settings. The condition and the platform are chosen from drop-down lists, times and the other numbers
+ * are typed, and each sound is picked from the list of the sound packs.
  */
 public final class SpeakerScreen extends Screen {
-	private static final String[] TABS = {"接近放送", "接近メロディー", "発車メロディー", "発車放送", "定期放送", "通過接近放送", "通過警告音"};
-	/** Rows of tabs above the list. */
-	private static final int TOP = 68;
-	private static final int[] LEADS = {3, 5, 7, 10, 15, 20, 25, 30, 40, 50, 60, 90, 120};
-	private static final int[] EVERY = {0, 30, 60, 120, 180, 300, 600};
+	private static final String[] CONDITIONS = {"接近放送(停車する電車が来る前)", "接近メロディー(来る前から停車まで)", "発車メロディー(発車の前)",
+			"発車放送(発車の前)", "定期放送(一定の間隔)", "通過接近放送(通過する電車の前)", "通過警告音(通過が終わるまで)"};
+	private static final int ROW = 22;
 
 	private final SpeakerPayload start;
 	private final CompoundTag data;
-	private int tab;
-	private boolean picking;
+	private int condition;
+	/** An open list: what it offers, what to do with the choice, and the page shown. */
+	private List<String> choices;
+	private IntConsumer chosen;
 	private int page;
 
 	public SpeakerScreen(SpeakerPayload start) {
@@ -41,7 +44,7 @@ public final class SpeakerScreen extends Screen {
 
 	private List<String> sounds() {
 		List<String> list = new ArrayList<>();
-		ListTag tags = data.getList(SpeakerEntity.EVENTS[tab], Tag.TAG_STRING);
+		ListTag tags = data.getList(SpeakerEntity.EVENTS[condition], Tag.TAG_STRING);
 		for (int i = 0; i < tags.size(); i++) {
 			list.add(tags.getString(i));
 		}
@@ -49,7 +52,7 @@ public final class SpeakerScreen extends Screen {
 	}
 
 	private void set(List<String> sounds) {
-		data.put(SpeakerEntity.EVENTS[tab], SpeakerEntity.list(sounds));
+		data.put(SpeakerEntity.EVENTS[condition], SpeakerEntity.list(sounds));
 		rebuildWidgets();
 	}
 
@@ -62,9 +65,25 @@ public final class SpeakerScreen extends Screen {
 		return addRenderableWidget(Button.builder(Component.literal(text), b -> action.run()).bounds(x, y, w, 20).build());
 	}
 
-	/** The choices for this tab first: melodies for melodies, announcements and chimes for announcements. */
+	private void open(List<String> list, IntConsumer then) {
+		choices = list;
+		chosen = then;
+		page = 0;
+		rebuildWidgets();
+	}
+
+	private void number(int x, int y, int value, int digits, IntConsumer change) {
+		EditBox box = new EditBox(font, x, y, 44, 18, Component.literal("number"));
+		box.setMaxLength(digits);
+		box.setFilter(text -> text.matches("[0-9]*"));
+		box.setValue(Integer.toString(value));
+		box.setResponder(text -> change.accept(text.isEmpty() ? 0 : Integer.parseInt(text)));
+		addRenderableWidget(box);
+	}
+
+	/** The choices for this condition first: melodies for melodies, announcements and chimes for announcements. */
 	private List<String> offered() {
-		boolean melody = tab == 1 || tab == 2 || tab == 6;
+		boolean melody = condition == 1 || condition == 2 || condition == 6;
 		return SoundPacks.all().values().stream()
 				.sorted(java.util.Comparator.<SoundPacks.Sound>comparingInt(s -> {
 					boolean tune = s.category().equals("melody") || s.category().equals("bell")
@@ -73,148 +92,135 @@ public final class SpeakerScreen extends Screen {
 				}).thenComparing(SoundPacks.Sound::key)).map(SoundPacks.Sound::key).toList();
 	}
 
+	private int left() {
+		return Math.max(4, width / 2 - 200);
+	}
+
 	@Override
 	protected void init() {
-		int left = Math.max(4, width / 2 - 200);
-		for (int i = 0; i < TABS.length; i++) {
-			int index = i;
-			button(TABS[i], left + (i % 5) * 80, 20 + i / 5 * 22, 80, () -> {
-				tab = index;
-				picking = false;
-				page = 0;
-				rebuildWidgets();
-			}).active = picking || tab != i;
+		int left = left();
+		if (choices != null) {
+			list(left);
+			return;
 		}
-		int rows = Math.max(3, (height - 178) / 22);
-		if (picking) {
-			List<String> choices = offered();
-			page = Math.max(0, Math.min(page, (choices.size() - 1) / rows));
-			for (int i = 0; i < rows && page * rows + i < choices.size(); i++) {
-				String key = choices.get(page * rows + i);
-				button(label(key), left, TOP + i * 22, 400, () -> {
-					List<String> next = sounds();
-					next.add(key);
-					picking = false;
-					page = 0;
-					set(next);
-				});
-			}
-			button("<", left, TOP + rows * 22, 40, () -> {
-				page--;
-				rebuildWidgets();
-			}).active = page > 0;
-			button(">", left + 360, TOP + rows * 22, 40, () -> {
-				page++;
-				rebuildWidgets();
-			}).active = (page + 1) * rows < choices.size();
-			button("やめる", left + 150, TOP + rows * 22, 100, () -> {
-				picking = false;
-				page = 0;
-				rebuildWidgets();
-			});
+		button("条件: " + CONDITIONS[condition] + "  ▼", left, 22, 400, () -> open(List.of(CONDITIONS), i -> condition = i));
+
+		String event = SpeakerEntity.EVENTS[condition];
+		if (condition == 4) {
+			number(left + 90, 47, data.getInt("every"), 4, v -> data.putInt("every", v));
 		} else {
-			List<String> sounds = sounds();
-			for (int i = 0; i < sounds.size(); i++) {
-				int index = i;
-				int y = TOP + i * 22;
-				button("▲", left + 352, y, 22, () -> {
-					List<String> next = sounds();
-					next.add(index - 1, next.remove(index));
-					set(next);
-				}).active = i > 0;
-				button("×", left + 378, y, 22, () -> {
-					List<String> next = sounds();
-					next.remove(index);
-					set(next);
-				});
-			}
-			if (tab != 4) {
-				String event = SpeakerEntity.EVENTS[tab];
-				int lead = SpeakerEntity.lead(data, event);
-				String when = tab >= 5 ? "通過の " + lead + " 秒前" + (tab == 6 ? "から通過まで" : "")
-						: (tab < 2 ? "停車の " : "発車の ") + lead + " 秒前" + (tab == 1 ? "から停車まで" : "");
-				button(when, left + 204, TOP + sounds.size() * 22, 196, () -> {
-					int next = LEADS[0];
-					for (int value : LEADS) {
-						if (value > lead) {
-							next = value;
-							break;
-						}
-					}
-					data.putInt(event + "Sec", next);
-					rebuildWidgets();
-				});
-			}
-			button("+ 音を追加", left, TOP + sounds.size() * 22, 100, () -> {
-				picking = true;
-				page = 0;
-				rebuildWidgets();
-			}).active = sounds.size() < SpeakerEntity.MAX_SOUNDS && !SoundPacks.all().isEmpty();
+			number(left + 90, 47, SpeakerEntity.lead(data, event), 3, v -> data.putInt(event + "Sec", v));
 		}
+
+		List<String> sounds = sounds();
+		for (int i = 0; i < sounds.size(); i++) {
+			int index = i;
+			int y = 72 + i * ROW;
+			button("♪", left + 252, y, 22, () -> SpeakerSounds.preview(sounds().get(index), SpeakerEntity.volume(data)));
+			button("選ぶ", left + 276, y, 48, () -> open(offered().stream().map(SpeakerScreen::label).toList(), pick -> {
+				List<String> next = sounds();
+				next.set(index, offered().get(pick));
+				set(next);
+			}));
+			button("▲", left + 326, y, 22, () -> {
+				List<String> next = sounds();
+				next.add(index - 1, next.remove(index));
+				set(next);
+			}).active = i > 0;
+			button("×", left + 350, y, 22, () -> {
+				List<String> next = sounds();
+				next.remove(index);
+				set(next);
+			});
+		}
+		button("+ 音を選んで追加", left, 72 + sounds.size() * ROW, 120,
+				() -> open(offered().stream().map(SpeakerScreen::label).toList(), pick -> {
+					List<String> next = sounds();
+					next.add(offered().get(pick));
+					set(next);
+				})).active = sounds.size() < SpeakerEntity.MAX_SOUNDS && !SoundPacks.all().isEmpty();
 
 		int bottom = height - 76;
 		ListTag platforms = data.getList("platforms", Tag.TAG_COMPOUND);
-		int at = -1;
+		String at = "(未設定)";
+		List<String> names = new ArrayList<>();
 		for (int i = 0; i < platforms.size(); i++) {
+			names.add(platforms.getCompound(i).getString("label"));
 			if (data.hasUUID("link") && platforms.getCompound(i).getUUID("id").equals(data.getUUID("link"))) {
-				at = i;
+				at = names.get(i);
 			}
 		}
-		int now = at;
-		button("ホーム: " + (at < 0 ? "(未設定)" : platforms.getCompound(at).getString("label")), left, bottom, 196, () -> {
-			if (!platforms.isEmpty()) {
-				data.putUUID("link", platforms.getCompound((now + 1) % platforms.size()).getUUID("id"));
-				rebuildWidgets();
-			}
-		});
-		int every = data.getInt("every");
-		button("定期放送: " + (every == 0 ? "なし" : every + "秒ごと"), left + 204, bottom, 196, () -> {
-			int next = 0;
-			for (int value : EVERY) {
-				if (value > every) {
-					next = value;
-					break;
-				}
-			}
-			data.putInt("every", next);
-			rebuildWidgets();
-		});
+		button("ホーム: " + at + "  ▼", left, bottom, 220, () -> open(names, i -> data.putUUID("link", platforms.getCompound(i).getUUID("id"))))
+				.active = !names.isEmpty();
 		List<String> models = new ArrayList<>();
-		models.add("");
+		models.add("透明");
 		RtmPacks.machines().keySet().stream().sorted().forEach(models::add);
 		String model = data.getString("model");
-		button("モデル: " + (model.isEmpty() ? "透明" : model), left, bottom + 24, 400, () -> {
-			data.putString("model", models.get((models.indexOf(model) + 1) % models.size()));
-			rebuildWidgets();
-		});
-		int volume = Math.round(SpeakerEntity.volume(data) * 100);
-		button("音量: " + volume + "%", left, bottom + 48, 90, () -> {
-			data.putInt("volume", volume >= 100 ? 10 : volume + 10);
-			rebuildWidgets();
-		});
-		button("保存", left + 94, bottom + 48, 100, () -> {
+		button("モデル: " + (model.isEmpty() ? "透明" : model) + "  ▼", left + 224, bottom, 176,
+				() -> open(models, i -> data.putString("model", i == 0 ? "" : models.get(i))));
+		number(left + 60, bottom + 26, Math.round(SpeakerEntity.volume(data) * 100), 3, v -> data.putInt("volume", Math.min(100, v)));
+		number(left + 200, bottom + 26, SpeakerEntity.range(data), 3, v -> data.putInt("range", v));
+		button("保存", left + 94, bottom + 50, 100, () -> {
 			CompoundTag out = data.copy();
 			out.remove("platforms");
 			ClientPlayNetworking.send(new SpeakerPayload(start.pos(), out));
 			onClose();
 		});
-		button("やめる", left + 206, bottom + 48, 100, this::onClose);
+		button("やめる", left + 206, bottom + 50, 100, this::onClose);
+	}
+
+	private void list(int left) {
+		int rows = Math.max(3, (height - 70) / ROW);
+		page = Math.max(0, Math.min(page, (choices.size() - 1) / rows));
+		for (int i = 0; i < rows && page * rows + i < choices.size(); i++) {
+			int index = page * rows + i;
+			button(choices.get(index), left, 22 + i * ROW, 400, () -> {
+				IntConsumer then = chosen;
+				choices = null;
+				then.accept(index);
+				rebuildWidgets();
+			});
+		}
+		button("<", left, 24 + rows * ROW, 40, () -> {
+			page--;
+			rebuildWidgets();
+		}).active = page > 0;
+		button(">", left + 360, 24 + rows * ROW, 40, () -> {
+			page++;
+			rebuildWidgets();
+		}).active = (page + 1) * rows < choices.size();
+		button("戻る", left + 150, 24 + rows * ROW, 100, () -> {
+			choices = null;
+			rebuildWidgets();
+		});
+	}
+
+	@Override
+	public void onClose() {
+		SpeakerSounds.stopPreview();
+		super.onClose();
 	}
 
 	@Override
 	public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
 		super.render(graphics, mouseX, mouseY, partialTick);
-		int left = Math.max(4, width / 2 - 200);
-		graphics.drawCenteredString(font, title, width / 2, 6, 0xFFFFFFFF);
-		if (!picking) {
-			List<String> sounds = sounds();
-			for (int i = 0; i < sounds.size(); i++) {
-				graphics.drawString(font, (i + 1) + ". " + label(sounds.get(i)), left, TOP + 6 + i * 22, 0xFFE0E0E0);
-			}
-			if (SoundPacks.all().isEmpty()) {
-				graphics.drawString(font, "サウンドパックがありません (config/msr3railmod/sound-packs)", left, TOP + 28, 0xFFFFA060);
-			}
+		int left = left();
+		graphics.drawCenteredString(font, title, width / 2, 8, 0xFFFFFFFF);
+		if (choices != null) {
+			return;
 		}
+		graphics.drawString(font, condition == 4 ? "間隔(秒)" : "何秒前から", left, 52, 0xFFE0E0E0);
+		graphics.drawString(font, condition == 4 ? "0で鳴らしません" : condition >= 5 ? "秒前(通過)" : condition < 2 ? "秒前(停車)" : "秒前(発車)",
+				left + 140, 52, 0xFFA0A0A0);
+		List<String> sounds = sounds();
+		for (int i = 0; i < sounds.size(); i++) {
+			graphics.drawString(font, (i + 1) + ". " + label(sounds.get(i)), left, 78 + i * ROW, 0xFFE0E0E0);
+		}
+		if (SoundPacks.all().isEmpty()) {
+			graphics.drawString(font, "サウンドパックがありません (config/msr3railmod/sound-packs)", left, 100, 0xFFFFA060);
+		}
+		graphics.drawString(font, "音量(%)", left, height - 45, 0xFFE0E0E0);
+		graphics.drawString(font, "聞こえる範囲(m)", left + 112, height - 45, 0xFFE0E0E0);
 	}
 
 	@Override
