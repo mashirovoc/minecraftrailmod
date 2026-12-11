@@ -4,7 +4,6 @@ import msr3.railmod.RailMod;
 import msr3.railmod.fare.MachineEntity;
 import msr3.railmod.people.WalkData;
 import msr3.railmod.people.WalkGraph;
-import msr3.railmod.rtm.RtmPacks;
 import msr3.railmod.sound.SoundPacks;
 import msr3.railmod.sound.SpeakerEntity;
 import msr3.railmod.sound.Speakers;
@@ -27,7 +26,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
-/** The stations of the Shinagawa - Yokohama demo: paving, boards, guide signs, announcements, doors, passengers. */
+/** The stations of the Shinagawa - Yokohama demo: paving, boards, guide signs, announcements, passengers. */
 final class ShinmachiStations {
 	private ShinmachiStations() {
 	}
@@ -93,19 +92,26 @@ final class ShinmachiStations {
 				speaker(level, new BlockPos(c + at, y + 3, edge + (northEdge ? 1 : -1)), sides.get(i), station, down);
 			}
 		}
-		// doors fixed shut along the edges where trains run through at speed
-		if (!terminal) {
-			int edge = z + (south ? p.z0() : p.z1());
-			Direction toTrack = south ? Direction.SOUTH : Direction.NORTH;
-			String model = RtmPacks.machines().containsKey("PD_type01_A") ? "PD_type01_A" : "";
+	}
+
+	/**
+	 * Takes away the fixed doors an earlier version of the demo put along the through tracks: only at those places,
+	 * and only doors tied to no marker, so that doors the builder has set stay.
+	 */
+	static void removeFixedDoors(ServerLevel level, int x, int y, int z) {
+		var network = NetworkData.get(level).network();
+		for (KeikyuLayout.Platform p : ShinmachiLayout.PLATFORMS) {
+			if (p.z1() - p.z0() > 8) {
+				continue;
+			}
+			int c = x + (p.x0() + p.x1()) / 2;
+			int edge = z + (p.z0() > 8 ? p.z0() : p.z1());
 			for (int at = -108; at <= 108; at += 6) {
 				BlockPos pos = new BlockPos(c + at, y + 1, edge);
-				level.setBlock(pos, StationBlocks.PLATFORM_DOOR.defaultBlockState()
-						.setValue(BlockStateProperties.HORIZONTAL_FACING, toTrack)
-						.setValue(msr3.railmod.fare.Looks.CUSTOM, !model.isEmpty()), Block.UPDATE_ALL);
-				if (level.getBlockEntity(pos) instanceof MachineEntity entity) {
-					entity.setModel(model);
-					entity.setLink(UUID.randomUUID());
+				if (level.getBlockState(pos).is(StationBlocks.PLATFORM_DOOR)
+						&& level.getBlockEntity(pos) instanceof MachineEntity entity && entity.link() != null
+						&& network.marker(entity.link()) == null) {
+					level.setBlock(pos, Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
 				}
 			}
 		}

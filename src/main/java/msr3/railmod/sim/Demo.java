@@ -266,6 +266,7 @@ public final class Demo {
 		if (server != null) {
 			server.setDifficulty(net.minecraft.world.Difficulty.PEACEFUL, true);
 		}
+		ShinmachiStations.removeFixedDoors(level, (int) Math.round(ox), (int) Math.round(oy) - 1, (int) Math.floor(oz));
 		allowCommands(player);
 		player.setGameMode(GameType.CREATIVE);
 		player.teleportTo(level, ox - 12, oy, oz + 8, Set.of(), -90, -4, true);
