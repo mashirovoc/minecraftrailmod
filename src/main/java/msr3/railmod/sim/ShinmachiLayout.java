@@ -38,6 +38,10 @@ public final class ShinmachiLayout {
 	public static final int EVERY = 720;
 	/** Seconds a local waits at each four-track station, in which an express goes by. */
 	private static final int WAIT = 120;
+	/** From a four-track station's middle to where its loops leave the mains. */
+	private static final int THROAT = 230;
+	/** The length of a loop's turnout: about a number 12, good for 45 km/h. */
+	private static final int TURNOUT = 86;
 	/** Half a platform: long enough for twelve cars. */
 	private static final int HALF = 120;
 	public static final String[] NAMES = {"品川", "青物横丁", "神奈川新町", "横浜"};
@@ -462,16 +466,16 @@ public final class ShinmachiLayout {
 		MarkerDirection west = MarkerDirection.BACKWARD;
 		int c = CENTRE[station];
 		String name = NAMES[station];
-		int w = c - 210;
-		int e = c + 210;
+		int w = c - THROAT;
+		int e = c + THROAT;
 		lay(w, 0, e, 0);
 		lay(w, 16, e, 16);
-		lay(w, 0, w + 40, -8);
-		lay(w + 40, -8, e - 40, -8);
-		lay(e - 40, -8, e, 0);
-		lay(w, 16, w + 40, 24);
-		lay(w + 40, 24, e - 40, 24);
-		lay(e - 40, 24, e, 16);
+		lay(w, 0, w + TURNOUT, -8);
+		lay(w + TURNOUT, -8, e - TURNOUT, -8);
+		lay(e - TURNOUT, -8, e, 0);
+		lay(w, 16, w + TURNOUT, 24);
+		lay(w + TURNOUT, 24, e - TURNOUT, 24);
+		lay(e - TURNOUT, 24, e, 16);
 		platform("side-8" + name, -8, c + HALF, east, station, "1", DoorSide.RIGHT);
 		platform("main0" + name, 0, c + HALF, east, station, "2", DoorSide.LEFT);
 		platform("main16" + name, 16, c - HALF, west, station, "3", DoorSide.RIGHT);
@@ -491,14 +495,14 @@ public final class ShinmachiLayout {
 		MarkerDirection west = MarkerDirection.BACKWARD;
 
 		// Shinagawa: two tracks with depots behind, a double crossover east of the platforms
-		lay(-720, 0, 150, 0);
-		lay(-720, 16, 150, 16);
-		lay(150, 0, 220, 0);
-		lay(150, 16, 220, 16);
-		lay(220, 0, 300, 0);
-		lay(220, 16, 300, 16);
-		lay(220, 0, 300, 16);
-		lay(220, 16, 300, 0);
+		lay(-720, 0, 160, 0);
+		lay(-720, 16, 160, 16);
+		lay(160, 0, 280, 0);
+		lay(160, 16, 280, 16);
+		lay(160, 0, 280, 16);
+		lay(160, 16, 280, 0);
+		lay(280, 0, 300, 0);
+		lay(280, 16, 300, 16);
 		depotNorth = depot(0, -420, "品川車庫1");
 		depotSouth = depot(16, -420, "品川車庫2");
 		for (double z : new double[] {0, 16}) {
@@ -508,42 +512,42 @@ public final class ShinmachiLayout {
 		}
 
 		// to Aomono-Yokocho
-		lay(300, 0, CENTRE[AOMONO] - 210, 0);
-		lay(300, 16, CENTRE[AOMONO] - 210, 16);
-		fill(0, 300, CENTRE[AOMONO] - 210, east);
-		fill(16, 300, CENTRE[AOMONO] - 210, west);
+		lay(300, 0, CENTRE[AOMONO] - THROAT, 0);
+		lay(300, 16, CENTRE[AOMONO] - THROAT, 16);
+		fill(0, 300, CENTRE[AOMONO] - THROAT, east);
+		fill(16, 300, CENTRE[AOMONO] - THROAT, west);
 		signal(0, 308, west);
 		signal(16, 308, west);
 		fourTracks(AOMONO);
 
 		// to Kanagawa-Shinmachi
-		lay(CENTRE[AOMONO] + 210, 0, CENTRE[SHINMACHI] - 210, 0);
-		lay(CENTRE[AOMONO] + 210, 16, CENTRE[SHINMACHI] - 210, 16);
-		fill(0, CENTRE[AOMONO] + 210, CENTRE[SHINMACHI] - 210, east);
-		fill(16, CENTRE[AOMONO] + 210, CENTRE[SHINMACHI] - 210, west);
+		lay(CENTRE[AOMONO] + THROAT, 0, CENTRE[SHINMACHI] - THROAT, 0);
+		lay(CENTRE[AOMONO] + THROAT, 16, CENTRE[SHINMACHI] - THROAT, 16);
+		fill(0, CENTRE[AOMONO] + THROAT, CENTRE[SHINMACHI] - THROAT, east);
+		fill(16, CENTRE[AOMONO] + THROAT, CENTRE[SHINMACHI] - THROAT, west);
 		fourTracks(SHINMACHI);
 
 		// stabling sidings off the down line, then on to Yokohama
-		int yard = CENTRE[SHINMACHI] + 330;
-		lay(CENTRE[SHINMACHI] + 210, 0, yard, 0);
-		lay(CENTRE[SHINMACHI] + 210, 16, yard, 16);
+		int yard = CENTRE[SHINMACHI] + THROAT + 2;
+		lay(CENTRE[SHINMACHI] + THROAT, 0, yard, 0);
+		lay(CENTRE[SHINMACHI] + THROAT, 16, yard, 16);
 		// the siding lies between the mains: in from the down line, out again onto the up line
-		lay(yard, 0, yard + 90, 8);
-		lay(yard, 16, yard + 90, 8);
-		lay(yard + 90, 8, yard + 400, 8);
-		stabling = depot(8, yard + 300, "神奈川新町留置線");
-		lay(yard, 0, CENTRE[YOKOHAMA] - 300, 0);
-		lay(yard, 16, CENTRE[YOKOHAMA] - 300, 16);
-		signal(0, CENTRE[SHINMACHI] + 270, east);
-		fill(0, yard, CENTRE[YOKOHAMA] - 300, east);
-		fill(16, yard, CENTRE[YOKOHAMA] - 300, west);
+		lay(yard, 0, yard + 44, 8);
+		lay(yard, 16, yard + 44, 8);
+		lay(yard + 44, 8, yard + 150, 8);
+		stabling = depot(8, yard + 130, "神奈川新町留置線");
+		lay(yard, 0, CENTRE[YOKOHAMA] - 340, 0);
+		lay(yard, 16, CENTRE[YOKOHAMA] - 340, 16);
+		signal(0, CENTRE[SHINMACHI] + THROAT + 60, east);
+		fill(0, yard, CENTRE[YOKOHAMA] - 340, east);
+		fill(16, yard, CENTRE[YOKOHAMA] - 340, west);
 
 		// Yokohama: a double crossover west of the platforms, the tracks ending after them
 		int c = CENTRE[YOKOHAMA];
-		lay(c - 300, 0, c - 220, 0);
-		lay(c - 300, 16, c - 220, 16);
-		lay(c - 300, 0, c - 220, 16);
-		lay(c - 300, 16, c - 220, 0);
+		lay(c - 340, 0, c - 220, 0);
+		lay(c - 340, 16, c - 220, 16);
+		lay(c - 340, 0, c - 220, 16);
+		lay(c - 340, 16, c - 220, 0);
 		lay(c - 220, 0, c - 150, 0);
 		lay(c - 220, 16, c - 150, 16);
 		lay(c - 150, 0, c + 140, 0);
@@ -551,7 +555,7 @@ public final class ShinmachiLayout {
 		for (double z : new double[] {0, 16}) {
 			signal(z, c + HALF + 8, west);
 			signal(z, c - HALF - 6, west);
-			signal(z, c - 308, east);
+			signal(z, c - 348, east);
 		}
 
 		// locals use platform 1 of the terminals, the expresses platform 2
@@ -565,7 +569,7 @@ public final class ShinmachiLayout {
 	/** Direction markers on the mains between the stations, so the double track stays double. */
 	private void oneWay() {
 		for (Straight s : straights) {
-			boolean main = (s.z() == 0 || s.z() == 16) && s.x0() >= 300 && s.x1() <= CENTRE[YOKOHAMA] - 300;
+			boolean main = (s.z() == 0 || s.z() == 16) && s.x0() >= 300 && s.x1() <= CENTRE[YOKOHAMA] - 340;
 			boolean marked = network.markers().stream().anyMatch(m -> m.segment().equals(s.segment().id())
 					&& m instanceof RouteMarker);
 			if (main && !marked) {

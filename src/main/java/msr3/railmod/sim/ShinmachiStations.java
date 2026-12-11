@@ -2,8 +2,6 @@ package msr3.railmod.sim;
 
 import msr3.railmod.RailMod;
 import msr3.railmod.fare.MachineEntity;
-import msr3.railmod.people.WalkData;
-import msr3.railmod.people.WalkGraph;
 import msr3.railmod.sound.SoundPacks;
 import msr3.railmod.sound.SpeakerEntity;
 import msr3.railmod.sound.Speakers;
@@ -11,7 +9,6 @@ import msr3.railmod.station.StationBlock;
 import msr3.railmod.station.StationBlocks;
 import msr3.railmod.track.NetworkData;
 import msr3.railmod.track.StationMarker;
-import msr3.railmod.track.Vec;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
@@ -26,7 +23,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
-/** The stations of the Shinagawa - Yokohama demo: paving, boards, guide signs, announcements, passengers. */
+/** The stations of the Shinagawa - Yokohama demo: paving, boards, guide signs, announcements. */
 final class ShinmachiStations {
 	private static final int SHINMACHI = 2;
 	/** Platforms 1 to 4: Horinouchi up, Shin-Zushi, Misakiguchi, Horinouchi down. */
@@ -47,7 +44,6 @@ final class ShinmachiStations {
 			int station = java.util.Arrays.asList(ShinmachiLayout.NAMES).indexOf(p.station());
 			island(level, x, y, z, p, station, byPlatform);
 		}
-		passengers(level, x, y, z);
 		RailMod.LOGGER.info("Shinmachi demo: stations built");
 	}
 
@@ -201,31 +197,5 @@ final class ShinmachiStations {
 			}
 		}
 		config.put(event, SpeakerEntity.list(sounds));
-	}
-
-	/** On every island an entrance in the middle and places to wait along both edges. */
-	private static void passengers(ServerLevel level, int x, int y, int z) {
-		WalkData data = WalkData.get(level);
-		WalkGraph graph = data.graph();
-		for (KeikyuLayout.Platform p : ShinmachiLayout.PLATFORMS) {
-			int c = x + (p.x0() + p.x1()) / 2;
-			double middle = z + (p.z0() + p.z1()) / 2.0 + 0.5;
-			boolean terminal = p.z1() - p.z0() > 8;
-			UUID entrance = UUID.randomUUID();
-			graph.put(new WalkGraph.Node(entrance, new Vec(c + 0.5, y + 1, middle), WalkGraph.Kind.ENTRANCE, 6));
-			double[] edges = {z + p.z0() + (terminal ? 2.5 : 1.5), z + p.z1() - (terminal ? 1.5 : 0.5)};
-			// the markers a train stops by are at its front: wait within reach of them
-			for (int along : new int[] {-100, -80, 80, 100}) {
-				for (double edge : edges) {
-					UUID path = UUID.randomUUID();
-					UUID wait = UUID.randomUUID();
-					graph.put(new WalkGraph.Node(path, new Vec(c + along + 0.5, y + 1, middle), WalkGraph.Kind.PATH, 0));
-					graph.put(new WalkGraph.Node(wait, new Vec(c + along + 0.5, y + 1, edge), WalkGraph.Kind.WAIT, 0));
-					graph.join(entrance, path);
-					graph.join(path, wait);
-				}
-			}
-		}
-		data.setDirty();
 	}
 }
