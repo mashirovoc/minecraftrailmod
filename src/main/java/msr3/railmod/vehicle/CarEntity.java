@@ -66,9 +66,12 @@ public final class CarEntity extends Entity implements Walkable {
 	/** Interiors by vehicle id and length; read from the model once. */
 	private static final Map<String, CarInterior> INTERIORS = new ConcurrentHashMap<>();
 
+	private static final Map<String, Double> FLOORS = new ConcurrentHashMap<>();
+
 	/** For after the packs are read again. */
 	public static void forgetInteriors() {
 		INTERIORS.clear();
+		FLOORS.clear();
 	}
 
 	private CarInterior interior() {
@@ -458,8 +461,22 @@ public final class CarEntity extends Entity implements Walkable {
 		if (vehicle == null) {
 			return 1.15;
 		}
-		double seat = vehicle.seats().isEmpty() ? 0.2 : vehicle.seats().get(0).y();
-		return MODEL_HEIGHT + Math.max(0, Math.min(0.6, seat)) + 0.04;
+		return FLOORS.computeIfAbsent(vehicle.pack() + "!" + vehicle.body().modelFile(), key -> {
+			try {
+				String file = vehicle.body().modelFile();
+				String text = PackFiles.text(PackFiles.read(vehicle.pack(), file));
+				double found = CarInterior.floor(file.toLowerCase(Locale.ROOT).endsWith(".obj") ? ObjParser.parse(text)
+						: MqoParser.parse(text));
+				if (!Double.isNaN(found)) {
+					return MODEL_HEIGHT + found;
+				}
+			} catch (IOException | RuntimeException e) {
+				RailMod.LOGGER.warn("Cannot read the floor of {}: {}", vehicle.id(), e.toString());
+			}
+			// a model with no floor to be seen: guess from where its seats are
+			double seat = vehicle.seats().isEmpty() ? 0.2 : vehicle.seats().get(0).y();
+			return MODEL_HEIGHT + Math.max(0, Math.min(0.6, seat)) + 0.04;
+		});
 	}
 
 	/** How far a rider can walk towards each end: {back, front}. A cab is not walked into. */

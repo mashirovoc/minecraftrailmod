@@ -163,4 +163,40 @@ public final class CarInterior {
 		}
 		return new double[] {0, 0};
 	}
+
+	/**
+	 * The height of the floor in the model: the highest level surface of any size along the aisle between 5 cm and
+	 * 60 cm up (below that is the top of the underframe). NaN when the model shows none.
+	 */
+	static double floor(msr3.railmod.rtm.ModelData model) {
+		java.util.Map<Integer, Double> area = new java.util.HashMap<>();
+		for (var face : model.faces()) {
+			var c = face.corners();
+			if (Math.abs(face.normal().y()) < 0.95) {
+				continue;
+			}
+			double x = 0, y = 0, z = 0;
+			for (var p : c) {
+				x += p.x();
+				y += p.y();
+				z += p.z();
+			}
+			x /= c.length;
+			y /= c.length;
+			z /= c.length;
+			if (Math.abs(x) > 0.7 || Math.abs(z) > 7 || y < -0.5 || y > 0.6) {
+				continue;
+			}
+			double size = 0;
+			for (int i = 1; i + 1 < c.length; i++) {
+				var u = c[i].sub(c[0]);
+				var w = c[i + 1].sub(c[0]);
+				size += Math.abs(u.x() * w.z() - u.z() * w.x()) / 2;
+			}
+			area.merge((int) Math.round(y * 100), size, Double::sum);
+		}
+		double largest = area.values().stream().mapToDouble(Double::doubleValue).max().orElse(0);
+		return area.entrySet().stream().filter(e -> e.getKey() >= 5 && e.getValue() >= largest * 0.2)
+				.mapToInt(java.util.Map.Entry::getKey).max().stream().mapToDouble(h -> h / 100.0).findAny().orElse(Double.NaN);
+	}
 }
