@@ -131,8 +131,13 @@ class CouplingTest {
 		Formation second = formation("B", 2);
 		Train front = Train.dispatch(network, first, calls(a, b, depot), SETTINGS);
 		// short of two cars it stops forward by half their length
-		front.stopShort(-second.length() / 2, true);
-		until(front, () -> front.phase() == Train.Phase.DOORS_OPEN);
+		front.stopBeyond(network, second.length() / 2);
+		int[] crawled = {0};
+		until(front, () -> {
+			crawled[0] += front.speed() > 0 && front.speed() < 1 ? 1 : 0;
+			return front.phase() == Train.Phase.DOORS_OPEN;
+		});
+		assertTrue(crawled[0] < 20 * 12, "crept for " + crawled[0] / 20 + " s");
 		front.await(true);
 		assertTrue(Double.isNaN(front.closesIn(0)), "no bell while the other half is wanted");
 		Train rear = Train.dispatch(network, second, calls(a, b, depot), SETTINGS);

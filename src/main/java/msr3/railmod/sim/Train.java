@@ -197,6 +197,7 @@ public final class Train {
 	}
 
 	private void start(TrackNetwork network, Route next) {
+		extended = false;
 		route = next;
 		u = 0;
 		speed = 0;
@@ -293,6 +294,18 @@ public final class Train {
 		shortOf = Double.NaN;
 		holding = false;
 		partner = null;
+	}
+
+	/** Whether the way to the next stop has already been carried on past the planned place. */
+	private boolean extended;
+
+	/** Stops 'metres' beyond the planned place (no further than the track laid out under the train reaches). */
+	public void stopBeyond(TrackNetwork network, double metres) {
+		double most = Math.max(0, Math.min(metres, route.end() - route.length() - formation.length() / 2 + metres));
+		route = new Route(route.spans(), route.offset(), route.length() + most);
+		profile = SpeedProfile.of(network, route, formation.length(), vehicle, settings.lateralAccel());
+		lookahead = RoutePlanner.lookahead(network, route, 2000);
+		extended = true;
 	}
 
 	/** The train whose track this one may enter, being about to couple with it. */
@@ -742,7 +755,7 @@ public final class Train {
 
 	/** Metres beyond the planned place at which this train is to stop (less than nothing: short of it). */
 	public boolean adjusted() {
-		return !Double.isNaN(shortOf);
+		return extended || !Double.isNaN(shortOf);
 	}
 
 	/**

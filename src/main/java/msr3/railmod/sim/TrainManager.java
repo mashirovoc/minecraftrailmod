@@ -207,7 +207,7 @@ public final class TrainManager {
 				var ahead = train.calls().get(train.reached()).change();
 				Formation extra = ahead == null || ahead.drop() ? null : formations.get(ahead.set());
 				if (extra != null) {
-					train.stopShort(-extra.length() / 2, true);
+					train.stopBeyond(network, extra.length() / 2);
 				}
 			}
 			if (train.phase() != Train.Phase.DOORS_OPEN || train.reached() == running.looked || train.reached() < 1) {
@@ -278,7 +278,14 @@ public final class TrainManager {
 		for (int i = 0; i < next.cars.length && i < cars.size(); i++) {
 			next.cars[i] = cars.get(i);
 		}
-		of(level).put(train.formation().id(), next);
+		Running replaced = of(level).put(train.formation().id(), next);
+		if (replaced != null) {
+			for (CarEntity car : replaced.cars) {
+				if (car != null && !cars.contains(car)) {
+					car.discard();
+				}
+			}
+		}
 		return next;
 	}
 
@@ -364,6 +371,11 @@ public final class TrainManager {
 		if (old != null) {
 			// the same cars carry on, so that whoever sits in them stays aboard
 			System.arraycopy(old.cars, 0, next.cars, 0, Math.min(old.cars.length, next.cars.length));
+			for (int i = next.cars.length; i < old.cars.length; i++) {
+				if (old.cars[i] != null) {
+					old.cars[i].discard();
+				}
+			}
 		}
 		of(level).put(id, next);
 	}
@@ -525,13 +537,6 @@ public final class TrainManager {
 			if (car != null && car.isRemoved()) {
 				car = null;
 			}
-			List<net.minecraft.world.entity.Entity> riders = List.of();
-			if (car != null && Math.abs(Mth.wrapDegrees(yaw - car.getYRot())) > 90) {
-				riders = List.copyOf(car.getPassengers());
-				car.ejectPassengers();
-				car.discard();
-				car = null;
-			}
 			boolean near = level.players().stream().anyMatch(
 					player -> Math.hypot(player.getX() - p.x(), player.getZ() - p.z()) <= range);
 			boolean ticking = level.isPositionEntityTicking(BlockPos.containing(p.x(), p.y(), p.z()));
@@ -543,6 +548,10 @@ public final class TrainManager {
 					car.moveTo(p.x(), p.y(), p.z(), yaw, pitch);
 					// doors already as they are, or the client would hear them move on appearing
 					car.setDoors(left, right);
+					// or the client would first see it facing north and turn it
+					car.setHeading(yaw, pitch);
+					car.setYRot(yaw);
+					car.setXRot(pitch);
 					level.addFreshEntity(car);
 				}
 			} else if ((!near || !ticking) && car.getPassengers().isEmpty()) {
@@ -565,11 +574,6 @@ public final class TrainManager {
 				car.setMotion((float) (train.speed() * 3.6), running.shownNotch,
 						// the car showing head lamps: the front one, or the other end while turning back
 						i == (train.frontIsFirstCar() != train.lampsTurned() ? 0 : running.cars.length - 1));
-			}
-			if (car != null) {
-				for (var rider : riders) {
-					rider.startRiding(car, true);
-				}
 			}
 			running.cars[i] = car;
 		}

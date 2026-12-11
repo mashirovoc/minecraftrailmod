@@ -331,6 +331,12 @@ public final class CarEntity extends Entity implements Walkable {
 			float pitch = entityData.get(PITCH);
 			float part = turned ? 0.5f : 1;
 			turned = true;
+			// a car taken over by a train running the other way is turned at once, not swung round
+			if (Math.abs(Mth.wrapDegrees(yaw - getYRot())) > 90) {
+				part = 1;
+				yRotO = yaw;
+				setYRot(yaw);
+			}
 			setYRot(getYRot() + Mth.wrapDegrees(yaw - getYRot()) * part);
 			setXRot(getXRot() + (pitch - getXRot()) * part);
 		}
@@ -400,6 +406,14 @@ public final class CarEntity extends Entity implements Walkable {
 		lerpYaw = yaw;
 		lerpPitch = pitch;
 		lerpSteps = 3;
+		// no train moves this far in a step: it is a car put somewhere else, not one to be slid there
+		if (distanceToSqr(x, y, z) > 64) {
+			setPos(x, y, z);
+			xo = x;
+			yo = y;
+			zo = z;
+			lerpSteps = 0;
+		}
 	}
 
 	@Override
