@@ -87,6 +87,12 @@ loom {
 			programArgs '--quickPlaySingleplayer', 'msr3keikyu'
 			vmArg '-Dmsr3.demo=keikyu'
 		}
+		// "gradlew runShinmachi": the Shinagawa - Yokohama demo
+		shinmachi {
+			client()
+			programArgs '--quickPlaySingleplayer', 'msr3shinmachi'
+			vmArg '-Dmsr3.demo=shinmachi'
+		}
 		// "gradlew runKeisei": the Keisei main line demo
 		keisei {
 			client()

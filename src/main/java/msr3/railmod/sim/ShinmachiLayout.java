@@ -1,0 +1,537 @@
+package msr3.railmod.sim;
+
+import msr3.railmod.schedule.Departure;
+import msr3.railmod.schedule.Line;
+import msr3.railmod.schedule.Service;
+import msr3.railmod.schedule.Stop;
+import msr3.railmod.track.Anchor;
+import msr3.railmod.track.DepotMarker;
+import msr3.railmod.track.DirectionMarker;
+import msr3.railmod.track.DoorSide;
+import msr3.railmod.track.MarkerDirection;
+import msr3.railmod.track.RouteMarker;
+import msr3.railmod.track.SignalMarker;
+import msr3.railmod.track.StationMarker;
+import msr3.railmod.track.TrackException;
+import msr3.railmod.track.TrackLimits;
+import msr3.railmod.track.TrackNetwork;
+import msr3.railmod.track.TrackSegment;
+import msr3.railmod.track.Vec;
+import msr3.railmod.vehicle.Formation;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+/**
+ * The Keikyu main line demo from Shinagawa to Yokohama.
+ *
+ * <p>Shinagawa and Yokohama are terminals with an island between two tracks. Aomono-Yokocho and
+ * Kanagawa-Shinmachi have two islands and four tracks: locals wait on the outer ones. Stabling sidings lie
+ * between Shinmachi and Yokohama. Locals (6 cars) stop everywhere; the limited express (8+4 cars) passes
+ * Aomono-Yokocho, overtaking a local there; the rapid limited express (8 cars) also passes Shinmachi,
+ * overtaking there. Down trains run east on z = 0, up trains west on z = 16.
+ */
+public final class ShinmachiLayout {
+	public static final int EVERY = 900;
+	/** Seconds a local waits at each four-track station, in which an express goes by. */
+	private static final int WAIT = 120;
+	/** Half a platform: long enough for twelve cars. */
+	private static final int HALF = 120;
+	public static final String[] NAMES = {"品川", "青物横丁", "神奈川新町", "横浜"};
+	public static final String[] READINGS = {"しながわ", "あおものよこちょう", "かながわしんまち", "よこはま"};
+	public static final String[] ROMAJI = {"Shinagawa", "Aomono-yokocho", "Kanagawa-shimmachi", "Yokohama"};
+	public static final int[] CENTRE = {0, 1000, 2100, 3500};
+	private static final int SHINAGAWA = 0;
+	private static final int AOMONO = 1;
+	private static final int SHINMACHI = 2;
+	private static final int YOKOHAMA = 3;
+
+	/** The islands to pave: two between the tracks at the ends, one each side at the four-track stations. */
+	public static final List<KeikyuLayout.Platform> PLATFORMS = platforms();
+
+	private static List<KeikyuLayout.Platform> platforms() {
+		List<KeikyuLayout.Platform> list = new ArrayList<>();
+		for (int i = 0; i < NAMES.length; i++) {
+			int c = CENTRE[i];
+			if (i == AOMONO || i == SHINMACHI) {
+				list.add(new KeikyuLayout.Platform(NAMES[i], c - HALF, c + HALF, -6, -2));
+				list.add(new KeikyuLayout.Platform(NAMES[i], c - HALF, c + HALF, 18, 22));
+			} else {
+				list.add(new KeikyuLayout.Platform(NAMES[i], c - HALF, c + HALF, 2, 14));
+			}
+		}
+		return List.copyOf(list);
+	}
+
+	/** A service group: its cars as head and middle models, in one or two sets coupled. */
+	public record Group(String key, String type, int color, int[] sets, String head, String middle) {
+		public int cars() {
+			return java.util.Arrays.stream(sets).sum();
+		}
+
+		public List<Formation.Car> units(boolean models) {
+			List<Formation.Car> units = new ArrayList<>();
+			for (int set : sets) {
+				units.addAll(Formation.arrange(set, models ? head : "", models ? middle : ""));
+			}
+			return units;
+		}
+	}
+
+	public static final List<Group> GROUPS = List.of(
+			new Group("普通", "普通", 0x3A3F45, new int[] {6}, "baru_keikyu_0600_mcp0", "baru_keikyu_0600_p1"),
+			new Group("特急", "特急", 0xD7000F, new int[] {8, 4}, "baru_keikyu_1000a_mc", "baru_keikyu_1000a_p0"),
+			new Group("快特", "快特", 0x008C3A, new int[] {8}, "baru_keikyu_2100_mc", "baru_keikyu_2100_p0"));
+
+	private final TrackNetwork network;
+	private final Vec origin;
+	private final UUID creator;
+	private final String rail;
+	private final TrackLimits limits = new TrackLimits(20, 60);
+
+	private record Straight(double z, double x0, double x1, TrackSegment segment) {
+	}
+
+	private final List<Straight> straights = new ArrayList<>();
+	private final Map<String, UUID> marks = new LinkedHashMap<>();
+	private final double[] lengths = new double[3];
+	private UUID depotNorth;
+	private UUID depotSouth;
+	private UUID stabling;
+
+	private ShinmachiLayout(TrackNetwork network, Vec origin, UUID creator, String rail) {
+		this.network = network;
+		this.origin = origin;
+		this.creator = creator;
+		this.rail = rail;
+	}
+
+	/** Lays the line and registers formations, line and services (without departures). */
+	public static void build(TrackNetwork network, Map<UUID, Formation> formations, Map<UUID, Line> lines,
+			Map<UUID, Service> services, Vec origin, UUID creator, String rail, boolean models) throws TrackException {
+		ShinmachiLayout l = new ShinmachiLayout(network, origin, creator, rail);
+		for (int g = 0; g < GROUPS.size(); g++) {
+			l.lengths[g] = new Formation(UUID.randomUUID(), "", GROUPS.get(g).units(models), UUID.randomUUID(), 0).length();
+		}
+		l.track();
+		for (int g = 0; g < GROUPS.size(); g++) {
+			Group group = GROUPS.get(g);
+			Formation formation = new Formation(UUID.randomUUID(), group.key() + 1, group.units(models),
+					g == 0 ? l.depotNorth : l.depotSouth, 0);
+			formations.put(formation.id(), formation);
+		}
+		// a spare set standing in the sidings
+		Formation spare = new Formation(UUID.randomUUID(), "予備", Formation.arrange(4,
+				models ? "baru_keikyu_1000s_mc" : "", models ? "baru_keikyu_1000s_p0" : ""), l.stabling, 0);
+		formations.put(spare.id(), spare);
+		Line line = new Line(UUID.randomUUID(), 1, "京急本線", "KK", 0xD7000F, List.of(NAMES));
+		lines.put(line.id(), line);
+		for (Group group : GROUPS) {
+			for (boolean down : new boolean[] {true, false}) {
+				Service service = new Service(UUID.randomUUID(), 1, name(group, down), group.type(), group.color(),
+						l.stops(group, down), List.of());
+				services.put(service.id(), service);
+			}
+		}
+	}
+
+	private static String name(Group group, boolean down) {
+		return group.key() + (down ? " 横浜ゆき" : " 品川ゆき");
+	}
+
+	private Stop stop(String key) {
+		return new Stop(marks.get(key), false, -1, -1);
+	}
+
+	private Stop wait(String key) {
+		return new Stop(marks.get(key), false, WAIT, -1);
+	}
+
+	private Stop pass(String key) {
+		return new Stop(marks.get(key), true, -1, -1);
+	}
+
+	private List<Stop> stops(Group kind, boolean down) {
+		int group = GROUPS.indexOf(kind);
+		return switch (kind.key()) {
+			case "普通" -> down
+					? List.of(stop("go1品川0"), wait("side-8青物横丁"), wait("side-8神奈川新町"), stop("end1横浜0"))
+					: List.of(stop("go1横浜0"), wait("side24神奈川新町"), wait("side24青物横丁"), stop("end1品川0"));
+			case "特急" -> down
+					? List.of(stop("go2品川" + group), pass("pass0青物横丁"), stop("main0神奈川新町"), stop("end2横浜" + group))
+					: List.of(stop("go2横浜" + group), stop("main16神奈川新町"), pass("pass16青物横丁"), stop("end2品川" + group));
+			default -> down
+					? List.of(stop("go2品川" + group), pass("pass0青物横丁"), pass("pass0神奈川新町"), stop("end2横浜" + group))
+					: List.of(stop("go2横浜" + group), pass("pass16神奈川新町"), pass("pass16青物横丁"), stop("end2品川" + group));
+		};
+	}
+
+	private static Service service(Map<UUID, Service> services, String name) {
+		return services.values().stream().filter(s -> s.name().equals(name)).findFirst().orElseThrow();
+	}
+
+	private static List<TimetableCalculator.Entry> times(TrackNetwork network, List<Stop> stops, Formation formation,
+			TimetableCalculator.Settings settings) {
+		var entries = TimetableCalculator.calculate(network, stops, formation.length(), formation.spec(), settings);
+		if (entries == null) {
+			throw new IllegalStateException("The demo line has no route");
+		}
+		return entries;
+	}
+
+	/**
+	 * Fills the services from 'first' to 'end' (service-day seconds). The expresses start so as to overtake the
+	 * local while it waits, going down; going up their stay at Yokohama is chosen to do the same. Trains are
+	 * added as a service needs them to come round again in time.
+	 */
+	public static void timetable(TrackNetwork network, Map<UUID, Formation> formations, Map<UUID, Service> services,
+			int first, int end, TimetableCalculator.Settings settings) {
+		Service[] down = new Service[3];
+		Service[] up = new Service[3];
+		Formation[] proto = new Formation[3];
+		List<List<TimetableCalculator.Entry>> d = new ArrayList<>();
+		List<List<TimetableCalculator.Entry>> u = new ArrayList<>();
+		for (int g = 0; g < 3; g++) {
+			String name = GROUPS.get(g).key() + 1;
+			proto[g] = formations.values().stream().filter(f -> f.name().equals(name)).findFirst().orElseThrow();
+			down[g] = service(services, name(GROUPS.get(g), true));
+			up[g] = service(services, name(GROUPS.get(g), false));
+			d.add(times(network, down[g].stops(), proto[g], settings));
+			u.add(times(network, up[g].stops(), proto[g], settings));
+		}
+		int[] downRun = new int[3];
+		int[] upRun = new int[3];
+		for (int g = 0; g < 3; g++) {
+			downRun[g] = d.get(g).get(d.get(g).size() - 1).arrive();
+			upRun[g] = u.get(g).get(u.get(g).size() - 1).arrive();
+		}
+		// when each express would come by the local's waiting places: it passes Aomono-Yokocho (the limited
+		// express) or Kanagawa-Shinmachi (the rapid) while the local stands there
+		int[] passDown = new int[3];
+		int[] passUp = new int[3];
+		for (int g = 1; g < 3; g++) {
+			int station = g == 1 ? AOMONO : SHINMACHI;
+			passDown[g] = passing(network, down[g], down[0].stops().get(station), proto[g], settings);
+			passUp[g] = passing(network, up[g], up[0].stops().get(YOKOHAMA - station), proto[g], settings);
+		}
+		Plan plan = plan(d.get(0), u.get(0), downRun, upRun, passDown, passUp);
+		down[0] = waiting(down[0], WAIT, plan.downShinmachi());
+		up[0] = waiting(up[0], plan.upShinmachi(), plan.upAomono());
+		services.put(down[0].id(), down[0]);
+		services.put(up[0].id(), up[0]);
+		downRun[0] += plan.downShinmachi() - WAIT;
+		upRun[0] += plan.upShinmachi() + plan.upAomono() - 2 * WAIT;
+		int[] offset = {0, plan.offsetLimited(), plan.offsetRapid()};
+		int[] stay = {plan.stayLocal(), plan.stayLimited(), plan.stayRapid()};
+		for (int g = 0; g < 3; g++) {
+			// enough trains to come round again with at least a short rest at Shinagawa
+			int count = (int) Math.ceil((downRun[g] + upRun[g] + stay[g] + 150) / (double) EVERY);
+			List<Formation> fleet = new ArrayList<>();
+			for (int n = 1; n <= count; n++) {
+				String name = GROUPS.get(g).key() + n;
+				Formation formation = formations.values().stream().filter(f -> f.name().equals(name)).findFirst().orElse(null);
+				if (formation == null) {
+					formation = new Formation(UUID.randomUUID(), name, proto[g].units(), proto[g].depot(), proto[g].sign());
+					formations.put(formation.id(), formation);
+				}
+				fleet.add(formation);
+			}
+			List<Departure> downs = new ArrayList<>();
+			List<Departure> ups = new ArrayList<>();
+			for (int n = 0; first + offset[g] + n * EVERY < end; n++) {
+				int time = first + offset[g] + n * EVERY;
+				UUID train = fleet.get(n % count).id();
+				downs.add(new Departure(UUID.randomUUID(), time, train));
+				ups.add(new Departure(UUID.randomUUID(), time + downRun[g] + stay[g], train));
+			}
+			services.put(down[g].id(), down[g].withDepartures(downs));
+			services.put(up[g].id(), up[g].withDepartures(ups));
+		}
+	}
+
+	private record Plan(int downShinmachi, int upShinmachi, int upAomono, int offsetLimited, int offsetRapid,
+			int stayLocal, int stayLimited, int stayRapid) {
+	}
+
+	/**
+	 * The two expresses share one platform at each end, so they may rest there only briefly; the local, which has
+	 * its own platforms and loops, does the waiting instead. Chooses the shortest waits that let both expresses
+	 * pass it each way without ever wanting the shared platform at the same time.
+	 */
+	private static Plan plan(List<TimetableCalculator.Entry> down, List<TimetableCalculator.Entry> up, int[] downRun,
+			int[] upRun, int[] passDown, int[] passUp) {
+		Plan best = null;
+		int cost = Integer.MAX_VALUE;
+		int offLimited = Math.floorMod(down.get(AOMONO).arrive() + WAIT / 2 - passDown[1], EVERY);
+		for (int downWait = 80; downWait <= 520; downWait += 20) {
+			int offRapid = Math.floorMod(down.get(SHINMACHI).arrive() + downWait / 2 - passDown[2], EVERY);
+			int localDown = downRun[0] + downWait - WAIT;
+			for (int stayRapid = 120; stayRapid <= 480; stayRapid += 20) {
+				for (int upFirst = 80; upFirst <= 520; upFirst += 20) {
+					int leaveRapid = offRapid + downRun[2] + stayRapid;
+					// the local leaves Yokohama so that the rapid comes by in the middle of its first wait
+					int leaveLocal = Math.floorMod(leaveRapid + passUp[2] - up.get(1).arrive() - upFirst / 2, EVERY);
+					int stayLocal = Math.floorMod(leaveLocal - localDown, EVERY);
+					if (stayLocal < 150) {
+						stayLocal += EVERY;
+					}
+					for (int stayLimited = 120; stayLimited <= 480; stayLimited += 20) {
+						int leaveLimited = offLimited + downRun[1] + stayLimited;
+						int arrives = leaveLocal + up.get(2).arrive() + upFirst - WAIT;
+						int second = Math.floorMod(leaveLimited + passUp[1] - arrives, EVERY) * 2;
+						if (second < 80 || second > 520 || downWait + upFirst + second >= cost) {
+							continue;
+						}
+						// nobody may rest at Shinagawa for most of a headway: the next one is then at the door
+						if (!rests(downRun[2] + upRun[2] + stayRapid) || !rests(downRun[1] + upRun[1] + stayLimited)
+								|| !rests(localDown + upRun[0] + upFirst + second - 2 * WAIT + stayLocal)) {
+							continue;
+						}
+						// the shared platform: from arriving to leaving, with room to run in
+						if (clash(offLimited + downRun[1], stayLimited, offRapid + downRun[2], stayRapid)
+								|| clash(leaveLimited + upRun[1], Math.floorMod(offLimited - leaveLimited - upRun[1], EVERY),
+										leaveRapid + upRun[2], Math.floorMod(offRapid - leaveRapid - upRun[2], EVERY))) {
+							continue;
+						}
+						cost = downWait + upFirst + second;
+						best = new Plan(downWait, upFirst, second, offLimited, offRapid, stayLocal, stayLimited, stayRapid);
+					}
+				}
+			}
+		}
+		if (best == null) {
+			throw new IllegalStateException("No timetable fits: runs " + java.util.Arrays.toString(downRun) + "/"
+					+ java.util.Arrays.toString(upRun) + ", passing " + java.util.Arrays.toString(passDown) + "/"
+					+ java.util.Arrays.toString(passUp));
+		}
+		return best;
+	}
+
+	/** Whether a round of this length leaves a stay at Shinagawa that is neither too short nor too long. */
+	private static boolean rests(int round) {
+		int rest = Math.floorMod(-round, EVERY);
+		return rest >= 150 && rest <= EVERY - 180;
+	}
+
+	/** Whether two stays, repeating every headway, want the same track within a minute of each other. */
+	private static boolean clash(int start1, int length1, int start2, int length2) {
+		int apart = Math.floorMod(start2 - start1, EVERY);
+		return apart < length1 + 60 || EVERY - apart < length2 + 60;
+	}
+
+	private static Service waiting(Service service, int first, int second) {
+		List<Stop> stops = new ArrayList<>(service.stops());
+		stops.set(1, new Stop(stops.get(1).platform(), false, first, -1));
+		stops.set(2, new Stop(stops.get(2).platform(), false, second, -1));
+		return new Service(service.id(), service.version(), service.name(), service.type(), service.typeColor(),
+				List.copyOf(stops), service.departures(), service.line(), service.state());
+	}
+
+	/** When an express would come to where the local waits, stopping where it does on the way: less the braking. */
+	private static int passing(TrackNetwork network, Service express, Stop local, Formation formation,
+			TimetableCalculator.Settings settings) {
+		List<Stop> stops = new ArrayList<>(List.of(express.stops().get(0)));
+		String first = express.name().startsWith("特急") && express.name().endsWith("品川ゆき") ? NAMES[SHINMACHI] : null;
+		if (first != null) {
+			stops.add(express.stops().get(1));
+		}
+		stops.add(local);
+		var entries = times(network, stops, formation, settings);
+		return entries.get(entries.size() - 1).arrive() - 10;
+	}
+
+	// ---- track: every segment is laid eastwards, so FORWARD means east and BACKWARD west ----
+
+	private Anchor anchor(double x, double z) {
+		Vec at = origin.add(new Vec(x, 0, z));
+		var node = network.nearestNode(at, 0.1);
+		return node != null ? new Anchor(Anchor.Kind.NODE, node.position(), node.direction(), node.id())
+				: new Anchor(Anchor.Kind.FREE, at, new Vec(1, 0, 0), null);
+	}
+
+	private void lay(double x0, double z0, double x1, double z1) throws TrackException {
+		TrackSegment segment = network.connect(anchor(x0, z0), anchor(x1, z1), limits, rail);
+		if (z0 == z1) {
+			straights.add(new Straight(z0, x0, x1, segment));
+		}
+	}
+
+	private Straight at(double z, double x) {
+		for (Straight s : straights) {
+			if (s.z() == z && x >= s.x0() + 2 && x <= s.x1() - 2) {
+				return s;
+			}
+		}
+		throw new IllegalStateException("no straight track at z=" + z + " x=" + x);
+	}
+
+	private void signal(double z, double x, MarkerDirection direction) {
+		Straight s = at(z, x);
+		network.putMarker(new SignalMarker(UUID.randomUUID(), s.segment().id(), x - s.x0(), direction, creator, 0));
+	}
+
+	private void platform(String key, double z, double x, MarkerDirection direction, int station, String number,
+			DoorSide doors) {
+		Straight s = at(z, x);
+		UUID id = UUID.randomUUID();
+		network.putMarker(new StationMarker(id, s.segment().id(), x - s.x0(), direction, NAMES[station], number,
+				HALF * 2, doors, creator, 0));
+		marks.put(key, id);
+	}
+
+	private void through(String key, double z, double x, MarkerDirection direction) {
+		Straight s = at(z, x);
+		UUID id = UUID.randomUUID();
+		network.putMarker(new RouteMarker(id, s.segment().id(), x - s.x0(), direction, creator, 0));
+		marks.put(key, id);
+	}
+
+	private UUID depot(double z, double x, String name) {
+		Straight s = at(z, x);
+		UUID id = UUID.randomUUID();
+		network.putMarker(new DepotMarker(id, s.segment().id(), x - s.x0(), MarkerDirection.FORWARD, name, 12,
+				creator, 0, 240));
+		return id;
+	}
+
+	/** Signals along a straight so that no block is much longer than 300 m. */
+	private void fill(double z, double from, double to, MarkerDirection direction) {
+		int blocks = (int) Math.ceil((to - from) / 300);
+		for (int i = 1; i < blocks; i++) {
+			signal(z, from + (to - from) * i / blocks, direction);
+		}
+	}
+
+	/**
+	 * A terminal track: the end and start markers of each train length are half its length either side of the
+	 * middle, so a train changing ends does not move.
+	 */
+	private void terminal(int station, double z, String number, DoorSide doors, int group) {
+		double half = lengths[group] / 2;
+		int c = CENTRE[station];
+		boolean west = station == SHINAGAWA;
+		platform("end" + number + NAMES[station] + group, z, west ? c - half : c + half,
+				west ? MarkerDirection.BACKWARD : MarkerDirection.FORWARD, station, number, doors);
+		platform("go" + number + NAMES[station] + group, z, west ? c + half : c - half,
+				west ? MarkerDirection.FORWARD : MarkerDirection.BACKWARD, station, number, doors);
+	}
+
+	private void fourTracks(int station) throws TrackException {
+		MarkerDirection east = MarkerDirection.FORWARD;
+		MarkerDirection west = MarkerDirection.BACKWARD;
+		int c = CENTRE[station];
+		String name = NAMES[station];
+		int w = c - 210;
+		int e = c + 210;
+		lay(w, 0, e, 0);
+		lay(w, 16, e, 16);
+		lay(w, 0, w + 40, -8);
+		lay(w + 40, -8, e - 40, -8);
+		lay(e - 40, -8, e, 0);
+		lay(w, 16, w + 40, 24);
+		lay(w + 40, 24, e - 40, 24);
+		lay(e - 40, 24, e, 16);
+		platform("side-8" + name, -8, c + HALF, east, station, "1", DoorSide.RIGHT);
+		platform("main0" + name, 0, c + HALF, east, station, "2", DoorSide.LEFT);
+		platform("main16" + name, 16, c - HALF, west, station, "3", DoorSide.RIGHT);
+		platform("side24" + name, 24, c - HALF, west, station, "4", DoorSide.LEFT);
+		through("pass0" + name, 0, c, east);
+		through("pass16" + name, 16, c, west);
+		signal(-8, c + HALF + 6, east);
+		signal(0, c + HALF + 6, east);
+		signal(24, c - HALF - 6, west);
+		signal(16, c - HALF - 6, west);
+		signal(0, c - HALF - 40, east);
+		signal(16, c + HALF + 40, west);
+	}
+
+	private void track() throws TrackException {
+		MarkerDirection east = MarkerDirection.FORWARD;
+		MarkerDirection west = MarkerDirection.BACKWARD;
+
+		// Shinagawa: two tracks with depots behind, a double crossover east of the platforms
+		lay(-720, 0, 150, 0);
+		lay(-720, 16, 150, 16);
+		lay(150, 0, 220, 0);
+		lay(150, 16, 220, 16);
+		lay(220, 0, 300, 0);
+		lay(220, 16, 300, 16);
+		lay(220, 0, 300, 16);
+		lay(220, 16, 300, 0);
+		depotNorth = depot(0, -420, "品川車庫1");
+		depotSouth = depot(16, -420, "品川車庫2");
+		for (double z : new double[] {0, 16}) {
+			signal(z, -200, east);
+			signal(z, HALF + 6, east);
+			signal(z, -HALF - 8, west);
+		}
+
+		// to Aomono-Yokocho
+		lay(300, 0, CENTRE[AOMONO] - 210, 0);
+		lay(300, 16, CENTRE[AOMONO] - 210, 16);
+		fill(0, 300, CENTRE[AOMONO] - 210, east);
+		fill(16, 300, CENTRE[AOMONO] - 210, west);
+		signal(0, 308, west);
+		signal(16, 308, west);
+		fourTracks(AOMONO);
+
+		// to Kanagawa-Shinmachi
+		lay(CENTRE[AOMONO] + 210, 0, CENTRE[SHINMACHI] - 210, 0);
+		lay(CENTRE[AOMONO] + 210, 16, CENTRE[SHINMACHI] - 210, 16);
+		fill(0, CENTRE[AOMONO] + 210, CENTRE[SHINMACHI] - 210, east);
+		fill(16, CENTRE[AOMONO] + 210, CENTRE[SHINMACHI] - 210, west);
+		fourTracks(SHINMACHI);
+
+		// stabling sidings off the down line, then on to Yokohama
+		int yard = CENTRE[SHINMACHI] + 330;
+		lay(CENTRE[SHINMACHI] + 210, 0, yard, 0);
+		lay(yard, 0, yard + 60, -16);
+		lay(yard + 60, -16, yard + 460, -16);
+		stabling = depot(-16, yard + 340, "神奈川新町留置線");
+		lay(yard, 0, CENTRE[YOKOHAMA] - 300, 0);
+		lay(CENTRE[SHINMACHI] + 210, 16, CENTRE[YOKOHAMA] - 300, 16);
+		fill(0, yard, CENTRE[YOKOHAMA] - 300, east);
+		fill(16, CENTRE[SHINMACHI] + 210, CENTRE[YOKOHAMA] - 300, west);
+
+		// Yokohama: a double crossover west of the platforms, the tracks ending after them
+		int c = CENTRE[YOKOHAMA];
+		lay(c - 300, 0, c - 220, 0);
+		lay(c - 300, 16, c - 220, 16);
+		lay(c - 300, 0, c - 220, 16);
+		lay(c - 300, 16, c - 220, 0);
+		lay(c - 220, 0, c - 150, 0);
+		lay(c - 220, 16, c - 150, 16);
+		lay(c - 150, 0, c + 140, 0);
+		lay(c - 150, 16, c + 140, 16);
+		for (double z : new double[] {0, 16}) {
+			signal(z, c + HALF + 8, west);
+			signal(z, c - HALF - 6, west);
+			signal(z, c - 308, east);
+		}
+
+		// a service's own markers at the terminals, by its length: locals on 1, the expresses on 2
+		terminal(SHINAGAWA, 0, "1", DoorSide.RIGHT, 0);
+		terminal(YOKOHAMA, 0, "1", DoorSide.RIGHT, 0);
+		for (int group = 1; group <= 2; group++) {
+			terminal(SHINAGAWA, 16, "2", DoorSide.LEFT, group);
+			terminal(YOKOHAMA, 16, "2", DoorSide.LEFT, group);
+		}
+		oneWay();
+	}
+
+	/** Direction markers on the mains between the stations, so the double track stays double. */
+	private void oneWay() {
+		for (Straight s : straights) {
+			boolean main = (s.z() == 0 || s.z() == 16) && s.x0() >= 300 && s.x1() <= CENTRE[YOKOHAMA] - 300;
+			boolean marked = network.markers().stream().anyMatch(m -> m.segment().equals(s.segment().id())
+					&& m instanceof RouteMarker);
+			if (main && !marked) {
+				network.putMarker(new DirectionMarker(UUID.randomUUID(), s.segment().id(), (s.x1() - s.x0()) / 2,
+						s.z() == 0 ? MarkerDirection.FORWARD : MarkerDirection.BACKWARD, creator, 0));
+			}
+		}
+	}
+}

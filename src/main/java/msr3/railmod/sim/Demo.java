@@ -62,12 +62,14 @@ public final class Demo {
 
 	public static void register() {
 		String demo = System.getProperty("msr3.demo", "");
-		if (demo.equals("true") || demo.equals("keikyu") || demo.equals("keisei")) {
+		if (demo.equals("true") || demo.equals("keikyu") || demo.equals("keisei") || demo.equals("shinmachi")) {
 			ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> server.execute(() -> {
 				if (demo.equals("keisei")) {
 					keisei(handler.getPlayer());
 				} else if (demo.equals("keikyu")) {
 					keikyu(handler.getPlayer());
+				} else if (demo.equals("shinmachi")) {
+					shinmachi(handler.getPlayer());
 				} else {
 					start(handler.getPlayer());
 				}
@@ -202,6 +204,86 @@ public final class Demo {
 		player.sendSystemMessage(Component.literal("Webマップ: http://127.0.0.1:" + RailMod.config().web.port
 				+ "  編集画面のログインは /rail web  /  ダイヤの作り直しは /rail demo keikyu"));
 		RailMod.LOGGER.info("Keikyu demo ready");
+	}
+
+	/**
+	 * The Shinagawa - Yokohama demo (see ShinmachiLayout): lays the line and fits out the stations once, then
+	 * writes its timetable around the present time. Also /rail demo shinmachi.
+	 */
+	public static void shinmachi(ServerPlayer player) {
+		ServerLevel level = player.serverLevel();
+		NetworkData data = NetworkData.get(level);
+		ServiceTime clock = TrainManager.clock();
+		boolean fresh = data.network().segments().isEmpty();
+		int x = player.getBlockX();
+		int y = player.getBlockY();
+		int z = player.getBlockZ() - 8;
+		if (fresh) {
+			try {
+				ShinmachiLayout.build(data.network(), data.formations(), data.lines(), data.services(),
+						new Vec(x, y, z + 0.5), player.getUUID(),
+						RtmPacks.rails().containsKey("baru1435mm") ? "baru1435mm" : RailStyle.STANDARD,
+						ShinmachiLayout.GROUPS.stream().allMatch(g -> RtmPacks.vehicles().containsKey(g.head())));
+			} catch (TrackException e) {
+				RailMod.LOGGER.error("Shinmachi demo track could not be laid", e);
+				return;
+			}
+		}
+		StationMarker home = data.network().markers().stream()
+				.filter(StationMarker.class::isInstance).map(StationMarker.class::cast)
+				.filter(s -> s.station().equals("品川") && s.platform().equals("1")).findFirst().orElse(null);
+		if (home == null || data.lines().values().stream().noneMatch(l -> l.name().equals("京急本線"))) {
+			player.sendSystemMessage(Component.literal("このワールドには別の線路があります。新しいワールドで使ってください"));
+			return;
+		}
+		data.formations().keySet().forEach(id -> TrainManager.recall(level, id));
+		// started 40 minutes ago: the schedule runner puts every train where it would be now
+		int first = (int) clock.at(Instant.now()).seconds() - 2400;
+		ShinmachiLayout.timetable(data.network(), data.formations(), data.services(), first, first + 10 * 3600,
+				ScheduleRunner.calculation());
+		data.services().replaceAll((id, service) -> service.withDepartures(service.departures().stream()
+				.filter(d -> clock.normalize(d.time()) == d.time()).toList()));
+		if (fresh) {
+			ShinmachiStations.build(level, x, y, z);
+			placeHeads(level, data, x, y, z, ShinmachiLayout.PLATFORMS);
+		}
+		data.setDirty();
+		RailNetworking.sync(player);
+
+		// the origin of the line: Shinagawa's markers lie either side of it
+		Vec sum = new Vec(0, 0, 0);
+		int n = 0;
+		for (var marker : data.network().markers()) {
+			if (marker instanceof StationMarker s && s.station().equals("品川") && s.platform().equals("1")) {
+				sum = sum.add(data.network().curve(s.segment()).position(s.s()));
+				n++;
+			}
+		}
+		double ox = sum.x() / n;
+		double oy = sum.y() / n + 1;
+		double oz = sum.z() / n;
+		var server = player.getServer();
+		if (server != null) {
+			server.setDifficulty(net.minecraft.world.Difficulty.PEACEFUL, true);
+		}
+		allowCommands(player);
+		player.setGameMode(GameType.CREATIVE);
+		player.teleportTo(level, ox - 12, oy, oz + 8, Set.of(), -90, -4, true);
+		player.addEffect(new MobEffectInstance(MobEffects.NIGHT_VISION, -1, 0, false, false));
+		player.sendSystemMessage(Component.literal(
+				"【京急デモ】普通6両・特急8+4両・快特8両、各15分間隔。青物横丁で特急が、神奈川新町で快特が普通を追い越します。車両を右クリックで乗車"));
+		var links = Component.literal("駅へ移動(クリック): ");
+		for (int i = 0; i < ShinmachiLayout.NAMES.length; i++) {
+			String command = String.format(java.util.Locale.ROOT, "/tp @s %.1f %.1f %.1f",
+					ox + ShinmachiLayout.CENTRE[i], oy, oz + (i == 0 || i == 3 ? 8.0 : -4.0));
+			links.append(Component.literal("[" + ShinmachiLayout.NAMES[i] + "] ").withStyle(style -> style
+					.withColor(ChatFormatting.AQUA)
+					.withClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND, command))));
+		}
+		player.sendSystemMessage(links);
+		player.sendSystemMessage(Component.literal("Webマップ: http://127.0.0.1:" + RailMod.config().web.port
+				+ "  編集画面のログインは /rail web  /  ダイヤの作り直しは /rail demo shinmachi"));
+		RailMod.LOGGER.info("Shinmachi demo ready");
 	}
 
 	/**
