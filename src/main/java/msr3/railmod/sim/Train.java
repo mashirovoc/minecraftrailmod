@@ -664,6 +664,19 @@ public final class Train {
 		return !Double.isNaN(planned) ? Math.max(0, planned - now) : Math.max(0, timer);
 	}
 
+	/** Seconds until the doors begin to shut (0 while they do); NaN when not standing, or driven by hand. */
+	public double closesIn(double now) {
+		if (phase == Phase.DOORS_CLOSING) {
+			return 0;
+		}
+		if (phase != Phase.DOORS_OPEN || manual) {
+			return Double.NaN;
+		}
+		double planned = index == 0 ? Double.NaN : calls.get(index - 1).departure();
+		double scheduled = Double.isNaN(planned) ? 0 : planned - now - CLOSING_SECONDS - RELEASE_SECONDS;
+		return Math.max(0, Math.max(scheduled, Math.max(timer - CLOSING_SECONDS, DOOR_DELAY + MIN_OPEN_SECONDS - waited)));
+	}
+
 	/**
 	 * Whether this train is on the marker, and how long until its front reaches the marker or
 	 * it leaves the platform. A platform extends behind the marker, the way trains stop at it.

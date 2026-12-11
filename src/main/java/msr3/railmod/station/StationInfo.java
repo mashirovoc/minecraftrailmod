@@ -155,45 +155,58 @@ public final class StationInfo {
 		});
 	}
 
-	/** The next departures from a platform: rows of type, colour, destination and time. */
-	public static CompoundTag board(ServerLevel level, UUID link) {
+	/** Seconds before the doors shut that a board asks people not to run for them. */
+	private static final double RUSHING = 20;
+
+	/** The next departures from one or more platforms: rows of platform, type, colour, destination and time. */
+	public static CompoundTag board(ServerLevel level, List<UUID> links) {
 		CompoundTag tag = new CompoundTag();
 		NetworkData data = NetworkData.get(level);
-		if (link == null || !(data.network().marker(link) instanceof StationMarker platform)) {
+		Map<String, StationMarker> platforms = new java.util.LinkedHashMap<>();
+		for (UUID link : links) {
+			if (data.network().marker(link) instanceof StationMarker s) {
+				platforms.putIfAbsent(s.station() + "/" + s.platform(), s);
+			}
+		}
+		if (platforms.isEmpty()) {
 			return tag;
 		}
-		tag.putString("station", platform.station());
-		tag.putString("platform", platform.platform());
+		tag.putString("station", platforms.values().iterator().next().station());
+		tag.putString("platform", String.join("・", platforms.values().stream().map(StationMarker::platform).toList()));
+		tag.putBoolean("several", platforms.size() > 1);
 		double now = TrainManager.clock().at(Instant.now()).seconds();
 
-		record Row(int time, Service service, String destination, int cars, int delay) {
+		record Row(int time, String platform, Service service, String destination, int cars, int delay) {
 		}
 		List<Row> rows = new ArrayList<>();
-		for (Service service : data.services().values()) {
-			List<Stop> stops = service.stops().stream().filter(s -> !s.pass()).toList();
-			int at = -1;
-			for (int i = 0; i < stops.size(); i++) {
-				if (samePlatform(data, stops.get(i).platform(), platform)) {
-					at = i;
+		for (StationMarker platform : platforms.values()) {
+			for (Service service : data.services().values()) {
+				List<Stop> stops = service.stops().stream().filter(s -> !s.pass()).toList();
+				int at = -1;
+				for (int i = 0; i < stops.size(); i++) {
+					if (samePlatform(data, stops.get(i).platform(), platform)) {
+						at = i;
+					}
 				}
-			}
-			if (at < 0 || at == stops.size() - 1) {
-				continue;
-			}
-			var entries = entries(level, data, service);
-			if (entries == null || entries.size() != stops.size()) {
-				continue;
-			}
-			String destination = data.network().marker(stops.get(stops.size() - 1).platform()) instanceof StationMarker last
-					? last.station() : "";
-			int offset = entries.get(at).depart();
-			for (var departure : service.departures()) {
-				int time = departure.time() + offset;
-				if (time >= now - 20 && time < now + 6 * 3600) {
-					var formation = data.formations().get(departure.formation());
-					var out = TrainManager.train(level, departure.formation());
-					int delay = out == null ? 0 : (int) Math.round(out.delay() / 60);
-					rows.add(new Row(time, service, destination, formation == null ? 0 : formation.cars(), delay));
+				if (at < 0 || at == stops.size() - 1) {
+					continue;
+				}
+				var entries = entries(level, data, service);
+				if (entries == null || entries.size() != stops.size()) {
+					continue;
+				}
+				String destination = data.network().marker(stops.get(stops.size() - 1).platform()) instanceof StationMarker last
+						? last.station() : "";
+				int offset = entries.get(at).depart();
+				for (var departure : service.departures()) {
+					int time = departure.time() + offset;
+					if (time >= now - 20 && time < now + 6 * 3600) {
+						var formation = data.formations().get(departure.formation());
+						var out = TrainManager.train(level, departure.formation());
+						int delay = out == null ? 0 : (int) Math.round(out.delay() / 60);
+						rows.add(new Row(time, platform.platform(), service, destination,
+								formation == null ? 0 : formation.cars(), delay));
+					}
 				}
 			}
 		}
@@ -201,6 +214,7 @@ public final class StationInfo {
 		ListTag list = new ListTag();
 		for (Row row : rows.subList(0, Math.min(ROWS, rows.size()))) {
 			CompoundTag t = new CompoundTag();
+			t.putString("platform", row.platform());
 			t.putString("type", row.service().type());
 			t.putInt("color", row.service().typeColor());
 			t.putString("dest", row.destination());
@@ -212,7 +226,18 @@ public final class StationInfo {
 			list.add(t);
 		}
 		tag.put("rows", list);
-		tag.putInt("coming", coming(level, data, platform));
+		int coming = 0;
+		boolean closing = false;
+		double epoch = TrainManager.now();
+		for (StationMarker platform : platforms.values()) {
+			int here = coming(level, data, platform);
+			coming = coming == 0 ? here : coming;
+			for (Train train : TrainManager.trains(level)) {
+				closing |= samePlatform(data, train.currentStop(), platform) && train.closesIn(epoch) <= RUSHING;
+			}
+		}
+		tag.putInt("coming", coming);
+		tag.putBoolean("closing", closing);
 		return tag;
 	}
 

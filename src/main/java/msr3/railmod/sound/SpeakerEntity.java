@@ -33,7 +33,7 @@ public final class SpeakerEntity extends BlockEntity {
 	public static final int MAX_SOUNDS = 8;
 	/** The events with a time of their own, and how many seconds ahead of the stop or departure they come unless set. */
 	public static final String[] TIMED = {"approach", "approachMelody", "departMelody", "depart", "passAnnounce", "passWarn"};
-	public static final int[] DEFAULT_LEAD = {25, 15, 15, 7, 20, 12};
+	public static final int[] DEFAULT_LEAD = {25, 15, 10, 4, 20, 12};
 	public static final int MAX_LEAD = 180;
 	/** Roughly how hard a train brakes, for guessing when it will stop. */
 	private static final double BRAKING = 1;
@@ -179,13 +179,13 @@ public final class SpeakerEntity extends BlockEntity {
 			}
 			boolean standing = train.phase() == Train.Phase.DOORS_OPEN || train.phase() == Train.Phase.DOORS_CLOSING;
 			if (standing) {
-				// without a timetabled departure, the shutting of the doors is the only sign
-				double left = train.departsIn(now);
+				// counted back from the doors shutting; a driver shuts them without warning
+				double left = train.closesIn(now);
 				boolean closing = train.phase() == Train.Phase.DOORS_CLOSING;
-				if ((left <= lead(config, "departMelody") || Double.isNaN(left) && closing) && done.add(call + ":m")) {
+				if ((left <= lead(config, "departMelody") || closing) && done.add(call + ":m")) {
 					play(level, sounds("departMelody"));
 				}
-				if ((left <= lead(config, "depart") || Double.isNaN(left) && closing) && done.add(call + ":d")) {
+				if ((left <= lead(config, "depart") || closing) && done.add(call + ":d")) {
 					play(level, sounds("depart"));
 				}
 			}

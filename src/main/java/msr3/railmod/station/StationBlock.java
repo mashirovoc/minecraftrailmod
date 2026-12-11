@@ -206,7 +206,14 @@ public final class StationBlock extends Block implements EntityBlock, BuilderBlo
 		switch (type) {
 			case SIGN_A, SIGN_B -> entity.setInfo(StationInfo.sign(level, link));
 			case ROUTE_MAP, LINE_SIGN, WAY_SIGN -> entity.setInfo(StationInfo.guide(level, link, variant(entity)));
-			case BOARD_A, BOARD_B -> entity.setInfo(StationInfo.board(level, link));
+			case BOARD_A, BOARD_B -> {
+				java.util.List<UUID> links = new java.util.ArrayList<>();
+				if (link != null) {
+					links.add(link);
+				}
+				links.addAll(entity.more());
+				entity.setInfo(StationInfo.board(level, links));
+			}
 			case DOOR -> {
 				boolean open = StationInfo.doorsOpen(level, link);
 				if (open != state.getValue(OPEN)) {

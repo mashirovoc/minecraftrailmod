@@ -129,83 +129,102 @@ final class Displays {
 		p.text(shown.toString(), x, y, size, colour, PanelDraw.LEFT);
 	}
 
-	/** The line along the bottom: a train coming, a delay, or the train after the ones shown. */
-	private static String notice(CompoundTag info, ListTag rows) {
-		int coming = info.getInt("coming");
-		if (coming == 1) {
-			return "電車がまいります。黄色い線の内側でお待ちください。";
-		}
-		if (coming == 2) {
-			return "電車が通過します。黄色い線の内側にお下がりください。";
-		}
-		if (!rows.isEmpty() && rows.getCompound(0).getInt("delay") > 0) {
-			return "ただいま約" + rows.getCompound(0).getInt("delay") + "分遅れで運転しています。お急ぎのところ申し訳ありません。";
-		}
-		return info.getString("station") + "  " + info.getString("platform") + "番線";
-	}
-
 	private static String cars(CompoundTag row) {
 		return row.getInt("cars") > 0 ? row.getInt("cars") + "両" : "";
 	}
 
-	/** The classic LED board: coloured letters on black. */
+	/**
+	 * The strip that takes over part of a board: a train coming in or running through, else people asked not to
+	 * run for closing doors. False when there is nothing to say.
+	 */
+	private static boolean banner(PanelDraw p, CompoundTag info, double top, double bottom) {
+		int coming = info.getInt("coming");
+		double height = bottom - top;
+		if (coming > 0) {
+			p.rect(0, top, BOARD_WIDE, bottom, coming == 1 ? 0xFFF26B1D : 0xFFD8261C);
+			p.fitted(coming == 1 ? "電車が到着します。ご注意下さい。" : "電車が通過します。ご注意下さい。",
+					BOARD_WIDE / 2.0, top + height * 0.12, height / 15, BOARD_WIDE - 12, 0xFFFFFFFF, PanelDraw.CENTER);
+			p.fitted(coming == 1 ? "Train coming. Please be careful." : "Train passing. Please stand back.",
+					BOARD_WIDE / 2.0, top + height * 0.68, height / 34, BOARD_WIDE - 12, 0xFFFFFFFF, PanelDraw.CENTER);
+			return true;
+		}
+		if (info.getBoolean("closing")) {
+			p.rect(0, top, BOARD_WIDE, bottom, 0xFFFFF1A8);
+			p.text("⊘", 8, top + height * 0.2, height / 13, 0xFFD81818, PanelDraw.LEFT);
+			p.text("⊘", BOARD_WIDE - 8, top + height * 0.2, height / 13, 0xFFD81818, PanelDraw.RIGHT);
+			p.fitted("かけ込み乗車はお止めください", BOARD_WIDE / 2.0, top + height * 0.24, height / 14, BOARD_WIDE - 66,
+					0xFFD81818, PanelDraw.CENTER);
+			return true;
+		}
+		return false;
+	}
+
+	/** One train on the LED board. */
+	private static void ledRow(PanelDraw p, CompoundTag info, CompoundTag row, int place, double y) {
+		boolean several = info.getBoolean("several");
+		p.fitted(several ? row.getString("platform") + "番" : place == 0 ? "先発" : "次発", 22, y + 8, 1.7, 36,
+				0xFFFFFFFF, PanelDraw.CENTER);
+		p.rect(44, y + 4, 96, y + 27, 0xFF000000 | row.getInt("color"));
+		p.fitted(row.getString("type"), 70, y + 9, 1.6, 48, 0xFFFFFFFF, PanelDraw.CENTER);
+		p.fitted(row.getString("dest"), 152, y + 5, 2.5, 106, 0xFFFFFFFF, PanelDraw.CENTER);
+		p.text(row.getString("time"), 237, y + 5, 2.5, 0xFFFFFFFF, PanelDraw.CENTER);
+		p.text(cars(row), BOARD_WIDE - 4, y + 12, 1.2, 0xFFFF3A2A, PanelDraw.RIGHT);
+		if (row.getInt("delay") > 0) {
+			p.text("約" + row.getInt("delay") + "分遅れ", 237, y + 31, 0.9, 0xFFFF3A2A, PanelDraw.CENTER);
+		}
+	}
+
+	/** The LED board: the next train large on top; under it the one after, or the notice. */
 	static void boardA(PoseStack matrices, MultiBufferSource consumers, Font font, double top, CompoundTag info) {
-		PanelDraw p = hung(matrices, consumers, font, top, 0xFF303438);
-		p.rect(0, 0, BOARD_WIDE, BOARD_HIGH, 0xFF040404);
-		int amber = 0xFFFFA020;
-		int green = 0xFF50E860;
-		p.text("種別", 30, 4, 1.0, green, PanelDraw.CENTER);
-		p.text("時刻", 86, 4, 1.0, green, PanelDraw.CENTER);
-		p.text("行先", 168, 4, 1.0, green, PanelDraw.CENTER);
-		p.text("両数", 262, 4, 1.0, green, PanelDraw.CENTER);
+		PanelDraw p = hung(matrices, consumers, font, top, 0xFF8C9096);
+		p.rect(0, 0, BOARD_WIDE, BOARD_HIGH, 0xFF05070C);
+		ListTag rows = rows(info);
+		double layer = p.depth();
+		if (rows.isEmpty()) {
+			p.text("本日の電車は終了しました", BOARD_WIDE / 2.0, 18, 1.8, 0xFFFFA020, PanelDraw.CENTER);
+		} else {
+			ledRow(p, info, rows.getCompound(0), 0, 6);
+		}
+		p.depth(layer);
+		if (!banner(p, info, 50, BOARD_HIGH) && rows.size() > 1) {
+			p.rect(4, 49, BOARD_WIDE - 4, 50, 0xFF303844);
+			ledRow(p, info, rows.getCompound(1), 1, 56);
+		}
+	}
+
+	/** The colour screen: platform, type and cars, destination, time; the notice along the bottom. */
+	static void boardB(PoseStack matrices, MultiBufferSource consumers, Font font, double top, CompoundTag info) {
+		PanelDraw p = hung(matrices, consumers, font, top, 0xFF16181C);
+		p.rect(0, 0, BOARD_WIDE, BOARD_HIGH, 0xFF111624);
+		int head = 0xFFC8D0E0;
+		p.text("のりば Track", 18, 3, 0.65, head, PanelDraw.CENTER);
+		p.text("種別・両数 Train", 68, 3, 0.65, head, PanelDraw.CENTER);
+		p.text("行先 Destination", 172, 3, 0.65, head, PanelDraw.CENTER);
+		p.text("発車時刻 Dep. Time", 262, 3, 0.65, head, PanelDraw.CENTER);
+		p.rect(2, 11, BOARD_WIDE - 2, 11.6, 0xFF8890A0);
 		ListTag rows = rows(info);
 		double layer = p.depth();
 		for (int i = 0; i < Math.min(rows.size(), 2); i++) {
 			p.depth(layer);
 			CompoundTag row = rows.getCompound(i);
-			double y = 20 + i * 27;
-			p.fitted(row.getString("type"), 30, y, 2.0, 50, 0xFF000000 | brighten(row.getInt("color")), PanelDraw.CENTER);
-			p.text(row.getString("time"), 86, y, 2.0, amber, PanelDraw.CENTER);
-			p.fitted(row.getString("dest"), 168, y, 2.0, 100, amber, PanelDraw.CENTER);
-			p.text(cars(row), 262, y, 2.0, green, PanelDraw.CENTER);
+			double y = 14 + i * 31;
+			p.text(row.getString("platform"), 18, y + 5, 3.0, 0xFFFFFFFF, PanelDraw.CENTER);
+			p.rect(38, y + 1, 98, y + 17, 0xFF000000 | row.getInt("color"));
+			p.fitted(row.getString("type"), 68, y + 5, 1.3, 56, 0xFFFFFFFF, PanelDraw.CENTER);
+			p.text(cars(row), 68, y + 19, 1.1, 0xFFFFFFFF, PanelDraw.CENTER);
+			p.fitted(row.getString("dest"), 172, y + 6, 2.4, 132, 0xFFFFFFFF, PanelDraw.CENTER);
+			p.text(row.getString("time"), 262, y + 6, 2.4, 0xFFFFFFFF, PanelDraw.CENTER);
 		}
 		if (rows.isEmpty()) {
-			p.text("本日の電車は終了しました", BOARD_WIDE / 2.0, 32, 1.6, amber, PanelDraw.CENTER);
+			p.text("本日の電車は終了しました", BOARD_WIDE / 2.0, 34, 1.6, head, PanelDraw.CENTER);
 		}
-		boolean coming = info.getInt("coming") > 0;
-		// the notice blinks while a train is coming in
-		if (!coming || System.currentTimeMillis() / 600 % 4 != 0) {
-			running(p, font, notice(info, rows), 8, 78, 1.6, 284, coming ? 0xFFFF4030 : green);
+		p.depth(layer);
+		if (banner(p, info, 74, BOARD_HIGH)) {
+			return;
 		}
-	}
-
-	/** A modern full-colour board: platform number, type chips, white rows. */
-	static void boardB(PoseStack matrices, MultiBufferSource consumers, Font font, double top, CompoundTag info) {
-		PanelDraw p = hung(matrices, consumers, font, top, 0xFF9AA0A8);
-		p.rect(0, 0, BOARD_WIDE, BOARD_HIGH, 0xFF10141C);
-		p.rect(3, 3, 43, 74, 0xFFF2F2F2);
-		p.fitted(info.getString("platform"), 23, 16, 4.5, 34, 0xFF10141C, PanelDraw.CENTER);
-		p.text("番線", 23, 60, 1.0, 0xFF10141C, PanelDraw.CENTER);
-		ListTag rows = rows(info);
-		double layer = p.depth();
-		for (int i = 0; i < Math.min(rows.size(), 3); i++) {
-			p.depth(layer);
-			CompoundTag row = rows.getCompound(i);
-			double y = 5 + i * 23.5;
-			p.rect(48, y, BOARD_WIDE - 3, y + 21, i == 0 ? 0xFF232B3A : 0xFF1A202C);
-			p.rect(51, y + 3, 99, y + 18, 0xFF000000 | row.getInt("color"));
-			p.fitted(row.getString("type"), 75, y + 7, 1.1, 44, 0xFFFFFFFF, PanelDraw.CENTER);
-			p.text(row.getString("time"), 106, y + 5, 1.6, 0xFFFFFFFF, PanelDraw.LEFT);
-			p.fitted(row.getString("dest"), 200, y + 5, 1.6, 90, 0xFFFFFFFF, PanelDraw.CENTER);
-			p.text(cars(row), BOARD_WIDE - 8, y + 7, 1.1, 0xFFB8C4D8, PanelDraw.RIGHT);
-		}
-		if (rows.isEmpty()) {
-			p.text("本日の電車は終了しました", 170, 32, 1.4, 0xFFB8C4D8, PanelDraw.CENTER);
-		}
-		int coming = info.getInt("coming");
-		p.rect(0, 78, BOARD_WIDE, BOARD_HIGH, coming == 0 ? 0xFF1A202C
-				: System.currentTimeMillis() / 500 % 2 == 0 ? 0xFFC81C1C : 0xFF801010);
-		running(p, font, notice(info, rows), 8, 84, 1.3, 284, 0xFFFFFFFF);
+		int delay = rows.isEmpty() ? 0 : rows.getCompound(0).getInt("delay");
+		running(p, font, delay > 0 ? "ただいま約" + delay + "分遅れで運転しています。お急ぎのところ申し訳ありません。"
+				: info.getString("station") + "  " + info.getString("platform") + "番線", 8, 83, 1.2, 284, head);
 	}
 
 	/** Type colours as an LED would show them: never too dark to read on black. */

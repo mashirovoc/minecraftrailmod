@@ -24,8 +24,8 @@ import java.util.function.IntConsumer;
  * are typed, and each sound is picked from the list of the sound packs.
  */
 public final class SpeakerScreen extends Screen {
-	private static final String[] CONDITIONS = {"接近放送(停車する電車が来る前)", "接近メロディー(来る前から停車まで)", "発車メロディー(発車の前)",
-			"発車放送(発車の前)", "定期放送(一定の間隔)", "通過接近放送(通過する電車の前)", "通過警告音(通過が終わるまで)"};
+	private static final String[] CONDITIONS = {"接近放送(停車する電車が来る前)", "接近メロディー(来る前から停車まで)", "発車メロディー(ドアが閉じる前)",
+			"発車放送(ドアが閉じる前)", "定期放送(一定の間隔)", "通過接近放送(通過する電車の前)", "通過警告音(通過が終わるまで)"};
 	private static final int ROW = 22;
 
 	private final SpeakerPayload start;
@@ -210,7 +210,7 @@ public final class SpeakerScreen extends Screen {
 			return;
 		}
 		graphics.drawString(font, condition == 4 ? "間隔(秒)" : "何秒前から", left, 52, 0xFFE0E0E0);
-		graphics.drawString(font, condition == 4 ? "0で鳴らしません" : condition >= 5 ? "秒前(通過)" : condition < 2 ? "秒前(停車)" : "秒前(発車)",
+		graphics.drawString(font, condition == 4 ? "0で鳴らしません" : condition >= 5 ? "秒前(通過)" : condition < 2 ? "秒前(停車)" : "秒前(ドアが閉じる)",
 				left + 140, 52, 0xFFA0A0A0);
 		List<String> sounds = sounds();
 		for (int i = 0; i < sounds.size(); i++) {

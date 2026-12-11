@@ -30,6 +30,8 @@ public final class LookScreen extends Screen {
 	private String model;
 	private int mode;
 	private UUID link;
+	/** A departure board's platforms, the first being its link. */
+	private final List<UUID> platforms = new ArrayList<>();
 	private String kana;
 	private String romaji;
 	private int page;
@@ -40,6 +42,10 @@ public final class LookScreen extends Screen {
 		this.model = start.model();
 		this.mode = start.mode();
 		this.link = start.link();
+		if (!start.link().equals(LookPayload.NONE)) {
+			platforms.add(start.link());
+		}
+		platforms.addAll(start.more());
 		this.kana = start.kana();
 		this.romaji = start.romaji();
 	}
@@ -105,8 +111,53 @@ public final class LookScreen extends Screen {
 		return Component.translatable("msr3railmod.look.link_auto");
 	}
 
+	private LookPayload payload() {
+		if (start.kind() != LookPayload.BOARD) {
+			return new LookPayload(start.pos(), start.kind(), model, mode, link, kana, romaji, List.of());
+		}
+		return new LookPayload(start.pos(), start.kind(), model, mode,
+				platforms.isEmpty() ? LookPayload.NONE : platforms.get(0), kana, romaji,
+				platforms.size() > 1 ? List.copyOf(platforms.subList(1, platforms.size())) : List.of());
+	}
+
+	private static String platform(Marker marker) {
+		return marker instanceof StationMarker s ? s.station() + " " + s.platform() + "番線" : "";
+	}
+
+	/** A button for each platform; those ticked are all shown on the board. None ticked: the nearest. */
+	private void boardPlatforms(int bottom) {
+		var found = new java.util.LinkedHashMap<String, UUID>();
+		candidates().forEach(m -> found.putIfAbsent(platform(m), m.id()));
+		var ticked = platforms.stream().map(id -> platform(ClientTrack.NETWORK.marker(id))).toList();
+		List<String> names = List.copyOf(found.keySet());
+		int rows = Math.max(1, (bottom - 52) / 22);
+		page = Math.max(0, Math.min(page, (names.size() - 1) / rows));
+		for (int i = 0; i < rows && page * rows + i < names.size(); i++) {
+			String name = names.get(page * rows + i);
+			boolean on = ticked.contains(name);
+			addRenderableWidget(Button.builder(Component.literal((on ? "✔ " : "　 ") + name), b -> {
+				if (on) {
+					platforms.removeIf(id -> platform(ClientTrack.NETWORK.marker(id)).equals(name));
+				} else if (platforms.size() < LookPayload.MAX_LINKS) {
+					platforms.add(found.get(name));
+				}
+				send();
+			}).bounds(8, 24 + i * 22, 220, 20).build());
+		}
+		if (names.size() > rows) {
+			addRenderableWidget(Button.builder(Component.literal("<"), b -> {
+				page--;
+				rebuildWidgets();
+			}).bounds(8, bottom - 24, 108, 20).build()).active = page > 0;
+			addRenderableWidget(Button.builder(Component.literal(">"), b -> {
+				page++;
+				rebuildWidgets();
+			}).bounds(120, bottom - 24, 108, 20).build()).active = page < (names.size() - 1) / rows;
+		}
+	}
+
 	private void send() {
-		ClientPlayNetworking.send(new LookPayload(start.pos(), start.kind(), model, mode, link, kana, romaji));
+		ClientPlayNetworking.send(payload());
 		rebuildWidgets();
 	}
 
@@ -145,7 +196,14 @@ public final class LookScreen extends Screen {
 			}
 		}
 		int y = bottom;
-		if (hasLink()) {
+		if (start.kind() == LookPayload.BOARD) {
+			boardPlatforms(bottom);
+			addRenderableWidget(Button.builder(Component.literal(platforms.isEmpty() ? "ホーム: 自動(いちばん近いホーム)" : "すべて外して自動にする"), b -> {
+				platforms.clear();
+				send();
+			}).bounds(8, y, 220, 20).build());
+			y += 24;
+		} else if (hasLink()) {
 			addRenderableWidget(Button.builder(linkLabel(), b -> {
 				List<Marker> list = candidates();
 				int at = -1;
@@ -191,7 +249,7 @@ public final class LookScreen extends Screen {
 	public void onClose() {
 		// texts are sent once, when the screen closes
 		if (start.kind() == LookPayload.SIGN) {
-			ClientPlayNetworking.send(new LookPayload(start.pos(), start.kind(), model, mode, link, kana, romaji));
+			ClientPlayNetworking.send(payload());
 		}
 		super.onClose();
 	}

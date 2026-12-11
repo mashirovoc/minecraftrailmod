@@ -10,6 +10,8 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 
 /**
@@ -20,6 +22,8 @@ import java.util.UUID;
 public final class MachineEntity extends BlockEntity {
 	private String model = "";
 	private UUID link;
+	/** Further platforms a departure board shows besides the one linked. */
+	private List<UUID> more = List.of();
 	private String kana = "";
 	private String romaji = "";
 	private CompoundTag info = new CompoundTag();
@@ -52,6 +56,15 @@ public final class MachineEntity extends BlockEntity {
 
 	public void setLink(UUID next) {
 		link = next;
+		setChanged();
+	}
+
+	public List<UUID> more() {
+		return more;
+	}
+
+	public void setMore(List<UUID> next) {
+		more = List.copyOf(next);
 		setChanged();
 	}
 
@@ -91,6 +104,11 @@ public final class MachineEntity extends BlockEntity {
 		super.loadAdditional(tag, registries);
 		model = tag.getString("model");
 		link = tag.hasUUID("link") ? tag.getUUID("link") : null;
+		List<UUID> read = new ArrayList<>();
+		for (int i = 0; tag.hasUUID("more" + i); i++) {
+			read.add(tag.getUUID("more" + i));
+		}
+		more = List.copyOf(read);
 		kana = tag.getString("kana");
 		romaji = tag.getString("romaji");
 		info = tag.getCompound("info");
@@ -102,6 +120,9 @@ public final class MachineEntity extends BlockEntity {
 		tag.putString("model", model);
 		if (link != null) {
 			tag.putUUID("link", link);
+		}
+		for (int i = 0; i < more.size(); i++) {
+			tag.putUUID("more" + i, more.get(i));
 		}
 		tag.putString("kana", kana);
 		tag.putString("romaji", romaji);

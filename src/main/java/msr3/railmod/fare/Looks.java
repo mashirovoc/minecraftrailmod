@@ -100,7 +100,7 @@ public final class Looks {
 		}
 		int mode = state.getBlock() instanceof GateBlock ? state.getValue(GateBlock.MODE).ordinal() : -1;
 		ServerPlayNetworking.send(player, new LookPayload(pos, kindOf(state), entity.model(), mode,
-				entity.link() == null ? LookPayload.NONE : entity.link(), entity.kana(), entity.romaji()));
+				entity.link() == null ? LookPayload.NONE : entity.link(), entity.kana(), entity.romaji(), entity.more()));
 		return true;
 	}
 
@@ -142,6 +142,10 @@ public final class Looks {
 			}
 		}
 		entity.setModel(look.model());
+		if (kind == LookPayload.BOARD) {
+			entity.setMore(look.more().stream()
+					.filter(id -> NetworkData.get(level).network().marker(id) instanceof StationMarker).toList());
+		}
 		if (kind == LookPayload.DOOR || kind == LookPayload.SIGNAL || kind == LookPayload.SIGN
 				|| kind == LookPayload.BOARD) {
 			entity.setLink(link);
