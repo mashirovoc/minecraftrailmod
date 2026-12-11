@@ -83,6 +83,20 @@ class TrainTest {
 	}
 
 	@Test
+	void aTrainDrawingOutOfItsPlatformIsLeavingNotPassing() {
+		Train train = Train.dispatch(network, formation(4), calls(a, b, depot), SETTINGS);
+		var here = (StationMarker) network.marker(a);
+		assertFalse(train.leaving(network, here));
+		for (int i = 0; i < 20 * 300 && train.reached() == 0; i++) {
+			train.tick(network, 0.05, 0);
+		}
+		for (int i = 0; i < 20 * 300 && train.phase() != Train.Phase.RUNNING; i++) {
+			train.tick(network, 0.05, 0);
+		}
+		assertTrue(train.leaving(network, here));
+	}
+
+	@Test
 	void aDriverWhoRunsPastAStopGoesOnToTheNextWithoutBeingPulledBack() {
 		Train train = Train.dispatch(network, formation(2), calls(a, b, depot), SETTINGS);
 		train.setManual(true, 5);

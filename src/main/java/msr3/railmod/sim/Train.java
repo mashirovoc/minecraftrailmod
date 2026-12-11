@@ -716,6 +716,15 @@ public final class Train {
 		return route;
 	}
 
+	/**
+	 * Whether the last stop it made was at this platform: a train still drawing out of it is leaving, not running
+	 * through.
+	 */
+	public boolean leaving(TrackNetwork network, StationMarker platform) {
+		return index > 0 && network.marker(calls.get(Math.min(index, calls.size()) - 1).target()) instanceof StationMarker s
+				&& s.station().equals(platform.station()) && s.platform().equals(platform.platform());
+	}
+
 	/** Number of calls already reached. */
 	public int reached() {
 		return index;

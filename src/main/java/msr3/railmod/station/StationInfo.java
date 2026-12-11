@@ -342,6 +342,9 @@ public final class StationInfo {
 				}
 				continue;
 			}
+			if (train.leaving(network, platform)) {
+				continue;
+			}
 			for (var marker : network.markers()) {
 				if (marker instanceof StationMarker s && s.station().equals(platform.station())
 						&& s.platform().equals(platform.platform())) {

@@ -150,7 +150,7 @@ public final class SpeakerEntity extends BlockEntity {
 			if (!(network.marker(stop) instanceof StationMarker at) || !at.station().equals(platform.station())
 					|| !at.platform().equals(platform.platform())) {
 				// not stopping here: does it run through this platform?
-				double eta = passes(network, train, platform, now);
+				double eta = train.leaving(network, platform) ? Train.NEVER : passes(network, train, platform, now);
 				if (eta <= lead(config, "passAnnounce") && done.add(call + ":p")) {
 					play(level, sounds("passAnnounce"));
 				}
