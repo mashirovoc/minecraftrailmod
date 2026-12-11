@@ -91,6 +91,49 @@ public final class StationInfo {
 		return tag;
 	}
 
+	/**
+	 * For route maps, line signs and direction signs: one of the lines through the station (picked by 'variant'),
+	 * its stations, and where trains from this platform go.
+	 */
+	public static CompoundTag guide(ServerLevel level, UUID link, int variant) {
+		CompoundTag tag = new CompoundTag();
+		NetworkData data = NetworkData.get(level);
+		if (link == null || !(data.network().marker(link) instanceof StationMarker platform)) {
+			return tag;
+		}
+		tag.putString("station", platform.station());
+		tag.putString("platform", platform.platform());
+		tag.putInt("variant", variant);
+		List<Line> through = data.lines().values().stream().filter(l -> l.stations().contains(platform.station()))
+				.sorted(Comparator.comparing(Line::name)).toList();
+		if (!through.isEmpty()) {
+			Line line = through.get(variant % through.size());
+			tag.putString("line", line.name());
+			tag.putString("symbol", line.symbol());
+			tag.putInt("color", line.color());
+			tag.putInt("index", line.stations().indexOf(platform.station()));
+			ListTag stations = new ListTag();
+			for (String name : line.stations()) {
+				stations.add(net.minecraft.nbt.StringTag.valueOf(name));
+			}
+			tag.put("stations", stations);
+		}
+		// where the trains leaving this platform end up
+		var towards = new java.util.LinkedHashSet<String>();
+		for (Service service : data.services().values()) {
+			List<Stop> stops = service.stops().stream().filter(s -> !s.pass()).toList();
+			for (int i = 0; i + 1 < stops.size(); i++) {
+				if (samePlatform(data, stops.get(i).platform(), platform)
+						&& data.network().marker(stops.get(stops.size() - 1).platform()) instanceof StationMarker last
+						&& !last.station().equals(platform.station())) {
+					towards.add(last.station());
+				}
+			}
+		}
+		tag.putString("towards", String.join("・", towards.stream().limit(3).toList()));
+		return tag;
+	}
+
 	private static List<TimetableCalculator.Entry> entries(ServerLevel level, NetworkData data, Service service) {
 		Cache cache = CACHE.get(level.dimension());
 		if (cache == null || cache.revision() != data.revision()) {

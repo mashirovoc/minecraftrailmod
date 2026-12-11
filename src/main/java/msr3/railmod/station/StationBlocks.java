@@ -25,6 +25,9 @@ public final class StationBlocks {
 	public static final Block BOARD_B = block("departure_board_b", StationBlock.Type.BOARD_B);
 	public static final Block PLATFORM_DOOR = block("platform_door", StationBlock.Type.DOOR);
 	public static final Block SIGNAL_HEAD = block("signal_head", StationBlock.Type.SIGNAL);
+	public static final Block ROUTE_MAP = block("route_map", StationBlock.Type.ROUTE_MAP);
+	public static final Block LINE_SIGN = block("line_sign", StationBlock.Type.LINE_SIGN);
+	public static final Block WAY_SIGN = block("way_sign", StationBlock.Type.WAY_SIGN);
 	/** No item: placed and removed together with its door. */
 	public static final Block PLATFORM_DOOR_PART = Registry.register(BuiltInRegistries.BLOCK,
 			ResourceLocation.fromNamespaceAndPath(RailMod.MOD_ID, "platform_door_part"),
@@ -36,7 +39,7 @@ public final class StationBlocks {
 	public static final BlockEntityType<MachineEntity> ENTITY = Registry.register(BuiltInRegistries.BLOCK_ENTITY_TYPE,
 			ResourceLocation.fromNamespaceAndPath(RailMod.MOD_ID, "station"),
 			FabricBlockEntityTypeBuilder.create((pos, state) -> new MachineEntity(StationBlocks.ENTITY, pos, state),
-					SIGN_A, SIGN_B, BOARD_A, BOARD_B, PLATFORM_DOOR, SIGNAL_HEAD).build());
+					SIGN_A, SIGN_B, BOARD_A, BOARD_B, PLATFORM_DOOR, SIGNAL_HEAD, ROUTE_MAP, LINE_SIGN, WAY_SIGN).build());
 
 	private StationBlocks() {
 	}

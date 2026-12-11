@@ -42,7 +42,12 @@ import java.util.UUID;
  */
 public final class StationBlock extends Block implements EntityBlock, BuilderBlock {
 	public enum Type implements StringRepresentable {
-		SIGN_A, SIGN_B, BOARD_A, BOARD_B, DOOR, SIGNAL;
+		SIGN_A, SIGN_B, BOARD_A, BOARD_B, DOOR, SIGNAL, ROUTE_MAP, LINE_SIGN, WAY_SIGN;
+
+		/** A guide sign: a click (not sneaking) changes which line it shows, or where its arrow points. */
+		public boolean guide() {
+			return this == ROUTE_MAP || this == LINE_SIGN || this == WAY_SIGN;
+		}
 
 		public static final com.mojang.serialization.Codec<Type> CODEC = StringRepresentable.fromEnum(Type::values);
 
@@ -120,7 +125,7 @@ public final class StationBlock extends Block implements EntityBlock, BuilderBlo
 	protected VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
 		Direction facing = state.getValue(BlockStateProperties.HORIZONTAL_FACING);
 		return switch (type) {
-			case SIGN_A, SIGN_B, BOARD_A, BOARD_B -> box(facing, 0, 4, 12, 16, 16, 16);
+			case SIGN_A, SIGN_B, BOARD_A, BOARD_B, ROUTE_MAP, LINE_SIGN, WAY_SIGN -> box(facing, 0, 4, 12, 16, 16, 16);
 			case DOOR -> box(facing, 0, 0, 6, 16, 24, 10);
 			case SIGNAL -> box(facing, 6, 0, 6, 10, 16, 10);
 		};
@@ -139,6 +144,12 @@ public final class StationBlock extends Block implements EntityBlock, BuilderBlo
 			net.minecraft.world.phys.BlockHitResult hit) {
 		if (player instanceof ServerPlayer serverPlayer && player.isShiftKeyDown()) {
 			Looks.open(serverPlayer, pos, state);
+		} else if (player instanceof ServerPlayer builder && type.guide()
+				&& msr3.railmod.permission.RailPermissions.can(builder, msr3.railmod.permission.RailPermissions.TRACK_EDIT)
+				&& level.getBlockEntity(pos) instanceof MachineEntity entity) {
+			// these have no pack models: the model field keeps which line or arrow is chosen
+			entity.setModel(Integer.toString((variant(entity) + 1) % 60));
+			refresh(builder.serverLevel(), pos, entity);
 		}
 		return InteractionResult.SUCCESS;
 	}
@@ -169,6 +180,14 @@ public final class StationBlock extends Block implements EntityBlock, BuilderBlo
 		}
 	}
 
+	private static int variant(MachineEntity entity) {
+		try {
+			return Math.max(0, Integer.parseInt(entity.model()));
+		} catch (NumberFormatException e) {
+			return 0;
+		}
+	}
+
 	/** The marker this block follows: the one set by hand, else the nearest. */
 	public UUID effectiveLink(ServerLevel level, BlockPos pos, MachineEntity entity) {
 		if (entity.link() != null) {
@@ -186,6 +205,7 @@ public final class StationBlock extends Block implements EntityBlock, BuilderBlo
 		UUID link = effectiveLink(level, pos, entity);
 		switch (type) {
 			case SIGN_A, SIGN_B -> entity.setInfo(StationInfo.sign(level, link));
+			case ROUTE_MAP, LINE_SIGN, WAY_SIGN -> entity.setInfo(StationInfo.guide(level, link, variant(entity)));
 			case BOARD_A, BOARD_B -> entity.setInfo(StationInfo.board(level, link));
 			case DOOR -> {
 				boolean open = StationInfo.doorsOpen(level, link);

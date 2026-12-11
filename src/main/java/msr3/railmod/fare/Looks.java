@@ -84,7 +84,7 @@ public final class Looks {
 			return switch (block.type()) {
 				case DOOR -> LookPayload.DOOR;
 				case SIGNAL -> LookPayload.SIGNAL;
-				case SIGN_A, SIGN_B -> LookPayload.SIGN;
+				case SIGN_A, SIGN_B, ROUTE_MAP, LINE_SIGN, WAY_SIGN -> LookPayload.SIGN;
 				case BOARD_A, BOARD_B -> LookPayload.BOARD;
 			};
 		}

@@ -322,5 +322,8 @@
   "item.msr3railmod.wire_tool": "Overhead Wire Tool",
   "msr3railmod.tool.built": "Built %s m",
   "msr3railmod.tool.removed": "Removed %s",
-  "msr3railmod.tool.bed_block": "Bed block: %s"
+  "msr3railmod.tool.bed_block": "Bed block: %s",
+  "block.msr3railmod.route_map": "Route Map",
+  "block.msr3railmod.line_sign": "Line Sign",
+  "block.msr3railmod.way_sign": "Direction Sign"
 }

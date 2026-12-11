@@ -322,5 +322,8 @@
   "item.msr3railmod.wire_tool": "架線ツール",
   "msr3railmod.tool.built": "%sm 作りました",
   "msr3railmod.tool.removed": "%s本を消しました",
-  "msr3railmod.tool.bed_block": "敷くブロック: %s"
+  "msr3railmod.tool.bed_block": "敷くブロック: %s",
+  "block.msr3railmod.route_map": "路線図",
+  "block.msr3railmod.line_sign": "路線看板",
+  "block.msr3railmod.way_sign": "方面案内看板"
 }

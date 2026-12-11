@@ -79,6 +79,16 @@ public final class StationRenderer implements BlockEntityRenderer<MachineEntity>
 					Displays.boardB(matrices, consumers, font, 1.62, entity.info());
 				}
 			}
+			case ROUTE_MAP, LINE_SIGN, WAY_SIGN -> {
+				matrices.translate(0, 0, 0.35);
+				if (block.type() == StationBlock.Type.ROUTE_MAP) {
+					GuideSigns.routeMap(matrices, consumers, font, full, entity.info());
+				} else if (block.type() == StationBlock.Type.LINE_SIGN) {
+					GuideSigns.lineSign(matrices, consumers, font, full, entity.info());
+				} else {
+					GuideSigns.waySign(matrices, consumers, font, full, entity.info());
+				}
+			}
 			case DOOR -> door(entity, state, partialTick, matrices, consumers, light);
 			case SIGNAL -> signal(entity, matrices, consumers, light);
 		}
