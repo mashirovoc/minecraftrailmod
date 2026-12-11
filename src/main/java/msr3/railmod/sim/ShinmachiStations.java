@@ -28,6 +28,10 @@ import java.util.UUID;
 
 /** The stations of the Shinagawa - Yokohama demo: paving, boards, guide signs, announcements, passengers. */
 final class ShinmachiStations {
+	private static final int SHINMACHI = 2;
+	/** Platforms 1 to 4: Horinouchi up, Shin-Zushi, Misakiguchi, Horinouchi down. */
+	private static final String[] SHINMACHI_TUNES = {"19", "16", "14", "12"};
+
 	private ShinmachiStations() {
 	}
 
@@ -141,12 +145,51 @@ final class ShinmachiStations {
 		put(config, "depart");
 		config.putInt("approachSec", 30);
 		config.putInt("approachMelodySec", 20);
+		if (side.station().equals(ShinmachiLayout.NAMES[SHINMACHI])) {
+			shinmachiTune(config, side);
+		}
 		config.putInt("departMelodySec", 6);
 		put(config, "passWarn", "33");
 		config.putInt("volume", 70);
 		config.putInt("range", 48);
 		config.putUUID("link", side.id());
 		speaker.setConfig(config);
+	}
+
+	/** Shinmachi has a tune of its own for each of its four platforms, begun well ahead of the train. */
+	private static void shinmachiTune(CompoundTag config, StationMarker side) {
+		int platform = List.of("1", "2", "3", "4").indexOf(side.platform());
+		if (platform >= 0) {
+			put(config, "approachMelody", SHINMACHI_TUNES[platform]);
+			config.putInt("approachMelodySec", 50);
+		}
+	}
+
+	/**
+	 * Gives the Shinmachi speakers of a world made before their tunes were chosen those tunes. Only speakers still
+	 * playing the earlier stand-in are touched, so that settings made since stay.
+	 */
+	static void retune(ServerLevel level, int x, int y, int z) {
+		var network = NetworkData.get(level).network();
+		for (KeikyuLayout.Platform p : ShinmachiLayout.PLATFORMS) {
+			if (!p.station().equals(ShinmachiLayout.NAMES[SHINMACHI])) {
+				continue;
+			}
+			int c = x + (p.x0() + p.x1()) / 2;
+			for (int edge : new int[] {z + p.z0() + 1, z + p.z1() - 1}) {
+				for (int at : new int[] {-50, 50}) {
+					if (level.getBlockEntity(new BlockPos(c + at, y + 3, edge)) instanceof SpeakerEntity speaker
+							&& speaker.config().hasUUID("link")
+							&& network.marker(speaker.config().getUUID("link")) instanceof StationMarker side
+							&& speaker.config().getList("approachMelody", net.minecraft.nbt.Tag.TAG_STRING).toString()
+									.equals("[\"京急/32\"]")) {
+						CompoundTag config = speaker.config().copy();
+						shinmachiTune(config, side);
+						speaker.setConfig(config);
+					}
+				}
+			}
+		}
 	}
 
 	/** Only the sounds the pack really has. */
