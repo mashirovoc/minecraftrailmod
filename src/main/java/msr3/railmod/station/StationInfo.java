@@ -349,7 +349,9 @@ public final class StationInfo {
 		var network = data.network();
 		double now = TrainManager.now();
 		for (Train train : TrainManager.trains(level)) {
-			if (train.shunting() || train.phase() != Train.Phase.RUNNING || train.speed() < 0.5) {
+			// a set being moved is warned of only on its way in
+			if (train.shunting() && !samePlatform(data, train.currentStop(), platform)
+					|| train.phase() != Train.Phase.RUNNING || train.speed() < 0.5) {
 				continue;
 			}
 			if (samePlatform(data, train.currentStop(), platform)) {
