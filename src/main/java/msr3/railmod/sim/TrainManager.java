@@ -31,6 +31,8 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -53,6 +55,14 @@ public final class TrainManager {
 		UUID driver;
 		boolean deadlockLogged;
 		double heldAtStop;
+		/** Set while carrying another formation that will divide off. */
+		Split split;
+		/** Set while on the way to couple onto another train. */
+		Join join;
+		/** Seconds stood waiting for the half to couple with. */
+		double waitedToJoin;
+		/** The other formations in this train. */
+		final Set<UUID> carries = new HashSet<>();
 		/** For a waiting train: the depot marker as it was when the train was put there. */
 		Marker placedAt;
 
@@ -68,6 +78,15 @@ public final class TrainManager {
 				}
 			}
 		}
+	}
+
+	/** Where a train divides: 'first' is the front half's formation as registered, 'second' the one carried. */
+	record Split(String station, String platform, Formation first, Formation second, List<Train.Call> firstCalls,
+			List<Train.Call> secondCalls) {
+	}
+
+	/** Where a train couples onto the one of formation 'onto'; call is that stop's place among its calls. */
+	record Join(UUID onto, String station, String platform, int call) {
 	}
 
 	private static final Map<ResourceKey<Level>, Map<UUID, Running>> TRAINS = new HashMap<>();
@@ -139,6 +158,105 @@ public final class TrainManager {
 		return running.train.phase() == Train.Phase.WAITING && running.train.formation().depot().equals(depot);
 	}
 
+	/** A train that is to divide or couple on the way. */
+	static void add(ServerLevel level, Train train, Split split, Join join) {
+		add(level, train);
+		Running running = of(level).get(train.formation().id());
+		running.split = split;
+		running.join = join;
+		if (split != null) {
+			Running second = of(level).remove(split.second().id());
+			if (second != null) {
+				second.discardCars();
+			}
+			running.carries.add(split.second().id());
+		}
+	}
+
+	private static boolean carried(ServerLevel level, UUID formation) {
+		return of(level).values().stream().anyMatch(r -> r.carries.contains(formation));
+	}
+
+	private static boolean standsAt(TrackNetwork network, Train train, String station, String platform) {
+		return (train.phase() == Train.Phase.DOORS_OPEN || train.phase() == Train.Phase.DOORS_CLOSING)
+				&& network.marker(train.currentStop()) instanceof StationMarker s && s.station().equals(station)
+				&& s.platform().equals(platform);
+	}
+
+	/** A train of a new shape takes over the car entities that are already there, riders and all. */
+	private static Running take(ServerLevel level, Train train, List<CarEntity> cars) {
+		Running next = new Running(train);
+		for (int i = 0; i < next.cars.length && i < cars.size(); i++) {
+			next.cars[i] = cars.get(i);
+		}
+		of(level).put(train.formation().id(), next);
+		return next;
+	}
+
+	/** Divides and couples the trains that have got to where they do. */
+	private static void couple(ServerLevel level, TrackNetwork network) {
+		for (Running running : List.copyOf(of(level).values())) {
+			Train train = running.train;
+			Split split = running.split;
+			if (split != null && train.phase() == Train.Phase.DOORS_OPEN
+					&& standsAt(network, train, split.station(), split.platform())) {
+				Train[] halves = Coupling.split(network, train, split.first().cars(), split.first(), split.firstCalls(),
+						split.second(), split.secondCalls(), settings());
+				if (halves != null) {
+					int count = split.first().cars();
+					List<CarEntity> cars = java.util.Arrays.asList(running.cars);
+					take(level, halves[0], Coupling.frontFirst(train, cars.subList(0, count)));
+					take(level, halves[1], Coupling.frontFirst(train, cars.subList(count, cars.size())));
+				}
+				running.split = null;
+				continue;
+			}
+			Join join = running.join;
+			if (join == null || !of(level).containsKey(train.formation().id())) {
+				continue;
+			}
+			Running onto = of(level).get(join.onto());
+			boolean out = onto != null && onto.train.phase() != Train.Phase.WAITING;
+			int meets = out ? Coupling.callAt(network, onto.train.calls(), join.station(), join.platform(), Double.NEGATIVE_INFINITY) : -1;
+			boolean gone = out && !standsAt(network, onto.train, join.station(), join.platform()) && meets >= 0 && onto.train.reached() > meets;
+			running.waitedToJoin = train.speed() == 0 && !(out && standsAt(network, onto.train, join.station(), join.platform()))
+					&& train.phase() != Train.Phase.DOORS_CLOSING ? running.waitedToJoin + elapsed : 0;
+			if (gone || running.waitedToJoin > 600) {
+				// the other half is not coming: carry on alone
+				running.join = null;
+				train.stopAsPlanned();
+				train.await(false);
+				continue;
+			}
+			boolean there = out && standsAt(network, onto.train, join.station(), join.platform());
+			boolean arrived = train.reached() == join.call() + 1 && standsAt(network, train, join.station(), join.platform());
+			if (arrived) {
+				train.await(true);
+				if (there) {
+					Train whole = Coupling.merge(network, onto.train, train, settings());
+					if (whole != null) {
+						List<CarEntity> cars = new ArrayList<>(Coupling.frontFirst(onto.train, java.util.Arrays.asList(onto.cars)));
+						cars.addAll(Coupling.frontFirst(train, java.util.Arrays.asList(running.cars)));
+						of(level).remove(train.formation().id());
+						Running next = take(level, whole, cars);
+						next.carries.addAll(onto.carries);
+						next.carries.add(train.formation().id());
+					}
+				}
+				continue;
+			}
+			if (there) {
+				onto.train.await(true);
+			}
+			if (train.phase() == Train.Phase.RUNNING && train.reached() == join.call()) {
+				if (!there || !Coupling.closeUp(train, onto.train)) {
+					// wait well short of the platform until the front half is standing there
+					train.stopShort(train.formation().length() + (onto == null ? 160 : onto.train.formation().length()) + 40, false);
+				}
+			}
+		}
+	}
+
 	static void add(ServerLevel level, Train train) {
 		UUID id = train.formation().id();
 		of(level).values().removeIf(r -> {
@@ -172,7 +290,7 @@ public final class TrainManager {
 			return outdated;
 		});
 		for (Formation formation : data.formations().values()) {
-			if (of(level).containsKey(formation.id()) || of(level).values().stream()
+			if (of(level).containsKey(formation.id()) || carried(level, formation.id()) || of(level).values().stream()
 					.anyMatch(r -> r.train.formation().depot().equals(formation.depot()))) {
 				continue;
 			}
@@ -191,7 +309,7 @@ public final class TrainManager {
 
 	/** Whether the formation is in service (not merely standing in its depot). */
 	public static boolean isOut(ServerLevel level, UUID formation) {
-		return train(level, formation) != null;
+		return train(level, formation) != null || carried(level, formation);
 	}
 
 	/** Removes the train from the track and puts it back in its depot. */
@@ -259,8 +377,15 @@ public final class TrainManager {
 				}
 			}
 		}
+		couple(level, network);
 		// back in the depot: the cars stay and wait there
 		for (UUID id : finished) {
+			// a coupled set goes in as its own cars only
+			Running ending = of(level).get(id);
+			if (ending != null && !ending.carries.isEmpty()) {
+				recall(level, id);
+				continue;
+			}
 			Formation formation = NetworkData.get(level).formations().get(id);
 			Train train = formation == null ? null : Train.waiting(network, formation, settings());
 			if (train != null && canPlace(level, train)) {
@@ -324,6 +449,9 @@ public final class TrainManager {
 				car = null;
 			}
 			if (car != null) {
+				// the cars change places and ends when a train divides or couples
+				car.setCarLength((float) train.formation().units().get(i).spec().carLength());
+				car.setModel(train.formation().units().get(i).model(), train.formation().units().get(i).reversed());
 				car.setPos(p.x(), p.y(), p.z());
 				car.setHeading(yaw, pitch);
 				car.setYRot(yaw);

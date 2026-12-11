@@ -346,7 +346,7 @@
   "msr3railmod.walk.rate": "This many a minute: %s",
   "msr3railmod.walk.no_point": "Aim at a point of a walking line",
   "msr3railmod.walk.marked": "Marked",
-  "block.msr3railmod.escalator": "Escalator",
+  "block.msr3railmod.escalator": "Escalator / Walkway",
   "block.msr3railmod.elevator_floor": "Lift Floor",
   "msr3railmod.lift.up": "Now going up",
   "msr3railmod.lift.down": "Now going down",
@@ -355,5 +355,6 @@
   "msr3railmod.lift.tied": "Button tied to %s",
   "msr3railmod.lift.no_floor": "No lift floor to call",
   "msr3railmod.lift.here": "The cab is here",
-  "msr3railmod.lift.called": "Cab called"
+  "msr3railmod.lift.called": "Cab called",
+  "msr3railmod.lift.too_wide": "An escalator is at most two wide"
 }

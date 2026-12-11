@@ -262,6 +262,72 @@ public final class Train {
 		return heading.dot(wanted) < 0 && current.position(here.s()).distance(other.position(stop.s())) <= 15;
 	}
 
+	/** Where this train stops short of the planned place, as a distance of the route; NaN when it does not. */
+	private double shortOf = Double.NaN;
+	/** Set while only waiting there (for the train in front to arrive), not to be taken as the stop. */
+	private boolean holding;
+	/** Keeps the doors open for the other half of the train. */
+	private boolean awaiting;
+	private UUID partner;
+	private static final double MOST_AWAITED = 600;
+
+	/**
+	 * Stops 'metres' before the planned place. With arrive, that is the stop; without, the train only waits there.
+	 */
+	public void stopShort(double metres, boolean arrive) {
+		shortOf = route.length() - metres;
+		holding = !arrive;
+	}
+
+	/** Goes back to stopping at the planned place. */
+	public void stopAsPlanned() {
+		shortOf = Double.NaN;
+		holding = false;
+		partner = null;
+	}
+
+	/** The train whose track this one may enter, being about to couple with it. */
+	public void coupleWith(UUID formation) {
+		partner = formation;
+	}
+
+	public void await(boolean on) {
+		awaiting = on;
+	}
+
+	private double goal() {
+		return Double.isNaN(shortOf) ? route.length() : shortOf;
+	}
+
+	/** Distance along the route of the train's centre. */
+	public double position() {
+		return u;
+	}
+
+	/**
+	 * A train standing with its doors open, its centre at a point of the track facing the way it will go: half of
+	 * a train just divided, or two just coupled. The first call is the stop it stands at.
+	 */
+	public static Train standing(TrackNetwork network, Formation formation, List<Call> calls, RoutePoint centre,
+			Settings settings) {
+		Route route = RoutePlanner.standing(network, centre, formation.length() / 2);
+		if (route == null || calls.isEmpty()) {
+			return null;
+		}
+		Train train = new Train(formation, calls, settings);
+		train.start(network, route);
+		train.index = 1;
+		train.phase = Phase.DOORS_OPEN;
+		train.waited = DOOR_DELAY;
+		train.timer = settings.minDwellSeconds() + CLOSING_SECONDS;
+		train.reverses = train.leavesBackwards(network);
+		return train;
+	}
+
+	public List<Call> calls() {
+		return calls;
+	}
+
 	private static final double MOST_HELD = 30;
 	private double hold;
 	private double heldFor;
@@ -288,6 +354,9 @@ public final class Train {
 				}
 				timer -= dt;
 				waited += dt;
+				if (awaiting && waited < MOST_AWAITED) {
+					return;
+				}
 				// people still getting on keep the doors, but not for ever
 				if (hold > 0 && heldFor < MOST_HELD) {
 					hold -= dt;
@@ -375,7 +444,7 @@ public final class Train {
 
 	private void run(TrackNetwork network, double dt, double now) {
 		movingOff -= dt;
-		double target = Motion.speed(profile, vehicle, route.length(), u, speed, dt);
+		double target = Motion.speed(profile, vehicle, goal(), u, speed, dt);
 		// signals: brake to the next one's speed, and keep to the last one's
 		double signalled = Math.min(sectionLimit, Double.isInfinite(authority.distance()) ? Double.POSITIVE_INFINITY
 				: Math.sqrt(signalSpeed * signalSpeed
@@ -400,7 +469,7 @@ public final class Train {
 		// never slows harder than the emergency brake, e.g. when taking over from a driver
 		speed = Math.max(target, speed - 1.3 * dt);
 		moveForward(speed * dt);
-		if (route.length() - u <= Motion.ARRIVED) {
+		if (goal() - u <= Motion.ARRIVED && !holding) {
 			arrive(network);
 		}
 	}
@@ -414,7 +483,9 @@ public final class Train {
 	}
 
 	private void arrive(TrackNetwork network) {
-		u = manual ? u : Math.max(u, route.length());
+		u = manual ? u : Math.max(u, goal());
+		shortOf = Double.NaN;
+		holding = false;
 		speed = 0;
 		released = false;
 		release = -1;
@@ -538,7 +609,7 @@ public final class Train {
 		boolean standing = phase == Phase.WAITING || phase == Phase.DOORS_OPEN;
 		return new SignalSystem.Occupant(formation.id(), lookahead, u, formation.length() / 2,
 				standing ? Double.NEGATIVE_INFINITY
-						: vehicle.maxSpeed() * vehicle.maxSpeed() / (2 * vehicle.deceleration()));
+						: vehicle.maxSpeed() * vehicle.maxSpeed() / (2 * vehicle.deceleration()), partner);
 	}
 
 	public SignalSystem.Authority authority() {

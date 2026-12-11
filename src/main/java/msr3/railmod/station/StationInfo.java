@@ -201,11 +201,29 @@ public final class StationInfo {
 				for (var departure : service.departures()) {
 					int time = departure.time() + offset;
 					if (time >= now - 20 && time < now + 6 * 3600) {
+						// where it runs coupled, it is shown with the train it is part of
+						if (inside(data, service, departure, at)) {
+							continue;
+						}
+						String to = destination;
+						int extra = 0;
+						for (Service other : data.services().values()) {
+							for (var half : other.departures()) {
+								if (half.with().equals(departure.id()) && inside(data, other, half, at(data, other, platform))) {
+									var second = data.formations().get(half.formation());
+									extra += second == null ? 0 : second.cars();
+									var last = other.stops().get(other.stops().size() - 1).platform();
+									if (data.network().marker(last) instanceof StationMarker end && !end.station().equals(destination)) {
+										to += "・" + end.station();
+									}
+								}
+							}
+						}
 						var formation = data.formations().get(departure.formation());
 						var out = TrainManager.train(level, departure.formation());
 						int delay = out == null ? 0 : (int) Math.round(out.delay() / 60);
-						rows.add(new Row(time, platform.platform(), service, destination,
-								formation == null ? 0 : formation.cars(), delay));
+						rows.add(new Row(time, platform.platform(), service, to,
+								(formation == null ? 0 : formation.cars()) + extra, delay));
 					}
 				}
 			}
@@ -239,6 +257,32 @@ public final class StationInfo {
 		tag.putInt("coming", coming);
 		tag.putBoolean("closing", closing);
 		return tag;
+	}
+
+	/** The place of the platform among the service's stops, or -1. */
+	private static int at(NetworkData data, Service service, StationMarker platform) {
+		List<Stop> stops = service.stops().stream().filter(s -> !s.pass()).toList();
+		for (int i = stops.size() - 1; i >= 0; i--) {
+			if (samePlatform(data, stops.get(i).platform(), platform)) {
+				return i;
+			}
+		}
+		return -1;
+	}
+
+	/** Whether at its stop 'at' this departure runs as a part of the one it is coupled with. */
+	private static boolean inside(NetworkData data, Service service, msr3.railmod.schedule.Departure departure, int at) {
+		if (at < 0) {
+			return false;
+		}
+		for (Service other : data.services().values()) {
+			if (other.departures().stream().anyMatch(d -> d.id().equals(departure.with()))) {
+				var shared = msr3.railmod.sim.Coupling.shared(data.network(), other.stops(), service.stops());
+				long stops = service.stops().stream().filter(s -> !s.pass()).count();
+				return shared != null && (shared.split() ? at < shared.count() : at >= stops - shared.count());
+			}
+		}
+		return false;
 	}
 
 	/** Seconds ahead a board starts saying that a train is coming. */

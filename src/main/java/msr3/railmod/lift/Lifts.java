@@ -359,28 +359,36 @@ public final class Lifts {
 		}
 		var facing = state.getValue(EscalatorBlock.FACING);
 		boolean down = state.getValue(EscalatorBlock.DOWN);
-		BlockPos bottom = pos;
-		for (int i = 0; i < REACH && isStep(level, bottom.relative(facing, -1).below(), facing); i++) {
-			bottom = bottom.relative(facing, -1).below();
+		EscalatorBlock block = (EscalatorBlock) state.getBlock();
+		BlockPos start = pos;
+		for (int i = 0; i < REACH && block.before(level, start, facing) != null; i++) {
+			start = block.before(level, start, facing);
 		}
-		int steps = 1;
-		while (steps < REACH && isStep(level, bottom.relative(facing, steps).above(steps), facing)) {
-			steps++;
+		StringBuilder shape = new StringBuilder();
+		int index = 0;
+		for (BlockPos at = start; at != null && shape.length() < REACH * 2;) {
+			BlockPos next = block.next(level, at, facing);
+			if (at.equals(pos)) {
+				index = shape.length();
+			}
+			shape.append(next == null ? level.getBlockState(at).getValue(EscalatorBlock.FLAT) ? 'F' : 'S'
+					: next.getY() > at.getY() ? 'U' : 'F');
+			at = next;
 		}
-		double along = (player.getX() - bottom.getX() - 0.5) * facing.getStepX()
-				+ (player.getZ() - bottom.getZ() - 0.5) * facing.getStepZ() + 0.5;
+		double dx = player.getX() - pos.getX() - 0.5;
+		double dz = player.getZ() - pos.getZ() - 0.5;
+		double along = index + dx * facing.getStepX() + dz * facing.getStepZ() + 0.5;
 		// at the end it carries towards there is nothing left to ride
-		if (down ? along < 0.3 : along > steps - 0.3) {
+		if (down ? along < 0.3 : along > shape.length() - 0.3) {
 			return;
 		}
+		var right = facing.getClockWise();
+		double aside = dx * right.getStepX() + dz * right.getStepZ();
 		EscalatorRide ride = new EscalatorRide(RIDE, level);
-		ride.set(bottom, facing, steps, (float) Math.max(0, Math.min(steps, along)), down);
+		ride.set(start, facing, shape.toString(), (float) Math.max(0, Math.min(shape.length(), along)),
+				(float) Math.max(-0.35, Math.min(0.35, aside)), down);
 		level.addFreshEntity(ride);
 		player.startRiding(ride, true);
 	}
 
-	private static boolean isStep(ServerLevel level, BlockPos pos, net.minecraft.core.Direction facing) {
-		var state = level.getBlockState(pos);
-		return state.is(ESCALATOR) && state.getValue(EscalatorBlock.FACING) == facing;
-	}
 }

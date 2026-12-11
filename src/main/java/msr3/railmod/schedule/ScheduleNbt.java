@@ -62,6 +62,9 @@ public final class ScheduleNbt {
 				t.putIntArray("times", departure.times().stream().mapToInt(Integer::intValue).toArray());
 			}
 			t.putIntArray("state", departure.state().toArray());
+			if (!departure.with().equals(Departure.UNASSIGNED)) {
+				t.putUUID("with", departure.with());
+			}
 			departures.add(t);
 		}
 		tag.put("departures", departures);
@@ -80,7 +83,8 @@ public final class ScheduleNbt {
 		for (Tag entry : tag.getList("departures", Tag.TAG_COMPOUND)) {
 			CompoundTag t = (CompoundTag) entry;
 			departures.add(new Departure(t.getUUID("id"), t.getInt("time"), t.getUUID("formation"),
-					java.util.Arrays.stream(t.getIntArray("times")).boxed().toList(), CarState.of(t.getIntArray("state"))));
+					java.util.Arrays.stream(t.getIntArray("times")).boxed().toList(), CarState.of(t.getIntArray("state")),
+					t.hasUUID("with") ? t.getUUID("with") : Departure.UNASSIGNED));
 		}
 		return new Service(tag.getUUID("id"), tag.getInt("version"), tag.getString("name"), tag.getString("type"),
 				tag.getInt("typeColor"), List.copyOf(stops), List.copyOf(departures),

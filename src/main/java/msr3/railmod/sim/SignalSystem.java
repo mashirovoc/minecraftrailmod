@@ -26,7 +26,10 @@ public final class SignalSystem {
 	private static final double RESERVE_MARGIN = 100;
 
 	/** lookahead is the train's route continued past its destination. */
-	public record Occupant(UUID id, Route lookahead, double u, double halfLength, double brakingDistance) {
+	public record Occupant(UUID id, Route lookahead, double u, double halfLength, double brakingDistance, UUID ignores) {
+		public Occupant(UUID id, Route lookahead, double u, double halfLength, double brakingDistance) {
+			this(id, lookahead, u, halfLength, brakingDistance, null);
+		}
 	}
 
 	/** distance is from the front of the train to the signal. */
@@ -106,7 +109,7 @@ public final class SignalSystem {
 				double to = clear + 1 < signals.size() ? signals.get(clear + 1).u()
 						: Math.min(from + MAX_BLOCK, train.lookahead().end());
 				Footprint block = footprint(network, train.lookahead(), from, to);
-				if (taken(train.id(), block, held)) {
+				if (taken(train.id(), train.ignores(), block, held)) {
 					break;
 				}
 				if (clear == 0) {
@@ -129,14 +132,14 @@ public final class SignalSystem {
 		return result;
 	}
 
-	private boolean taken(UUID train, Footprint block, Map<UUID, Footprint> occupied) {
+	private boolean taken(UUID train, UUID ignored, Footprint block, Map<UUID, Footprint> occupied) {
 		for (var entry : occupied.entrySet()) {
-			if (!entry.getKey().equals(train) && block.conflicts(entry.getValue())) {
+			if (!entry.getKey().equals(train) && !entry.getKey().equals(ignored) && block.conflicts(entry.getValue())) {
 				return true;
 			}
 		}
 		for (var entry : reservations.entrySet()) {
-			if (!entry.getKey().equals(train) && block.conflicts(entry.getValue().block())) {
+			if (!entry.getKey().equals(train) && !entry.getKey().equals(ignored) && block.conflicts(entry.getValue().block())) {
 				return true;
 			}
 		}
@@ -155,7 +158,7 @@ public final class SignalSystem {
 		while (clear < HIGH && clear < signals.size()) {
 			double to = clear + 1 < signals.size() ? signals.get(clear + 1).u()
 					: Math.min(signals.get(clear).u() + MAX_BLOCK, fromSignal.end());
-			if (taken(null, footprint(network, fromSignal, signals.get(clear).u(), to), occupied)) {
+			if (taken(null, null, footprint(network, fromSignal, signals.get(clear).u(), to), occupied)) {
 				return clear;
 			}
 			clear++;

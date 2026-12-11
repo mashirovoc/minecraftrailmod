@@ -346,7 +346,7 @@
   "msr3railmod.walk.rate": "この出入口の人数: 毎分%s人",
   "msr3railmod.walk.no_point": "動線の点を狙ってください",
   "msr3railmod.walk.marked": "マーカーにしました",
-  "block.msr3railmod.escalator": "エスカレーター",
+  "block.msr3railmod.escalator": "エスカレーター・動く歩道",
   "block.msr3railmod.elevator_floor": "エレベーター(各階の床)",
   "msr3railmod.lift.up": "上りにしました",
   "msr3railmod.lift.down": "下りにしました",
@@ -355,5 +355,6 @@
   "msr3railmod.lift.tied": "ボタンを%sに割り当てました",
   "msr3railmod.lift.no_floor": "割り当てる階がありません(エレベーターの床の近くに置いてください)",
   "msr3railmod.lift.here": "かごはこの階にいます",
-  "msr3railmod.lift.called": "かごを呼びました"
+  "msr3railmod.lift.called": "かごを呼びました",
+  "msr3railmod.lift.too_wide": "エスカレーターは2列までです"
 }

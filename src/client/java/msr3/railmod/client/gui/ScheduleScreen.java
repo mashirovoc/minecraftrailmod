@@ -501,6 +501,50 @@ public final class ScheduleScreen extends Screen {
 		return super.mouseScrolled(mouseX, mouseY, horizontal, vertical);
 	}
 
+	/** On the timetable page: a click on a departure chooses what it couples with, instead of deleting it. */
+	private boolean coupling;
+
+	/** The departures this one can run coupled with, soonest to its own time first. */
+	private List<Departure> partners(Departure departure) {
+		record Found(Departure departure, int apart) {
+		}
+		List<Found> found = new ArrayList<>();
+		for (Service other : data.services()) {
+			if (other.id().equals(service.id())
+					|| msr3.railmod.sim.Coupling.shared(msr3.railmod.client.ClientTrack.NETWORK, other.stops(), service.stops()) == null) {
+				continue;
+			}
+			for (Departure d : other.departures()) {
+				int apart = Math.abs(d.time() - departure.time());
+				if (apart <= 3600 && !d.formation().equals(departure.formation())) {
+					found.add(new Found(d, apart));
+				}
+			}
+		}
+		return found.stream().sorted(java.util.Comparator.comparingInt(Found::apart)).limit(6).map(Found::departure).toList();
+	}
+
+	private void couple(Departure departure) {
+		List<Departure> choices = partners(departure);
+		int at = -1;
+		for (int i = 0; i < choices.size(); i++) {
+			if (choices.get(i).id().equals(departure.with())) {
+				at = i;
+			}
+		}
+		CompoundTag tag = operation("coupleDeparture");
+		tag.putUUID("id", service.id());
+		tag.putUUID("departure", departure.id());
+		tag.putUUID("with", at + 1 < choices.size() ? choices.get(at + 1).id() : Departure.UNASSIGNED);
+		ClientPlayNetworking.send(new ScheduleEditPayload(tag));
+	}
+
+	/** "⇔6:30" for a departure coupled with the one then, else "". */
+	private String coupled(Departure departure) {
+		return data.services().stream().flatMap(s -> s.departures().stream()).filter(d -> d.id().equals(departure.with()))
+				.findFirst().map(d -> "⇔" + ServiceTime.format(d.time()) + " ").orElse("");
+	}
+
 	private void initTimetable(int x, int y) {
 		selector(x, y + 24, service == null ? null : service.name(), () -> {
 			serviceIndex++;
@@ -551,7 +595,12 @@ public final class ScheduleScreen extends Screen {
 			String name = choices.stream().filter(f -> f.id().equals(departure.formation()))
 					.map(ScheduleData.Train::name).findFirst().orElse("?");
 			button(x + cell % 3 * 107, y + 118 + cell / 3 * 20, 105,
-					Component.literal(ServiceTime.format(departure.time()) + " " + name + " ×"), () -> {
+					Component.literal(coupled(departure) + ServiceTime.format(departure.time()) + " " + name
+							+ (coupling ? "" : " ×")), () -> {
+						if (coupling) {
+							couple(departure);
+							return;
+						}
 						CompoundTag tag = operation("deleteDeparture");
 						tag.putUUID("id", service.id());
 						tag.putUUID("departure", departure.id());
@@ -559,6 +608,10 @@ public final class ScheduleScreen extends Screen {
 					});
 		}
 		pager(x + 108, y + 198, (departures.size() - 1) / CELLS);
+		button(x, y + 198, 104, Component.literal(coupling ? "併結を選ぶ中" : "併結を設定"), () -> {
+			coupling = !coupling;
+			rebuildWidgets();
+		});
 	}
 
 	private void add(ScheduleData.Train train, String from, String to) {

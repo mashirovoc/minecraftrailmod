@@ -113,8 +113,81 @@ public final class ScheduleRunner {
 			// after a restart, or once the first departure has passed, go to the planned position
 			boolean catchUp = !late && (startup || now.seconds() >= first.time());
 
-			Train train = Train.dispatch(data.network(), formation,
-					calls(data, level, formation, clock, now.date(), block), TrainManager.settings());
+			List<Train.Call> calls = calls(data, level, formation, clock, now.date(), block);
+			Formation running = formation;
+			TrainManager.Split split = null;
+			TrainManager.Join join = null;
+			// the other half's duty, taken as done only once the coupled train is really out
+			List<Duty.Trip> taken = List.of();
+			Departure own = find(data, first.departure());
+			Departure primary = own == null ? null : find(data, own.with());
+			var shared = primary == null ? null : shared(data, primary, own);
+			// the half that is carried from the start waits for the other's depot, unless that never comes
+			if (!catchUp && shared != null && shared.split() && now.seconds() < clock.normalize(primary.time())
+					&& data.formations().containsKey(primary.formation())) {
+				break;
+			}
+			if (!catchUp) {
+				// another departure that is carried from here and divides further on
+				for (Departure other : departures(data)) {
+					var how = other.with().equals(first.departure()) ? shared(data, own, other) : null;
+					Formation second = data.formations().get(other.formation());
+					if (how == null || !how.split() || second == null || second.id().equals(formation.id())
+							|| TrainManager.isOut(world, second.id())) {
+						continue;
+					}
+					var theirs = trips(data, level, second, clock, d -> !level.done.contains(new Key(d, now.date())));
+					var block2 = Duty.blocks(theirs, schedule.stayOutMin * 60).stream()
+							.filter(b -> b.get(0).departure().equals(other.id())).findFirst().orElse(null);
+					if (block2 == null) {
+						RailMod.LOGGER.warn("{} does not couple with {}: that departure is not a first one that can be run",
+								second.name(), formation.name());
+						continue;
+					}
+					List<Train.Call> behind = calls(data, level, second, clock, now.date(), block2);
+					int at = Coupling.callAt(data.network(), calls, how.station(), how.platform(), Double.NEGATIVE_INFINITY);
+					int from = Coupling.callAt(data.network(), behind, how.station(), how.platform(), Double.NEGATIVE_INFINITY);
+					if (at < 0 || from < 0) {
+						RailMod.LOGGER.warn("{} does not couple with {}: they do not both call at {}", second.name(), formation.name(),
+								how.station());
+						continue;
+					}
+					var cars = new ArrayList<>(formation.units());
+					cars.addAll(second.units());
+					running = new Formation(formation.id(), formation.name(), cars, formation.depot(), formation.sign());
+					split = new TrainManager.Split(how.station(), how.platform(), formation, second,
+							List.copyOf(calls.subList(at, calls.size())), List.copyOf(behind.subList(from, behind.size())));
+					taken = block2;
+					break;
+				}
+				// this duty ends a trip by coupling onto another train
+				for (Duty.Trip trip : block) {
+					Departure mine = find(data, trip.departure());
+					Departure into = mine == null ? null : find(data, mine.with());
+					var how = into == null ? null : shared(data, into, mine);
+					if (how == null || how.split() || into.formation().equals(formation.id())) {
+						continue;
+					}
+					int at = Coupling.callAt(data.network(), calls, how.station(), how.platform(),
+							clock.epochSeconds(now.date(), trip.time()) - 1);
+					if (at < 0) {
+						continue;
+					}
+					List<Train.Call> shortened = new ArrayList<>(calls.subList(0, at + 1));
+					shortened.add(calls.get(calls.size() - 1));
+					calls = shortened;
+					join = new TrainManager.Join(into.formation(), how.station(), how.platform(), at);
+					break;
+				}
+			}
+			Train train = Train.dispatch(data.network(), running, calls, TrainManager.settings());
+			if (train == null && split != null) {
+				// too long for the depot track, say: better two trains than none
+				RailMod.LOGGER.warn("{} cannot leave coupled; running it alone", formation.name());
+				split = null;
+				taken = List.of();
+				train = Train.dispatch(data.network(), formation, calls, TrainManager.settings());
+			}
 			if (train == null) {
 				block.forEach(t -> level.done.add(new Key(t.departure(), now.date())));
 				RailMod.LOGGER.warn("Cannot run {} from {}: no route from the depot", formation.name(),
@@ -127,16 +200,39 @@ public final class ScheduleRunner {
 				break;
 			}
 			block.forEach(t -> level.done.add(new Key(t.departure(), now.date())));
+			taken.forEach(t -> level.done.add(new Key(t.departure(), now.date())));
 			if (catchUp) {
 				train.fastForward(data.network(), clock.epochSeconds(now.date(), start), TrainManager.now());
 			}
 			if (train.phase() != Train.Phase.DONE) {
-				TrainManager.add(world, train);
-				level.active.put(formation.id(),
-						new Active(now.date(), block.stream().map(Duty.Trip::departure).toList()));
+				TrainManager.add(world, train, split, join);
+				// a shortened duty is not to be replaced by the whole one when the timetable is edited
+				if (join == null) {
+					level.active.put(formation.id(),
+							new Active(now.date(), block.stream().map(Duty.Trip::departure).toList()));
+				}
 				break;
 			}
 		}
+	}
+
+	private static List<Departure> departures(NetworkData data) {
+		return data.services().values().stream().flatMap(s -> s.departures().stream()).toList();
+	}
+
+	private static Departure find(NetworkData data, UUID id) {
+		return departures(data).stream().filter(d -> d.id().equals(id)).findFirst().orElse(null);
+	}
+
+	/** How 'second' runs coupled with 'first'; null if their routes do not allow it. */
+	private static Coupling.Shared shared(NetworkData data, Departure first, Departure second) {
+		Service a = null;
+		Service b = null;
+		for (Service service : data.services().values()) {
+			a = service.departures().contains(first) ? service : a;
+			b = service.departures().contains(second) ? service : b;
+		}
+		return a == null || b == null ? null : Coupling.shared(data.network(), a.stops(), b.stops());
 	}
 
 	/** Passes edits of the timetable on to a train that is already out. */

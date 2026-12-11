@@ -126,7 +126,7 @@ public final class ScheduleEditor {
 				data.services().remove(edit.getUUID("id"));
 				dropUnusedRoutePoints(data);
 			}
-			case "addDepartures", "copyDepartures", "deleteDeparture", "assignDeparture" -> {
+			case "addDepartures", "copyDepartures", "deleteDeparture", "assignDeparture", "coupleDeparture" -> {
 				return timetable(data, edit);
 			}
 			default -> {
@@ -169,6 +169,15 @@ public final class ScheduleEditor {
 			return put(data, service, service.withDepartures(
 					service.departures().stream().filter(d -> !d.id().equals(departure)).toList()));
 		}
+		if (edit.getString("op").equals("coupleDeparture")) {
+			UUID departure = edit.getUUID("departure");
+			UUID with = edit.getUUID("with");
+			ScheduleRunner.forget(departure);
+			ScheduleRunner.forget(with);
+			return put(data, service, service.withDepartures(service.departures().stream()
+					.map(d -> d.id().equals(departure)
+							? new Departure(d.id(), d.time(), d.formation(), d.times(), d.state(), with) : d).toList()));
+		}
 		UUID formation = edit.getUUID("formation");
 		if (!formation.equals(Departure.UNASSIGNED) && !data.formations().containsKey(formation)) {
 			return "no_formation";
@@ -177,7 +186,7 @@ public final class ScheduleEditor {
 			UUID departure = edit.getUUID("departure");
 			ScheduleRunner.forget(departure);
 			return put(data, service, service.withDepartures(service.departures().stream()
-					.map(d -> d.id().equals(departure) ? new Departure(d.id(), d.time(), formation, d.times(), d.state()) : d).toList()));
+					.map(d -> d.id().equals(departure) ? new Departure(d.id(), d.time(), formation, d.times(), d.state(), d.with()) : d).toList()));
 		}
 		List<Departure> added;
 		if (edit.getString("op").equals("copyDepartures")) {
@@ -286,7 +295,10 @@ public final class ScheduleEditor {
 			if (!d.formation().equals(Departure.UNASSIGNED) && !data.formations().containsKey(d.formation())) {
 				return "no_formation";
 			}
-			all.put(d.id(), d);
+			// the sheet does not know about coupling: keep what the departure had
+			var had = all.get(d.id());
+			all.put(d.id(), had == null ? d
+					: new Departure(d.id(), d.time(), d.formation(), d.times(), d.state(), had.with()));
 		}
 		if (all.size() > Service.MAX_DEPARTURES) {
 			return "invalid";
