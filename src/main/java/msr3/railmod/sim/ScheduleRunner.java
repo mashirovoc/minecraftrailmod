@@ -180,6 +180,28 @@ public final class ScheduleRunner {
 					break;
 				}
 			}
+			// a set that is left and picked up on the way: whether the train has it with it now
+			Formation set = null;
+			boolean has = false;
+			boolean any = false;
+			for (Train.Call call : calls) {
+				if (call.change() == null || data.formations().get(call.change().set()) == null) {
+					continue;
+				}
+				if (!any) {
+					set = data.formations().get(call.change().set());
+					has = call.change().drop();
+					any = true;
+				}
+				if (call.departure() <= TrainManager.now()) {
+					has = !call.change().drop();
+				}
+			}
+			if (has && set != null && split == null && join == null) {
+				var cars = new ArrayList<>(set.units());
+				cars.addAll(formation.units());
+				running = new Formation(formation.id(), formation.name(), cars, formation.depot(), formation.sign());
+			}
 			Train train = Train.dispatch(data.network(), running, calls, TrainManager.settings());
 			if (train == null && split != null) {
 				// too long for the depot track, say: better two trains than none
@@ -206,6 +228,9 @@ public final class ScheduleRunner {
 			}
 			if (train.phase() != Train.Phase.DONE) {
 				TrainManager.add(world, train, split, join);
+				if (has && set != null && running.cars() > formation.cars()) {
+					TrainManager.carry(world, formation.id(), set.id());
+				}
 				// a shortened duty is not to be replaced by the whole one when the timetable is edited
 				if (join == null) {
 					level.active.put(formation.id(),
@@ -290,7 +315,21 @@ public final class ScheduleRunner {
 					trip.map(msr3.railmod.schedule.Departure::times).orElse(List.of()),
 					destination(data, formation, service, entries.get(entries.size() - 1).platform(), state));
 		}).toList();
-		return DutyPlanner.calls(legs, formation.depot(), RailMod.config().schedule.minTurnaroundSec);
+		List<Train.Call> calls = new ArrayList<>(DutyPlanner.calls(legs, formation.depot(), RailMod.config().schedule.minTurnaroundSec));
+		for (int i = 0; i < block.size(); i++) {
+			for (var stop : data.services().get(block.get(i).service()).stops()) {
+				if (stop.change() == null) {
+					continue;
+				}
+				for (int c = 0; c < calls.size(); c++) {
+					if (calls.get(c).target().equals(stop.platform()) && !(calls.get(c).departure() < legs.get(i).departure())) {
+						calls.set(c, calls.get(c).with(stop.change()));
+						break;
+					}
+				}
+			}
+		}
+		return calls;
 	}
 
 	/**

@@ -144,4 +144,34 @@ class ShinmachiLayoutTest {
 		}
 		assertTrue(worst < 60, "delay " + worst);
 	}
+
+	@Test
+	void theFourCarsCanLeaveThePlatformForTheSidingAndComeBackBehindTheUpTrain() throws TrackException {
+		TrackNetwork network = new TrackNetwork();
+		Map<UUID, Formation> formations = new LinkedHashMap<>();
+		Map<UUID, Service> services = new LinkedHashMap<>();
+		ShinmachiLayout.build(network, formations, new LinkedHashMap<>(), services, new Vec(0, 0, 0.5), UUID.randomUUID(),
+				"", false);
+		Formation set = formations.values().stream().filter(f -> f.name().equals("増結4両")).findFirst().orElseThrow();
+		var settings = new Train.Settings(20, 10, 1.0);
+		for (Service service : services.values()) {
+			for (var stop : service.stops()) {
+				if (stop.change() == null) {
+					continue;
+				}
+				// from the platform to the siding, and from the siding to the platform
+				var at = (msr3.railmod.track.StationMarker) network.marker(stop.platform());
+				boolean down = stop.change().drop();
+				var centre = new RoutePoint(at.segment(), at.s(), down);
+				Train there = down
+						? Train.standing(network, set, List.of(Train.Call.at(at.id()), Train.Call.at(set.depot())), centre, settings)
+						: Train.dispatch(network, set, List.of(Train.Call.at(at.id()), Train.Call.at(set.depot())), settings);
+				org.junit.jupiter.api.Assertions.assertNotNull(there, service.name());
+				for (int i = 0; i < 20 * 300 && there.phase() != (down ? Train.Phase.DONE : Train.Phase.DOORS_OPEN); i++) {
+					there.tick(network, 0.05, 0);
+				}
+				assertEquals(down ? Train.Phase.DONE : Train.Phase.DOORS_OPEN, there.phase(), service.name());
+			}
+		}
+	}
 }

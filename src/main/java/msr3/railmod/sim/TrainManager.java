@@ -61,6 +61,10 @@ public final class TrainManager {
 		Join join;
 		/** Seconds stood waiting for the half to couple with. */
 		double waitedToJoin;
+		/** The set carried to be left at a stop, the one now going to its yard, and the last stop looked at. */
+		UUID set;
+		UUID away;
+		int looked = -1;
 		/** The other formations in this train. */
 		final Set<UUID> carries = new HashSet<>();
 		/** For a waiting train: the depot marker as it was when the train was put there. */
@@ -173,8 +177,83 @@ public final class TrainManager {
 		}
 	}
 
+	/** Notes that a train has a set with it, to be left on the way; the set is then not in its yard. */
+	static void carry(ServerLevel level, UUID train, UUID set) {
+		Running running = of(level).get(train);
+		Running waiting = of(level).remove(set);
+		if (waiting != null) {
+			waiting.discardCars();
+		}
+		running.set = set;
+		running.carries.add(set);
+	}
+
+	/** Leaves and picks up sets of cars at the stops that say so. */
+	private static void changeSets(ServerLevel level, TrackNetwork network) {
+		var formations = NetworkData.get(level).formations();
+		for (Running running : List.copyOf(of(level).values())) {
+			Train train = running.train;
+			// the front of the train waits until the set that left is out of its way
+			if (running.away != null) {
+				if (train(level, running.away) == null) {
+					running.away = null;
+					train.await(false);
+				}
+				continue;
+			}
+			if (train.phase() != Train.Phase.DOORS_OPEN || train.reached() == running.looked || train.reached() < 1) {
+				continue;
+			}
+			running.looked = train.reached();
+			var change = train.calls().get(train.reached() - 1).change();
+			Formation set = change == null ? null : formations.get(change.set());
+			if (set == null || !(network.marker(train.currentStop()) instanceof StationMarker station)) {
+				continue;
+			}
+			if (change.drop() && set.id().equals(running.set)) {
+				Train[] halves = Coupling.drop(network, train, set, settings());
+				if (halves == null) {
+					RailMod.LOGGER.warn("{} cannot leave {} here", train.formation().name(), set.name());
+					continue;
+				}
+				List<CarEntity> cars = Coupling.frontFirst(train, java.util.Arrays.asList(running.cars));
+				Running away = take(level, halves[0], cars.subList(0, set.cars()));
+				away.looked = 0;
+				Running rest = take(level, halves[1], cars.subList(set.cars(), cars.size()));
+				rest.away = set.id();
+				rest.looked = 1;
+				rest.carries.addAll(running.carries);
+				rest.carries.remove(set.id());
+				halves[1].await(true);
+			} else if (!change.drop() && running.set == null) {
+				Running waiting = of(level).get(set.id());
+				if (carried(level, set.id()) || waiting != null && waiting.train.phase() != Train.Phase.WAITING) {
+					continue;
+				}
+				Train coming = Train.dispatch(network, set, List.of(Train.Call.at(train.currentStop()), Train.Call.at(set.depot())),
+						settings());
+				if (coming == null) {
+					RailMod.LOGGER.warn("{} has no way from its yard to {}", set.name(), station.station());
+					continue;
+				}
+				add(level, coming, null, new Join(train.formation().id(), station.station(), station.platform(), 0));
+				train.await(true);
+			}
+		}
+	}
+
 	private static boolean carried(ServerLevel level, UUID formation) {
 		return of(level).values().stream().anyMatch(r -> r.carries.contains(formation));
+	}
+
+	private static Map<UUID, Formation> formations(ServerLevel level) {
+		return NetworkData.get(level).formations();
+	}
+
+	/** Whether some stop leaves this formation behind. */
+	private static boolean isSet(ServerLevel level, UUID formation) {
+		return NetworkData.get(level).services().values().stream().anyMatch(s -> s.stops().stream()
+				.anyMatch(stop -> stop.change() != null && stop.change().set().equals(formation)));
 	}
 
 	private static boolean standsAt(TrackNetwork network, Train train, String station, String platform) {
@@ -239,6 +318,10 @@ public final class TrainManager {
 						cars.addAll(Coupling.frontFirst(train, java.util.Arrays.asList(running.cars)));
 						of(level).remove(train.formation().id());
 						Running next = take(level, whole, cars);
+						// a set picked up on the way is to be left again further on
+						next.set = formations(level).containsKey(train.formation().id()) && onto.set == null
+								&& isSet(level, train.formation().id()) ? train.formation().id() : onto.set;
+						next.looked = whole.reached();
 						next.carries.addAll(onto.carries);
 						next.carries.add(train.formation().id());
 					}
@@ -378,6 +461,7 @@ public final class TrainManager {
 			}
 		}
 		couple(level, network);
+		changeSets(level, network);
 		// back in the depot: the cars stay and wait there
 		for (UUID id : finished) {
 			// a coupled set goes in as its own cars only

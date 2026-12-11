@@ -272,7 +272,7 @@ public final class Demo {
 		player.teleportTo(level, ox - 12, oy, oz + 8, Set.of(), -90, -4, true);
 		player.addEffect(new MobEffectInstance(MobEffects.NIGHT_VISION, -1, 0, false, false));
 		player.sendSystemMessage(Component.literal(
-				"【京急デモ】普通6両・特急8+4両・快特8両、各15分間隔。青物横丁で特急が、神奈川新町で快特が普通を追い越します。車両を右クリックで乗車"));
+				"【京急デモ】普通6両・特急8+4両・快特8両、各15分間隔。特急は神奈川新町で4両を切り離して留置線へ入れ、上りで連結します。青物横丁で特急が、神奈川新町で快特が普通を追い越します。車両を右クリックで乗車"));
 		var links = Component.literal("駅へ移動(クリック): ");
 		for (int i = 0; i < ShinmachiLayout.NAMES.length; i++) {
 			String command = String.format(java.util.Locale.ROOT, "/tp @s %.1f %.1f %.1f",

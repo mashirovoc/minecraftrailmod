@@ -34,7 +34,16 @@ public final class Train {
 	 * A place to stop. departure is epoch seconds, or NaN to leave after the dwell time.
 	 * minWait overrides the minimum stop of a timetabled call (used for turnarounds).
 	 */
-	public record Call(UUID target, List<UUID> via, double departure, double minWait, CarState state) {
+	public record Call(UUID target, List<UUID> via, double departure, double minWait, CarState state,
+			msr3.railmod.schedule.Stop.Change change) {
+		public Call(UUID target, List<UUID> via, double departure, double minWait, CarState state) {
+			this(target, via, departure, minWait, state, null);
+		}
+
+		public Call with(msr3.railmod.schedule.Stop.Change next) {
+			return new Call(target, via, departure, minWait, state, next);
+		}
+
 		public Call(UUID target, List<UUID> via, double departure, double minWait) {
 			this(target, via, departure, minWait, CarState.UNSET);
 		}

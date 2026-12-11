@@ -101,6 +101,8 @@ public final class ShinmachiLayout {
 	private UUID depotNorth;
 	private UUID depotSouth;
 	private UUID stabling;
+	/** The four cars the limited express leaves at Shinmachi and picks up again. */
+	private UUID set;
 
 	private ShinmachiLayout(TrackNetwork network, Vec origin, UUID creator, String rail) {
 		this.network = network;
@@ -113,20 +115,23 @@ public final class ShinmachiLayout {
 	public static void build(TrackNetwork network, Map<UUID, Formation> formations, Map<UUID, Line> lines,
 			Map<UUID, Service> services, Vec origin, UUID creator, String rail, boolean models) throws TrackException {
 		ShinmachiLayout l = new ShinmachiLayout(network, origin, creator, rail);
+		l.set = UUID.randomUUID();
 		for (int g = 0; g < GROUPS.size(); g++) {
 			l.lengths[g] = new Formation(UUID.randomUUID(), "", GROUPS.get(g).units(models), UUID.randomUUID(), 0).length();
 		}
 		l.track();
 		for (int g = 0; g < GROUPS.size(); g++) {
 			Group group = GROUPS.get(g);
-			Formation formation = new Formation(UUID.randomUUID(), group.key() + 1, group.units(models),
+			// the limited express itself is eight cars; its other four are a set of their own
+			List<Formation.Car> units = g == 1 ? Formation.arrange(8, models ? group.head() : "", models ? group.middle() : "")
+					: group.units(models);
+			Formation formation = new Formation(UUID.randomUUID(), group.key() + 1, units,
 					g == 0 ? l.depotNorth : l.depotSouth, 0);
 			formations.put(formation.id(), formation);
 		}
-		// a spare set standing in the sidings
-		Formation spare = new Formation(UUID.randomUUID(), "予備", Formation.arrange(4,
-				models ? "baru_keikyu_1000s_mc" : "", models ? "baru_keikyu_1000s_p0" : ""), l.stabling, 0);
-		formations.put(spare.id(), spare);
+		Group limited = GROUPS.get(1);
+		formations.put(l.set, new Formation(l.set, "増結4両",
+				Formation.arrange(4, models ? limited.head() : "", models ? limited.middle() : ""), l.stabling, 0));
 		Line line = new Line(UUID.randomUUID(), 1, "京急本線", "KK", 0xD7000F, List.of(NAMES));
 		lines.put(line.id(), line);
 		for (Group group : GROUPS) {
@@ -150,6 +155,10 @@ public final class ShinmachiLayout {
 		return new Stop(marks.get(key), false, WAIT, -1);
 	}
 
+	private Stop change(String key, boolean drop) {
+		return new Stop(marks.get(key), false, 60, -1, new Stop.Change(drop, set));
+	}
+
 	private Stop pass(String key) {
 		return new Stop(marks.get(key), true, -1, -1);
 	}
@@ -161,8 +170,9 @@ public final class ShinmachiLayout {
 					? List.of(stop("go1品川0"), wait("side-8青物横丁"), wait("side-8神奈川新町"), stop("end1横浜0"))
 					: List.of(stop("go1横浜0"), wait("side24神奈川新町"), wait("side24青物横丁"), stop("end1品川0"));
 			case "特急" -> down
-					? List.of(stop("go2品川" + group), pass("pass0青物横丁"), stop("main0神奈川新町"), stop("end2横浜" + group))
-					: List.of(stop("go2横浜" + group), stop("main16神奈川新町"), pass("pass16青物横丁"), stop("end2品川" + group));
+					// twelve cars at Shinagawa, eight at Yokohama (which are as long as the rapid)
+					? List.of(stop("go2品川" + group), pass("pass0青物横丁"), change("main0神奈川新町", true), stop("end2横浜2"))
+					: List.of(stop("go2横浜2"), change("main16神奈川新町", false), pass("pass16青物横丁"), stop("end2品川" + group));
 			default -> down
 					? List.of(stop("go2品川" + group), pass("pass0青物横丁"), pass("pass0神奈川新町"), stop("end2横浜" + group))
 					: List.of(stop("go2横浜" + group), pass("pass16神奈川新町"), pass("pass16青物横丁"), stop("end2品川" + group));
@@ -488,13 +498,17 @@ public final class ShinmachiLayout {
 		// stabling sidings off the down line, then on to Yokohama
 		int yard = CENTRE[SHINMACHI] + 330;
 		lay(CENTRE[SHINMACHI] + 210, 0, yard, 0);
-		lay(yard, 0, yard + 60, -16);
-		lay(yard + 60, -16, yard + 460, -16);
-		stabling = depot(-16, yard + 340, "神奈川新町留置線");
+		lay(CENTRE[SHINMACHI] + 210, 16, yard, 16);
+		// the siding lies between the mains: in from the down line, out again onto the up line
+		lay(yard, 0, yard + 90, 8);
+		lay(yard, 16, yard + 90, 8);
+		lay(yard + 90, 8, yard + 400, 8);
+		stabling = depot(8, yard + 300, "神奈川新町留置線");
 		lay(yard, 0, CENTRE[YOKOHAMA] - 300, 0);
-		lay(CENTRE[SHINMACHI] + 210, 16, CENTRE[YOKOHAMA] - 300, 16);
+		lay(yard, 16, CENTRE[YOKOHAMA] - 300, 16);
+		signal(0, CENTRE[SHINMACHI] + 270, east);
 		fill(0, yard, CENTRE[YOKOHAMA] - 300, east);
-		fill(16, CENTRE[SHINMACHI] + 210, CENTRE[YOKOHAMA] - 300, west);
+		fill(16, yard, CENTRE[YOKOHAMA] - 300, west);
 
 		// Yokohama: a double crossover west of the platforms, the tracks ending after them
 		int c = CENTRE[YOKOHAMA];

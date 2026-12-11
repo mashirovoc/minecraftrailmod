@@ -32,7 +32,7 @@ final class ShinmachiStations {
 	}
 
 	/** The station melodies of the sound pack, down then up. */
-	private static final String[][] MELODIES = {{"01", "30"}, {"02", "29"}, {"bell1", "bell2"}, {"07", "24"}};
+	private static final String[][] MELODIES = {{"01", "30"}, {"02", "29"}, {"32", "32"}, {"07", "24"}};
 
 	static void build(ServerLevel level, int x, int y, int z) {
 		NetworkData data = NetworkData.get(level);
@@ -134,10 +134,14 @@ final class ShinmachiStations {
 			return;
 		}
 		CompoundTag config = new CompoundTag();
-		put(config, "approach", "59", down ? "53" : "52");
-		put(config, "approachMelody", "32");
-		put(config, "departMelody", MELODIES[station][down ? 0 : 1]);
-		put(config, "depart", "50");
+		// Keikyu plays the station's tune as the train comes in, and rings a bell for its leaving
+		put(config, "approach", down ? "53" : "52");
+		put(config, "approachMelody", MELODIES[station][down ? 0 : 1]);
+		put(config, "departMelody", "bell1");
+		put(config, "depart");
+		config.putInt("approachSec", 30);
+		config.putInt("approachMelodySec", 20);
+		config.putInt("departMelodySec", 6);
 		put(config, "passWarn", "33");
 		config.putInt("volume", 70);
 		config.putInt("range", 48);

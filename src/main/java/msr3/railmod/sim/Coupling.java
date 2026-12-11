@@ -127,6 +127,33 @@ public final class Coupling {
 	}
 
 	/**
+	 * Takes the front 'count' cars off a train standing at a platform. They become the train of formation 'set',
+	 * which goes straight on to its yard; the rest keeps the calls from here. Returns {set, rest}, or null if
+	 * there is no room.
+	 */
+	public static Train[] drop(TrackNetwork network, Train whole, Formation set, Train.Settings settings) {
+		List<Formation.Car> cars = units(whole);
+		int count = set.cars();
+		if (count >= cars.size()) {
+			return null;
+		}
+		Formation front = new Formation(set.id(), set.name(), cars.subList(0, count), set.depot(), set.sign());
+		Formation rest = part(whole.formation(), cars.subList(count, cars.size()));
+		double length = whole.formation().length();
+		// the route runs the way the train goes: further along it is further forward
+		RoutePoint frontAt = whole.route().point(whole.position() + (length - front.length()) / 2);
+		RoutePoint restAt = whole.route().point(whole.position() - (length - rest.length()) / 2);
+		Train.Call here = whole.calls().get(whole.reached() - 1);
+		Train away = Train.standing(network, front,
+				List.of(new Train.Call(here.target(), List.of(), Double.NaN, Double.NaN, here.state()), Train.Call.at(set.depot())),
+				frontAt, settings);
+		List<Train.Call> calls = new ArrayList<>(whole.calls().subList(whole.reached() - 1, whole.calls().size()));
+		calls.set(0, calls.get(0).with(null));
+		Train stays = Train.standing(network, rest, calls, restAt, settings);
+		return away == null || stays == null ? null : new Train[] {away, stays};
+	}
+
+	/**
 	 * Makes the train coming up behind stop at the rear of the one standing at the platform. False if the standing
 	 * train is not on the way there.
 	 */
