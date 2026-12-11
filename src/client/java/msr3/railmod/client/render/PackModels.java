@@ -76,11 +76,8 @@ public final class PackModels {
 		ResourceLocation[] lights = new ResourceLocation[3];
 		int dot = file.lastIndexOf('.');
 		for (int i = 0; i < 3 && dot > 0; i++) {
-			try {
-				lights[i] = texture(pack, file.substring(0, dot) + "_light" + i + file.substring(dot), 1, 255);
-			} catch (IOException e) {
-				// the pack has no such layer
-			}
+			// null when the pack has no such layer
+			lights[i] = layer(pack, file.substring(0, dot) + "_light" + i + file.substring(dot), 1, 255);
 		}
 		return lights;
 	}
@@ -101,6 +98,7 @@ public final class PackModels {
 	public static void clear() {
 		TEXTURES.forEach(Minecraft.getInstance().getTextureManager()::release);
 		TEXTURES.clear();
+		LOADED.clear();
 		BAKED.values().forEach(m -> m.values().forEach(l -> l.values().forEach(VertexBuffer::close)));
 		BAKED.clear();
 		MODELS.clear();
@@ -627,7 +625,7 @@ public final class PackModels {
 				entry.getValue().forEach(f -> objects.computeIfAbsent(f.object(), o -> new ArrayList<>()).add(f));
 				boolean blend = texture.translucent();
 				batches.add(new Batch(texture(key.pack(), texture.file(), blend ? 250 : 0, 255),
-						blend ? texture(key.pack(), texture.file(), 1, 249) : null, entry.getValue(),
+						blend ? layer(key.pack(), texture.file(), 1, 249) : null, entry.getValue(),
 						objects, lights(key.pack(), texture.file()),
 						blend ? seeThrough(key.pack(), texture.file(), objects) : Map.of()));
 			}
@@ -686,25 +684,68 @@ public final class PackModels {
 		return seen;
 	}
 
+	/** Each picture is on the graphics card once, however many cars and layers use it. */
+	private static final Map<String, Optional<ResourceLocation>> LOADED = new HashMap<>();
+
 	/**
 	 * The texture with only the pixels whose opacity is in [min, max]. Blended materials
 	 * are split into the solid body and the see-through glass, drawn separately.
 	 */
 	static ResourceLocation texture(Path pack, String file, int min, int max) throws IOException {
-		NativeImage image = NativeImage.read(PackFiles.read(pack, file));
-		if (min > 0 || max < 255) {
+		ResourceLocation id = load(pack, file, min, max, false);
+		if (id == null) {
+			throw new IOException("no such texture: " + file);
+		}
+		return id;
+	}
+
+	/** The same for a layer that may not be there: null when the file is missing or nothing of it is left. */
+	private static ResourceLocation layer(Path pack, String file, int min, int max) {
+		try {
+			return load(pack, file, min, max, true);
+		} catch (IOException e) {
+			return null;
+		}
+	}
+
+	private static ResourceLocation load(Path pack, String file, int min, int max, boolean optional) throws IOException {
+		String key = pack + "|" + file + "|" + min + "|" + max + "|" + optional;
+		var known = LOADED.get(key);
+		if (known != null) {
+			return known.orElse(null);
+		}
+		NativeImage image;
+		try {
+			image = NativeImage.read(PackFiles.read(pack, file));
+		} catch (IOException e) {
+			LOADED.put(key, Optional.empty());
+			throw e;
+		}
+		boolean any = min == 0 && max >= 255;
+		if (!any) {
 			for (int y = 0; y < image.getHeight(); y++) {
 				for (int x = 0; x < image.getWidth(); x++) {
 					int alpha = image.getPixel(x, y) >>> 24;
 					if (alpha < min || alpha > max) {
 						image.setPixel(x, y, 0);
+					} else if (alpha > 0) {
+						any = true;
 					}
 				}
 			}
 		}
+		if (optional && !any) {
+			image.close();
+			LOADED.put(key, Optional.empty());
+			return null;
+		}
 		ResourceLocation id = ResourceLocation.fromNamespaceAndPath(RailMod.MOD_ID, "rtm/" + next++);
-		Minecraft.getInstance().getTextureManager().register(id, new DynamicTexture(image));
+		DynamicTexture texture = new DynamicTexture(image);
+		Minecraft.getInstance().getTextureManager().register(id, texture);
+		// it is on the graphics card now: the copy in main memory is not needed again
+		texture.setPixels(null);
 		TEXTURES.add(id);
+		LOADED.put(key, Optional.of(id));
 		return id;
 	}
 }
