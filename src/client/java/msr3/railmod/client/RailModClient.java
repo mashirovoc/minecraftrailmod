@@ -101,6 +101,12 @@ public final class RailModClient implements ClientModInitializer {
 		msr3.railmod.client.road.RoadClient.register();
 		net.fabricmc.fabric.api.client.rendering.v1.EntityRendererRegistry.register(msr3.railmod.lift.Lifts.CAR,
 				msr3.railmod.client.lift.LiftCarRenderer::new);
+		net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking.registerGlobalReceiver(msr3.railmod.lift.LiftPayload.TYPE,
+				(payload, context) -> context.client().setScreen(new msr3.railmod.client.lift.ElevatorScreen(payload)));
+		net.fabricmc.fabric.api.client.rendering.v1.EntityRendererRegistry.register(msr3.railmod.lift.Lifts.RIDE,
+				net.minecraft.client.renderer.entity.NoopRenderer::new);
+		net.fabricmc.fabric.api.blockrenderlayer.v1.BlockRenderLayerMap.INSTANCE.putBlock(msr3.railmod.lift.Lifts.ESCALATOR,
+				net.minecraft.client.renderer.RenderType.translucent());
 		net.fabricmc.fabric.api.client.rendering.v1.EntityRendererRegistry.register(msr3.railmod.people.People.PASSENGER,
 				msr3.railmod.client.people.PassengerRenderer::new);
 		msr3.railmod.client.audio.BusSounds.register();

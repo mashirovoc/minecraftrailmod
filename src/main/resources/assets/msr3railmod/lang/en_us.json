@@ -349,5 +349,11 @@
   "block.msr3railmod.escalator": "Escalator",
   "block.msr3railmod.elevator_floor": "Lift Floor",
   "msr3railmod.lift.up": "Now going up",
-  "msr3railmod.lift.down": "Now going down"
+  "msr3railmod.lift.down": "Now going down",
+  "block.msr3railmod.elevator_button": "Lift Call Button",
+  "msr3railmod.lift.picked": "Floor chosen; now place the button on a wall",
+  "msr3railmod.lift.tied": "Button tied to %s",
+  "msr3railmod.lift.no_floor": "No lift floor to call",
+  "msr3railmod.lift.here": "The cab is here",
+  "msr3railmod.lift.called": "Cab called"
 }

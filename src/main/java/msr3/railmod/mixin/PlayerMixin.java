@@ -30,7 +30,7 @@ abstract class PlayerMixin {
 	@Inject(method = "wantsToStopRiding", at = @At("HEAD"), cancellable = true)
 	private void msr3$stayAboard(CallbackInfoReturnable<Boolean> result) {
 		Player self = (Player) (Object) this;
-		if (self.getVehicle() instanceof msr3.railmod.lift.LiftCar) {
+		if (self.getVehicle() instanceof msr3.railmod.lift.StandingRide) {
 			result.setReturnValue(false);
 			return;
 		}

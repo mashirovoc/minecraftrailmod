@@ -64,13 +64,18 @@ public final class EscalatorBlock extends HorizontalDirectionalBlock {
 
 	@Override
 	public void stepOn(Level level, BlockPos pos, BlockState state, Entity entity) {
-		// players move themselves on their own side; everything else is moved by the server
-		if (entity.isShiftKeyDown() || level.isClientSide != (entity instanceof Player)) {
+		// players are carried (see Lifts); loose things are pushed along
+		if (level.isClientSide || entity instanceof Player) {
 			return;
 		}
 		Direction way = state.getValue(DOWN) ? state.getValue(FACING).getOpposite() : state.getValue(FACING);
 		Vec3 motion = entity.getDeltaMovement();
 		entity.setDeltaMovement(motion.x + way.getStepX() * PUSH, motion.y, motion.z + way.getStepZ() * PUSH);
+	}
+
+	@Override
+	protected VoxelShape getOcclusionShape(BlockState state) {
+		return Shapes.empty();
 	}
 
 	@Override
