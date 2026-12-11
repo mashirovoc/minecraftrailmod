@@ -52,8 +52,6 @@ public final class TrackRenderer {
 			ResourceLocation.withDefaultNamespace("textures/block/iron_block.png"),
 	};
 	private static final int[] TINTS = {0xFFB4ACA4, 0xFFE8E4DC, 0xFF504840, 0xFF8A6A58, 0xFFE8ECF0};
-	private static final Map<UUID, TrackMesh> MESHES = new HashMap<>();
-	private static final Map<UUID, PackRailMesh> PACK_MESHES = new HashMap<>();
 	private static final ResourceLocation WHITE =
 			ResourceLocation.withDefaultNamespace("textures/block/white_concrete.png");
 	private static final int[] ASPECT_COLORS = {0xFFFF2020, 0xFFFFB000, 0xFFFFD820, 0xFFA8E830, 0xFF20F060, 0xFF20FFB8};
@@ -81,8 +79,6 @@ public final class TrackRenderer {
 		clearStructures();
 		STATIC.values().forEach(StaticMesh::close);
 		STATIC.clear();
-		MESHES.clear();
-		PACK_MESHES.clear();
 	}
 
 	public static void render(WorldRenderContext context) {
@@ -182,8 +178,7 @@ public final class TrackRenderer {
 		StaticMesh built = new StaticMesh();
 		RtmRail rail = RtmPacks.rails().get(segment.rail());
 		if (rail != null) {
-			PackRailMesh mesh = PACK_MESHES.computeIfAbsent(segment.id(),
-					id -> PackRailMesh.of(ClientTrack.NETWORK.curve(id), rail));
+			PackRailMesh mesh = PackRailMesh.of(ClientTrack.NETWORK.curve(segment.id()), rail);
 			if (mesh != null) {
 				for (PackRailMesh.Chunk chunk : mesh.chunks) {
 					for (PackRailMesh.Quad quad : chunk.quads()) {
@@ -193,8 +188,7 @@ public final class TrackRenderer {
 				return built;
 			}
 		}
-		TrackMesh mesh = MESHES.computeIfAbsent(segment.id(), id -> new TrackMesh(ClientTrack.NETWORK.curve(id),
-				RailStyle.gaugeMm(segment.rail()) / 1000.0));
+		TrackMesh mesh = new TrackMesh(ClientTrack.NETWORK.curve(segment.id()), RailStyle.gaugeMm(segment.rail()) / 1000.0);
 		for (int layer = 0; layer < TEXTURES.length; layer++) {
 			for (TrackMesh.Quad quad : mesh.quads[layer]) {
 				built.add(TEXTURES[layer], new Vec[] {quad.a(), quad.b(), quad.c(), quad.d()},

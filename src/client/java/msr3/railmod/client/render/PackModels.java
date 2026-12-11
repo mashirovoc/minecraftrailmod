@@ -153,7 +153,9 @@ public final class PackModels {
 			return null;
 		}
 		if (byLight.size() >= LIGHTS_KEPT) {
-			throw new IllegalStateException("too many kinds of light");
+			// forget the copies and make those still in use again
+			byLight.values().forEach(VertexBuffer::close);
+			byLight.clear();
 		}
 		BufferBuilder builder = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.NEW_ENTITY);
 		var pose = new PoseStack().last();
