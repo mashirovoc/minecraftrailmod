@@ -45,8 +45,9 @@ import java.util.Optional;
 /** Models and textures of pack vehicles, loaded on first use and kept until reload. */
 public final class PackModels {
 	/** lights: the lit parts of the texture ("_light0" always, 1 at the front end, 2 at the back), each may be null. */
+	/** seen holds, by object, only the faces that have see-through pixels: all the glass pass has to draw. */
 	private record Batch(ResourceLocation solid, ResourceLocation glass, List<ModelData.Face> faces,
-			Map<String, List<ModelData.Face>> objects, ResourceLocation[] lights) {
+			Map<String, List<ModelData.Face>> objects, ResourceLocation[] lights, Map<String, List<ModelData.Face>> seen) {
 	}
 
 	/** Which end of its train the car being drawn is: 1 the front, 2 the back, 0 neither. Set before drawing it. */
@@ -119,7 +120,7 @@ public final class PackModels {
 			batch.faces().forEach(face -> vertices(solid, pose, face, light));
 			if (batch.glass() != null) {
 				VertexConsumer glass = consumers.getBuffer(RenderType.entityTranslucent(batch.glass()));
-				batch.faces().forEach(face -> vertices(glass, pose, face, light));
+				batch.seen().values().forEach(list -> list.forEach(face -> vertices(glass, pose, face, light)));
 			}
 		}
 		return true;
@@ -275,7 +276,8 @@ public final class PackModels {
 						if (detail >= 1 && interior(object)) {
 							continue;
 						}
-						for (ModelData.Face face : faces(batch, object, detail)) {
+						for (ModelData.Face face : pass == 1 ? batch.seen().getOrDefault(object, List.of())
+								: faces(batch, object, detail)) {
 							vertices(buffer, matrices.last(), face, draw.fullBright() ? 0xF000F0 : light);
 						}
 					}
@@ -524,22 +526,35 @@ public final class PackModels {
 		if (batches.isEmpty()) {
 			return false;
 		}
+		float[] flat = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0};
 		for (Batch batch : batches.get()) {
-			VertexConsumer solid = consumers.getBuffer(RenderType.entityCutoutNoCull(batch.solid()));
-			List<Wheels.Wheel> wheels = WHEELS.computeIfAbsent(batch, b -> Wheels.find(b.faces()));
-			Set<ModelData.Face> turning = Collections.newSetFromMap(new IdentityHashMap<>());
-			wheels.forEach(w -> turning.addAll(w.faces()));
-			for (ModelData.Face face : batch.faces()) {
-				if (!turning.contains(face)) {
-					vertices(solid, matrices.last(), face, light);
+			List<Wheels.Wheel> wheels = WHEELS.computeIfAbsent(batch, bt -> {
+				List<Wheels.Wheel> found = Wheels.find(bt.faces());
+				Set<ModelData.Face> turning = Collections.newSetFromMap(new IdentityHashMap<>());
+				found.forEach(w -> turning.addAll(w.faces()));
+				// filed beside the model's own parts, so that they can be baked like them
+				bt.objects().put("@still", bt.faces().stream().filter(face -> !turning.contains(face)).toList());
+				for (int i = 0; i < found.size(); i++) {
+					bt.objects().put("@wheel" + i, List.copyOf(found.get(i).faces()));
 				}
+				return found;
+			});
+			RenderType type = RenderType.entityCutoutNoCull(batch.solid());
+			boolean baked = !bakingFailed && drawBaked(batch, "@still", matrices, flat, light, type);
+			if (!baked) {
+				VertexConsumer solid = consumers.getBuffer(type);
+				batch.objects().get("@still").forEach(face -> vertices(solid, matrices.last(), face, light));
 			}
-			for (Wheels.Wheel wheel : wheels) {
+			for (int i = 0; i < wheels.size(); i++) {
+				Wheels.Wheel wheel = wheels.get(i);
 				matrices.pushPose();
 				matrices.translate(0, wheel.y(), wheel.z());
 				matrices.mulPose(Axis.XP.rotation((float) (rolled / wheel.radius() % (Math.PI * 2))));
 				matrices.translate(0, -wheel.y(), -wheel.z());
-				wheel.faces().forEach(face -> vertices(solid, matrices.last(), face, light));
+				if (bakingFailed || !drawBaked(batch, "@wheel" + i, matrices, flat, light, type)) {
+					VertexConsumer solid = consumers.getBuffer(type);
+					wheel.faces().forEach(face -> vertices(solid, matrices.last(), face, light));
+				}
 				matrices.popPose();
 			}
 		}
@@ -611,13 +626,62 @@ public final class PackModels {
 				boolean blend = texture.translucent();
 				batches.add(new Batch(texture(key.pack(), texture.file(), blend ? 250 : 0, 255),
 						blend ? texture(key.pack(), texture.file(), 1, 249) : null, entry.getValue(),
-						objects, lights(key.pack(), texture.file())));
+						objects, lights(key.pack(), texture.file()),
+						blend ? seeThrough(key.pack(), texture.file(), objects) : Map.of()));
 			}
 			return Optional.of(batches);
 		} catch (IOException | RuntimeException e) {
 			RailMod.LOGGER.warn("Cannot load model {}: {}", part.modelFile(), e.toString());
 			return Optional.empty();
 		}
+	}
+
+	/**
+	 * The faces whose part of the texture has pixels that are partly see-through. A car is mostly solid paint, and
+	 * drawing all of it a second time for the sake of its windows cost most of its drawing time.
+	 */
+	private static Map<String, List<ModelData.Face>> seeThrough(Path pack, String file,
+			Map<String, List<ModelData.Face>> objects) throws IOException {
+		Map<String, List<ModelData.Face>> seen = new HashMap<>();
+		try (NativeImage image = NativeImage.read(PackFiles.read(pack, file))) {
+			int width = image.getWidth();
+			int height = image.getHeight();
+			// how many partly see-through pixels lie above and left of each point
+			int[] sum = new int[(width + 1) * (height + 1)];
+			for (int y = 0; y < height; y++) {
+				int row = 0;
+				for (int x = 0; x < width; x++) {
+					int alpha = image.getPixel(x, y) >>> 24;
+					row += alpha > 0 && alpha < 250 ? 1 : 0;
+					sum[(y + 1) * (width + 1) + x + 1] = sum[y * (width + 1) + x + 1] + row;
+				}
+			}
+			objects.forEach((object, faces) -> {
+				List<ModelData.Face> through = faces.stream().filter(face -> {
+					float u0 = 1e9f, v0 = 1e9f, u1 = -1e9f, v1 = -1e9f;
+					for (int i = 0; i < face.corners().length; i++) {
+						u0 = Math.min(u0, face.uv()[i * 2]);
+						u1 = Math.max(u1, face.uv()[i * 2]);
+						v0 = Math.min(v0, face.uv()[i * 2 + 1]);
+						v1 = Math.max(v1, face.uv()[i * 2 + 1]);
+					}
+					if (u0 < -0.001f || v0 < -0.001f || u1 > 1.001f || v1 > 1.001f) {
+						// a repeated texture: keep it
+						return sum[sum.length - 1] > 0;
+					}
+					int x0 = Math.max(0, Math.min(width - 1, (int) (u0 * width)));
+					int y0 = Math.max(0, Math.min(height - 1, (int) (v0 * height)));
+					int x1 = Math.max(x0 + 1, Math.min(width, (int) Math.ceil(u1 * width)));
+					int y1 = Math.max(y0 + 1, Math.min(height, (int) Math.ceil(v1 * height)));
+					return sum[y1 * (width + 1) + x1] - sum[y0 * (width + 1) + x1] - sum[y1 * (width + 1) + x0]
+							+ sum[y0 * (width + 1) + x0] > 0;
+				}).toList();
+				if (!through.isEmpty()) {
+					seen.put(object, through);
+				}
+			});
+		}
+		return seen;
 	}
 
 	/**

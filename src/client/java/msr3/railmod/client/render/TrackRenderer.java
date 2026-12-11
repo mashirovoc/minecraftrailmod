@@ -66,7 +66,12 @@ public final class TrackRenderer {
 		PackRailMesh.clear();
 	}
 
+	/** Each segment's track as kept on the graphics card. */
+	private static final Map<UUID, StaticMesh> STATIC = new HashMap<>();
+
 	public static void invalidate() {
+		STATIC.values().forEach(StaticMesh::close);
+		STATIC.clear();
 		MESHES.clear();
 		PACK_MESHES.clear();
 	}
@@ -85,34 +90,21 @@ public final class TrackRenderer {
 		matrices.pushPose();
 		matrices.translate(-camera.x, -camera.y, -camera.z);
 
-		List<TrackMesh> visible = new ArrayList<>();
+		// kept for segments that are gone would never be drawn again
+		STATIC.entrySet().removeIf(e -> {
+			if (ClientTrack.NETWORK.segment(e.getKey()) != null) {
+				return false;
+			}
+			e.getValue().close();
+			return true;
+		});
 		for (TrackSegment segment : ClientTrack.NETWORK.segments()) {
-			RtmRail rail = RtmPacks.rails().get(segment.rail());
-			if (rail != null) {
-				PackRailMesh mesh = PACK_MESHES.computeIfAbsent(segment.id(),
-						id -> PackRailMesh.of(ClientTrack.NETWORK.curve(id), rail));
-				if (mesh != null) {
-					renderPackRail(context, matrices, consumers, mesh, camera, range);
-					continue;
-				}
+			StaticMesh built = STATIC.get(segment.id());
+			if (built == null) {
+				built = build(segment);
+				STATIC.put(segment.id(), built);
 			}
-			TrackMesh mesh = MESHES.computeIfAbsent(segment.id(), id -> new TrackMesh(ClientTrack.NETWORK.curve(id),
-					RailStyle.gaugeMm(segment.rail()) / 1000.0));
-			if (mesh.bounds.distanceToSqr(camera) <= range * range && context.frustum().isVisible(mesh.bounds)) {
-				visible.add(mesh);
-			}
-		}
-		for (int layer = 0; layer < TEXTURES.length; layer++) {
-			VertexConsumer buffer = consumers.getBuffer(RenderType.entityCutoutNoCull(TEXTURES[layer]));
-			for (TrackMesh mesh : visible) {
-				for (TrackMesh.Quad quad : mesh.quads[layer]) {
-					int light = LevelRenderer.getLightColor(context.world(), quad.light());
-					vertex(buffer, matrices, quad.a(), quad.normal(), 0, 0, light, TINTS[layer]);
-					vertex(buffer, matrices, quad.b(), quad.normal(), 0, quad.v(), light, TINTS[layer]);
-					vertex(buffer, matrices, quad.c(), quad.normal(), quad.u(), quad.v(), light, TINTS[layer]);
-					vertex(buffer, matrices, quad.d(), quad.normal(), quad.u(), 0, light, TINTS[layer]);
-				}
-			}
+			built.draw(context, matrices, camera, range);
 		}
 
 		PlatformMesh.render(context, matrices, consumers, camera, range);
@@ -172,22 +164,32 @@ public final class TrackRenderer {
 		}
 	}
 
-	private static void renderPackRail(WorldRenderContext context, PoseStack matrices, MultiBufferSource consumers,
-			PackRailMesh mesh, net.minecraft.world.phys.Vec3 camera, double range) {
-		VertexConsumer buffer = consumers.getBuffer(RenderType.entityCutoutNoCull(mesh.texture));
-		for (PackRailMesh.Chunk chunk : mesh.chunks) {
-			if (chunk.bounds().distanceToSqr(camera) > range * range || !context.frustum().isVisible(chunk.bounds())) {
-				continue;
-			}
-			for (PackRailMesh.Quad quad : chunk.quads()) {
-				int light = LevelRenderer.getLightColor(context.world(), quad.light());
-				for (int i = 0; i < 4; i++) {
-					int corner = Math.min(i, quad.corners().length - 1);
-					vertex(buffer, matrices, quad.corners()[corner], quad.normal(), quad.uv()[corner * 2],
-							quad.uv()[corner * 2 + 1], light, 0xFFFFFFFF);
+	/** The segment's track, by its rail pack or else the mod's own look. */
+	private static StaticMesh build(TrackSegment segment) {
+		StaticMesh built = new StaticMesh();
+		RtmRail rail = RtmPacks.rails().get(segment.rail());
+		if (rail != null) {
+			PackRailMesh mesh = PACK_MESHES.computeIfAbsent(segment.id(),
+					id -> PackRailMesh.of(ClientTrack.NETWORK.curve(id), rail));
+			if (mesh != null) {
+				for (PackRailMesh.Chunk chunk : mesh.chunks) {
+					for (PackRailMesh.Quad quad : chunk.quads()) {
+						built.add(mesh.texture, quad.corners(), quad.uv(), quad.normal(), 0xFFFFFFFF, quad.light());
+					}
 				}
+				return built;
 			}
 		}
+		TrackMesh mesh = MESHES.computeIfAbsent(segment.id(), id -> new TrackMesh(ClientTrack.NETWORK.curve(id),
+				RailStyle.gaugeMm(segment.rail()) / 1000.0));
+		for (int layer = 0; layer < TEXTURES.length; layer++) {
+			for (TrackMesh.Quad quad : mesh.quads[layer]) {
+				built.add(TEXTURES[layer], new Vec[] {quad.a(), quad.b(), quad.c(), quad.d()},
+						new float[] {0, 0, 0, quad.v(), quad.u(), quad.v(), quad.u(), 0}, quad.normal(), TINTS[layer],
+						quad.light());
+			}
+		}
+		return built;
 	}
 
 	/** Platforms and depots are bands as long as themselves, behind a one-way marker. */

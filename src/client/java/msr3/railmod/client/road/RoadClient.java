@@ -153,7 +153,7 @@ public final class RoadClient {
 			if (editing) {
 				mark(consumers.getBuffer(RenderType.entityCutoutNoCull(WHITE)), matrices, placed);
 			}
-			if (placed.marker().kind() == RoadMarker.Kind.BUS_STOP || placed.marker().kind() == RoadMarker.Kind.BUS_DEPOT) {
+			if (placed.marker().kind() == RoadMarker.Kind.BUS_STOP) {
 				name(client, consumers, matrices, placed);
 			}
 		}
@@ -240,33 +240,11 @@ public final class RoadClient {
 					stripe(buffer, matrices, middle.add(ahead.scale(-1.5)), middle.add(ahead.scale(1.5)), 0.22, 0.012, 0xFFF0F0F0, light);
 				}
 			}
-			case STOP -> {
-				stripe(buffer, matrices, at.add(left.scale(-1.7)), at.add(left.scale(1.7)), 0.15, 0.012, 0xFFF0F0F0, light);
-				box(buffer, matrices, foot, left, ahead, 0, 0, 0, 0.05, 2.0, 0.05, 0xFF909498, light);
-				// the red downward triangle, in steps
-				for (int i = 0; i < 4; i++) {
-					box(buffer, matrices, foot, left, ahead, 0, 2.0 + i * 0.14, 0, 0.1 + i * 0.12, 0.14, 0.04, 0xFFD01818, light);
-				}
-			}
-			case SPEED, PRIORITY -> {
-				boolean speed = placed.marker().kind() == RoadMarker.Kind.SPEED;
-				box(buffer, matrices, foot, left, ahead, 0, 0, 0, 0.05, 2.0, 0.05, 0xFF909498, light);
-				box(buffer, matrices, foot, left, ahead, 0, 2.0, 0, 0.34, 0.68, 0.03, speed ? 0xFFD01818 : 0xFF202020, light);
-				box(buffer, matrices, foot, left, ahead, 0, 2.07, -0.035, 0.27, 0.54, 0.01, speed ? 0xFFF4F4F4 : 0xFFFFC000, light);
-				if (speed) {
-					var font = Minecraft.getInstance().font;
-					text(font, consumers, matrices, foot.add(new Vec(0, 2.34, 0)).add(ahead.scale(-0.06)), ahead,
-							Integer.toString(placed.marker().value()), 0.03f, 0xFF1040A0, light);
-				}
-			}
+			case STOP -> stripe(buffer, matrices, at.add(left.scale(-1.7)), at.add(left.scale(1.7)), 0.15, 0.012, 0xFFF0F0F0, light);
 			case BUS_STOP -> {
 				box(buffer, matrices, foot, left, ahead, 0, 0, 0, 0.05, 2.3, 0.05, 0xFFB0B4B8, light);
 				box(buffer, matrices, foot, left, ahead, 0, 2.3, 0, 0.3, 0.5, 0.04, 0xFF1858C0, light);
 				box(buffer, matrices, foot, left, ahead, 0, 0, 0, 0.22, 0.12, 0.22, 0xFF505458, light);
-			}
-			case BUS_DEPOT -> {
-				box(buffer, matrices, foot, left, ahead, 0, 0, 0, 0.08, 2.4, 0.08, 0xFFB0B4B8, light);
-				box(buffer, matrices, foot, left, ahead, 0, 2.4, 0, 0.6, 0.45, 0.05, 0xFF107040, light);
 			}
 			case CROSSING -> crossing(consumers, matrices, placed, left, light, ticks, seconds);
 			case CROSSING_STOP -> stripe(buffer, matrices, at.add(left.scale(-1.9)), at.add(left.scale(1.9)), 0.2, 0.012, 0xFFF0F0F0, light);
