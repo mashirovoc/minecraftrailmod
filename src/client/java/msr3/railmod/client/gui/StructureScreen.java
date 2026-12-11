@@ -58,8 +58,11 @@ public final class StructureScreen extends Screen {
 		} else {
 			row("幅 " + s.width() + " m", 1, d -> () -> set(s.length(), s.width() + d, s.height(), s.style(), s.spacing(), s.mode()));
 			if (tool == StructurePayload.TUNNEL) {
-				row("高さ " + s.height() / 10.0 + " m", 5, d -> () -> set(s.length(), s.width(), s.height() + d, s.style(), s.spacing(), s.mode()));
-				choice("形: " + (s.style() == 1 ? "アーチ" : "四角"), () -> set(s.length(), s.width(), s.height(), s.style() == 1 ? 0 : 1, s.spacing(), s.mode()));
+				if (s.style() != 2) {
+					row("高さ " + s.height() / 10.0 + " m", 5, d -> () -> set(s.length(), s.width(), s.height() + d, s.style(), s.spacing(), s.mode()));
+				}
+				choice("形: " + new String[] {"四角", "アーチ", "シールド(円形・高さは幅で決まる)"}[Math.max(0, s.style())],
+						() -> set(s.length(), s.width(), s.height(), (s.style() + 1) % 3, s.spacing(), s.mode()));
 				row(s.spacing() == 0 ? "照明なし" : "照明の間隔 " + s.spacing() + " m", 4, d -> () -> set(s.length(), s.width(), s.height(), s.style(), s.spacing() + d, s.mode()));
 				choice("モード: " + new String[] {"掘って内装を付ける", "掘るだけ", "内装だけ", "内装を消す"}[s.mode()],
 						() -> set(s.length(), s.width(), s.height(), s.style(), s.spacing(), (s.mode() + 1) % 4));

@@ -68,6 +68,10 @@ final class StructureMesh {
 
 	private static void tunnel(StaticMesh.Sink sink, Structure s, int from, int to) {
 		double half = s.width() / 2;
+		if (s.style() == Structure.SHIELD) {
+			shield(sink, s, from, to);
+			return;
+		}
 		// the inside face of the cross-section: up the left wall, over, and down the right
 		int steps = s.style() == 1 ? 14 : 1;
 		double[][] section = new double[steps + 3][];
@@ -114,6 +118,82 @@ final class StructureMesh {
 			}
 			run += length;
 		}
+	}
+
+	/**
+	 * A shield-driven tunnel: a ring of concrete segments every 1.2 m, with dark joints round each ring and between
+	 * the segments, which are staggered from one ring to the next, and bolt boxes beside them.
+	 */
+	private static void shield(StaticMesh.Sink sink, Structure s, int from, int to) {
+		double radius = s.width() / 2;
+		double centre = radius * Structure.CENTRE;
+		// the floor cuts the circle this far below its centre
+		double low = -Math.asin(Structure.CENTRE);
+		double sweep = Math.PI - 2 * low;
+		int faces = 30;
+		int ringPieces = 5;
+		List<Vec> path = s.path();
+		double run = 0;
+		double lamp = s.spacing() / 2.0;
+		for (int i = 0; i + 1 < path.size(); i++) {
+			StaticMesh.Sink mesh = i >= from && i < to ? sink : NOWHERE;
+			Vec a = path.get(i), b = path.get(i + 1);
+			Vec ra = right(path, i), rb = right(path, i + 1);
+			double length = a.distance(b);
+			// cut where a ring ends, so that the joint falls exactly there
+			double done = 0;
+			while (done < length - 1e-6) {
+				int ring = (int) Math.floor((run + done) / 1.2 + 1e-6);
+				double end = Math.min(length, (ring + 1) * 1.2 - run);
+				Vec p0 = a.lerp(b, done / length), p1 = a.lerp(b, end / length);
+				Vec r0 = ra.lerp(rb, done / length).normalize(), r1 = ra.lerp(rb, end / length).normalize();
+				boolean joint = Math.abs((run + done) - ring * 1.2) < 1e-3;
+				Vec gap = p1.sub(p0).normalize().scale(0.035);
+				for (int k = 0; k < faces; k++) {
+					double t0 = Math.PI - low - sweep * k / faces;
+					double t1 = Math.PI - low - sweep * (k + 1) / faces;
+					int shade = (ring + (k + ring % 2 * 3) / (faces / ringPieces)) % 2 == 0 ? 0xFFC4C4C0 : 0xFFB8B8B4;
+					ringFace(mesh, p0, r0, p1, r1, radius, centre, t0, t1, shade);
+					if (joint) {
+						ringFace(mesh, p0, r0, p0.add(gap), r0, radius - 0.008, centre, t0, t1, 0xFF4A4A48);
+					}
+					// the joints between segments, half a segment further round on every other ring
+					if ((k + ring % 2 * 3) % (faces / ringPieces) == 0 && k > 0) {
+						double thin = 0.03 / radius;
+						ringFace(mesh, p0, r0, p1, r1, radius - 0.01, centre, t0 + thin / 2, t0 - thin / 2, 0xFF4A4A48);
+						if (joint) {
+							Vec at = p0.add(p1.sub(p0).normalize().scale(0.2));
+							ringFace(mesh, p0.add(gap), r0, at, r0, radius - 0.012, centre, t0 - thin, t0 - thin * 5, 0xFF6E6E6A);
+						}
+					}
+				}
+				done = end;
+			}
+			if (s.spacing() > 0) {
+				lamp -= length;
+				if (lamp <= 0) {
+					lamp += s.spacing();
+					double up = centre + radius * 0.25;
+					double side = Math.sqrt(radius * radius - (up - centre) * (up - centre)) - 0.12;
+					Vec[] corners = {at(a, ra, side, up), at(b, rb, side, up), at(b, rb, side - 0.04, up + 0.16),
+							at(a, ra, side - 0.04, up + 0.16)};
+					mesh.add(PAINT, corners, new float[] {0, 0, 1, 0, 1, 1, 0, 1}, ra.scale(-1), 0xFFFFF6D8, null);
+				}
+			}
+			run += length;
+		}
+	}
+
+	/** One flat face of a ring between two angles (0 to the right, a quarter turn up), seen from inside. */
+	private static void ringFace(StaticMesh.Sink mesh, Vec p0, Vec r0, Vec p1, Vec r1, double radius, double centre,
+			double t0, double t1, int colour) {
+		double c0 = Math.cos(t0) * radius, h0 = centre + Math.sin(t0) * radius;
+		double c1 = Math.cos(t1) * radius, h1 = centre + Math.sin(t1) * radius;
+		Vec[] corners = {at(p0, r0, c0, h0), at(p1, r1, c0, h0), at(p1, r1, c1, h1), at(p0, r0, c1, h1)};
+		double mid = (t0 + t1) / 2;
+		Vec normal = new Vec(-r0.x() * Math.cos(mid), -Math.sin(mid), -r0.z() * Math.cos(mid));
+		BlockPos lit = light(at(p0, r0, Math.cos(mid) * radius * 0.75, Math.max(0.5, centre + Math.sin(mid) * radius * 0.75)));
+		mesh.add(CONCRETE, corners, new float[] {0, 0, 1, 0, 1, 1, 0, 1}, normal, colour, lit);
 	}
 
 	/** A bar of square section between two points, as thick as 'thick'. */

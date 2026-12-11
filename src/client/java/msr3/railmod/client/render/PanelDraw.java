@@ -46,6 +46,15 @@ final class PanelDraw {
 		this.perBlock = pixelsPerBlock;
 	}
 
+	/** Where the next thing would be drawn in front of the face: for things side by side, which need not stack. */
+	double depth() {
+		return depth;
+	}
+
+	void depth(double next) {
+		depth = next;
+	}
+
 	private double x(double px) {
 		return originX + px / perBlock;
 	}

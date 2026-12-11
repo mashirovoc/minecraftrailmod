@@ -130,6 +130,15 @@ public final class StationInfo {
 				}
 			}
 		}
+		if (towards.isEmpty() && !through.isEmpty()) {
+			// nothing starts from here in the timetable: name the line's two ends
+			var ends = through.get(variant % through.size()).stations();
+			for (String end : new String[] {ends.get(0), ends.get(ends.size() - 1)}) {
+				if (!end.equals(platform.station())) {
+					towards.add(end);
+				}
+			}
+		}
 		tag.putString("towards", String.join("・", towards.stream().limit(3).toList()));
 		return tag;
 	}

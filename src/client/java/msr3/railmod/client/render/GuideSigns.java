@@ -44,15 +44,20 @@ final class GuideSigns {
 		int here = info.getInt("index");
 		double gap = count > 1 ? 276.0 / (count - 1) : 0;
 		p.rect(12, 30, 288, 34, line);
+		// the stations stand side by side: each starts from the same layer, or they would creep out towards the viewer
+		double layer = p.depth();
 		for (int i = 0; i < count; i++) {
+			p.depth(layer);
 			double x = count > 1 ? 12 + gap * i : 150;
 			boolean at = i == here;
 			p.circle(x, 32, at ? 6.5 : 4.5, at ? 0xFFD81818 : line);
 			p.circle(x, 32, at ? 3.5 : 2.8, WHITE);
 			// the names stand upright, one character below another
 			String name = stations.getString(i);
-			double size = Math.max(0.5, Math.min(1.0, Math.min(gap == 0 ? 1.0 : gap / 9.5, 74.0 / (name.length() * 9.5))));
+			double size = Math.max(0.7, Math.min(1.4, Math.min(gap == 0 ? 1.4 : gap / 10, 76.0 / (name.length() * 9.5))));
+			double letters = p.depth();
 			for (int c = 0; c < name.length(); c++) {
+				p.depth(letters);
 				p.text(String.valueOf(name.charAt(c)), x, 42 + c * 9.5 * size, size, at ? 0xFFD81818 : INK, PanelDraw.CENTER);
 			}
 		}
