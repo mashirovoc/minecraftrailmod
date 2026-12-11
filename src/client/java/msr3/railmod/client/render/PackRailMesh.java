@@ -11,7 +11,6 @@ import msr3.railmod.track.TrackCurve;
 import msr3.railmod.track.Vec;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.world.phys.AABB;
 
 import java.io.IOException;
 import java.util.ArrayList;
@@ -28,7 +27,6 @@ import java.util.Set;
  */
 final class PackRailMesh {
 	private static final double PIECE = 0.625;
-	private static final double CHUNK = 32;
 
 	/** The parsed model and, for 16 successive pieces, which objects to use. */
 	private record Model(ResourceLocation texture, List<List<ModelData.Face>> pattern) {
@@ -37,34 +35,27 @@ final class PackRailMesh {
 	record Quad(Vec[] corners, float[] uv, Vec normal, BlockPos light) {
 	}
 
-	record Chunk(AABB bounds, List<Quad> quads) {
-	}
-
 	private static final Map<RtmRail, Optional<Model>> MODELS = new HashMap<>();
-
-	final ResourceLocation texture;
-	final List<Chunk> chunks = new ArrayList<>();
-
-	private PackRailMesh(ResourceLocation texture) {
-		this.texture = texture;
-	}
 
 	static void clear() {
 		MODELS.clear();
 	}
 
-	/** Null if the rail cannot be loaded; the built-in rail is drawn then. */
-	static PackRailMesh of(TrackCurve curve, RtmRail rail) {
+	/** The rail's texture, or null if it cannot be loaded and the built-in rail is drawn instead. */
+	static ResourceLocation texture(RtmRail rail) {
+		return MODELS.computeIfAbsent(rail, PackRailMesh::load).map(Model::texture).orElse(null);
+	}
+
+	/** The faces of the pieces that begin between two distances along the curve. */
+	static List<Quad> quads(TrackCurve curve, RtmRail rail, double from, double to) {
+		List<Quad> quads = new ArrayList<>();
 		Model model = MODELS.computeIfAbsent(rail, PackRailMesh::load).orElse(null);
 		if (model == null) {
-			return null;
+			return quads;
 		}
-		PackRailMesh mesh = new PackRailMesh(model.texture());
 		int pieces = Math.max(1, (int) Math.round(curve.length() / PIECE));
 		double step = curve.length() / pieces;
-		List<Quad> quads = new ArrayList<>();
-		AABB bounds = null;
-		for (int i = 0; i < pieces; i++) {
+		for (int i = (int) Math.max(0, Math.ceil(from / step - 1e-9)); i < pieces && i * step < to; i++) {
 			double s = (i + 0.5) * step;
 			Vec origin = curve.position(s);
 			Vec forward = curve.tangent(s);
@@ -84,16 +75,8 @@ final class PackRailMesh {
 				quads.add(new Quad(corners, face.uv(), left.scale(n.x()).add(up.scale(n.y())).add(forward.scale(n.z())),
 						light));
 			}
-			AABB piece = new AABB(origin.x() - 3.6, origin.y() - 1.1, origin.z() - 3.6,
-					origin.x() + 3.6, origin.y() + 0.5, origin.z() + 3.6);
-			bounds = bounds == null ? piece : bounds.minmax(piece);
-			if (i == pieces - 1 || (int) (i * step / CHUNK) != (int) ((i + 1) * step / CHUNK)) {
-				mesh.chunks.add(new Chunk(bounds, quads));
-				quads = new ArrayList<>();
-				bounds = null;
-			}
 		}
-		return mesh;
+		return quads;
 	}
 
 	private static Optional<Model> load(RtmRail rail) {

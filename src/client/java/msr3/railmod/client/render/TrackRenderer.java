@@ -173,28 +173,44 @@ public final class TrackRenderer {
 		}
 	}
 
-	/** The segment's track, by its rail pack or else the mod's own look. */
+	/** Metres of track in one piece of the mesh. */
+	private static final double STRETCH = 32;
+
+	/** The segment's track, by its rail pack or else the mod's own look: its shape is made when first seen. */
 	private static StaticMesh build(TrackSegment segment) {
 		StaticMesh built = new StaticMesh();
+		TrackCurve curve = ClientTrack.NETWORK.curve(segment.id());
 		RtmRail rail = RtmPacks.rails().get(segment.rail());
-		if (rail != null) {
-			PackRailMesh mesh = PackRailMesh.of(ClientTrack.NETWORK.curve(segment.id()), rail);
-			if (mesh != null) {
-				for (PackRailMesh.Chunk chunk : mesh.chunks) {
-					for (PackRailMesh.Quad quad : chunk.quads()) {
-						built.add(mesh.texture, quad.corners(), quad.uv(), quad.normal(), 0xFFFFFFFF, quad.light());
+		ResourceLocation packTexture = rail == null ? null : PackRailMesh.texture(rail);
+		double gauge = RailStyle.gaugeMm(segment.rail()) / 1000.0;
+		int stretches = Math.max(1, (int) Math.ceil(curve.length() / STRETCH));
+		for (int i = 0; i < stretches; i++) {
+			double from = curve.length() * i / stretches;
+			double to = i + 1 == stretches ? curve.length() + 1 : curve.length() * (i + 1) / stretches;
+			AABB bounds = null;
+			List<BlockPos> samples = new ArrayList<>();
+			for (double s = from; s < Math.min(to, curve.length()) + 4; s += 4) {
+				Vec p = curve.position(Math.min(s, Math.min(to, curve.length())));
+				AABB around = new AABB(p.x(), p.y(), p.z(), p.x(), p.y(), p.z()).inflate(3.6);
+				bounds = bounds == null ? around : bounds.minmax(around);
+				samples.add(BlockPos.containing(p.x(), p.y() + 0.5, p.z()));
+			}
+			built.add(bounds, samples, sink -> {
+				if (packTexture != null) {
+					for (PackRailMesh.Quad quad : PackRailMesh.quads(curve, rail, from, to)) {
+						sink.add(packTexture, quad.corners(), quad.uv(), quad.normal(), 0xFFFFFFFF, quad.light());
+					}
+					return;
+				}
+				TrackMesh mesh = new TrackMesh(curve, gauge, from, to);
+				for (int layer = 0; layer < TEXTURES.length; layer++) {
+					for (TrackMesh.Quad quad : mesh.quads[layer]) {
+						sink.add(TEXTURES[layer], new Vec[] {quad.a(), quad.b(), quad.c(), quad.d()},
+								new float[] {0, 0, 0, quad.v(), quad.u(), quad.v(), quad.u(), 0}, quad.normal(), TINTS[layer],
+								quad.light());
 					}
 				}
-				return built;
-			}
-		}
-		TrackMesh mesh = new TrackMesh(ClientTrack.NETWORK.curve(segment.id()), RailStyle.gaugeMm(segment.rail()) / 1000.0);
-		for (int layer = 0; layer < TEXTURES.length; layer++) {
-			for (TrackMesh.Quad quad : mesh.quads[layer]) {
-				built.add(TEXTURES[layer], new Vec[] {quad.a(), quad.b(), quad.c(), quad.d()},
-						new float[] {0, 0, 0, quad.v(), quad.u(), quad.v(), quad.u(), 0}, quad.normal(), TINTS[layer],
-						quad.light());
-			}
+			});
 		}
 		return built;
 	}

@@ -9,7 +9,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Cached geometry of one segment: ballast with sloped shoulders, concrete sleepers every
+ * Geometry of a stretch of a segment: ballast with sloped shoulders, concrete sleepers every
  * 0.5 m with fastenings, and rails with a foot, web and head.
  */
 final class TrackMesh {
@@ -33,7 +33,7 @@ final class TrackMesh {
 	private static final double RAIL_HEIGHT = 0.25;
 	private static final double SLEEPER_SPACING = 0.5;
 
-	TrackMesh(TrackCurve curve, double gauge) {
+	TrackMesh(TrackCurve curve, double gauge, double from, double to) {
 		for (int i = 0; i < LAYERS; i++) {
 			quads[i] = new ArrayList<>();
 		}
@@ -47,6 +47,9 @@ final class TrackMesh {
 		for (int i = 0; i < pieces; i++) {
 			double s0 = length * i / pieces;
 			double s1 = length * (i + 1) / pieces;
+			if (s0 < from || s0 >= to) {
+				continue;
+			}
 			Frame f0 = Frame.at(curve, s0);
 			Frame f1 = Frame.at(curve, s1);
 			BlockPos light = lightAt(f0.position);
@@ -74,7 +77,11 @@ final class TrackMesh {
 
 		int sleepers = Math.max(1, (int) Math.round(length / SLEEPER_SPACING));
 		for (int i = 0; i < sleepers; i++) {
-			Frame f = Frame.at(curve, length * (i + 0.5) / sleepers);
+			double s = length * (i + 0.5) / sleepers;
+			if (s < from || s >= to) {
+				continue;
+			}
+			Frame f = Frame.at(curve, s);
 			BlockPos light = lightAt(f.position);
 			box(SLEEPER, f, -1.0 - wider, 1.0 + wider, BED, SLEEPER_TOP, 0.12, light);
 			for (int sign : new int[] {-1, 1}) {

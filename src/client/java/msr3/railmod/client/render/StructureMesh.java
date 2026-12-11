@@ -17,12 +17,36 @@ final class StructureMesh {
 	private StructureMesh() {
 	}
 
+	/** Points of the path in one piece of the mesh. */
+	private static final int STRETCH = 32;
+	private static final StaticMesh.Sink NOWHERE = (texture, corners, uv, normal, color, light) -> {
+	};
+
 	static StaticMesh of(Structure structure) {
 		StaticMesh mesh = new StaticMesh();
-		if (structure.kind() == Structure.Kind.TUNNEL) {
-			tunnel(mesh, structure);
-		} else {
-			wire(mesh, structure);
+		List<Vec> path = structure.path();
+		for (int first = 0; first < path.size() - 1; first += STRETCH) {
+			int from = first;
+			int to = first + STRETCH >= path.size() - 1 ? path.size() : first + STRETCH;
+			net.minecraft.world.phys.AABB bounds = null;
+			List<BlockPos> samples = new java.util.ArrayList<>();
+			for (int i = from; i <= Math.min(to, path.size() - 1); i++) {
+				Vec p = path.get(i);
+				double reach = structure.width() + 2;
+				var around = new net.minecraft.world.phys.AABB(p.x() - reach, p.y() - 1, p.z() - reach, p.x() + reach,
+						p.y() + structure.height() + 2, p.z() + reach);
+				bounds = bounds == null ? around : bounds.minmax(around);
+				if (i % 4 == 0) {
+					samples.add(light(p.add(new Vec(0, 1, 0))));
+				}
+			}
+			mesh.add(bounds, samples, sink -> {
+				if (structure.kind() == Structure.Kind.TUNNEL) {
+					tunnel(sink, structure, from, to);
+				} else {
+					wire(sink, structure, from, to);
+				}
+			});
 		}
 		return mesh;
 	}
@@ -42,7 +66,7 @@ final class StructureMesh {
 		return BlockPos.containing(p.x(), p.y(), p.z());
 	}
 
-	private static void tunnel(StaticMesh mesh, Structure s) {
+	private static void tunnel(StaticMesh.Sink sink, Structure s, int from, int to) {
 		double half = s.width() / 2;
 		// the inside face of the cross-section: up the left wall, over, and down the right
 		int steps = s.style() == 1 ? 14 : 1;
@@ -57,6 +81,8 @@ final class StructureMesh {
 		double lamp = s.spacing() / 2.0;
 		List<Vec> path = s.path();
 		for (int i = 0; i + 1 < path.size(); i++) {
+			// the whole way is walked, so that lamps and joints fall where they should; only this stretch is kept
+			StaticMesh.Sink mesh = i >= from && i < to ? sink : NOWHERE;
 			Vec a = path.get(i), b = path.get(i + 1);
 			Vec ra = right(path, i), rb = right(path, i + 1);
 			double length = a.distance(b);
@@ -91,7 +117,7 @@ final class StructureMesh {
 	}
 
 	/** A bar of square section between two points, as thick as 'thick'. */
-	private static void bar(StaticMesh mesh, Vec from, Vec to, double thick, int colour) {
+	private static void bar(StaticMesh.Sink mesh, Vec from, Vec to, double thick, int colour) {
 		Vec along = to.sub(from);
 		Vec side = Math.hypot(along.x(), along.z()) < 1e-6 ? new Vec(thick / 2, 0, 0)
 				: new Vec(-along.z(), 0, along.x()).scale(thick / 2 / Math.hypot(along.x(), along.z()));
@@ -106,7 +132,7 @@ final class StructureMesh {
 		}
 	}
 
-	private static void wire(StaticMesh mesh, Structure s) {
+	private static void wire(StaticMesh.Sink sink, Structure s, int from, int to) {
 		List<Vec> path = s.path();
 		double h = s.height();
 		int side = s.style() < 0 ? -1 : 1;
@@ -115,6 +141,7 @@ final class StructureMesh {
 		Vec before = null;
 		Vec messengerBefore = null;
 		for (int i = 0; i < path.size(); i++) {
+			StaticMesh.Sink mesh = i >= from && i < to ? sink : NOWHERE;
 			Vec right = right(path, i);
 			double span = i % spacing / spacing;
 			// the contact wire wanders from side to side, so as not to wear one groove into the pantograph

@@ -22,69 +22,85 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Consumer;
 
 /**
- * Scenery that does not move, such as track: kept on the graphics card in squares of ground, so that a frame
- * sends a draw call per square instead of every vertex again. A square is made again when its light changes.
+ * Scenery that does not move, such as track: kept on the graphics card a stretch at a time, so that a frame
+ * sends a draw call per stretch instead of every vertex again. The shape is worked out only when a stretch is
+ * put there and then forgotten, and stretches left far behind are freed: nothing grows with the length of a line
+ * but the little that says where each stretch is. A stretch is made again when its light changes.
  */
 final class StaticMesh {
-	private static final int CELL = 32;
-	/** Ticks between looks at whether a square's light has changed. */
+	/** Ticks between looks at whether a stretch's light has changed. */
 	private static final int LOOK = 40;
+	/** Metres beyond the draw distance before a stretch is freed. */
+	private static final double KEEP = 64;
+
+	/** Where a stretch's shape goes while it is made. A null light means it shines by itself. */
+	interface Sink {
+		/** Four corners (a triangle repeats its last) with a texture coordinate pair for each. */
+		void add(ResourceLocation texture, Vec[] corners, float[] uv, Vec normal, int color, BlockPos light);
+	}
 
 	private record Quad(Vec[] corners, float[] uv, Vec normal, int color, BlockPos light) {
 	}
 
-	private static final class Cell {
-		final int x;
-		final int z;
-		final Map<ResourceLocation, List<Quad>> quads = new LinkedHashMap<>();
+	private static final class Part {
+		final AABB bounds;
+		final List<BlockPos> samples;
+		final Consumer<Sink> shape;
 		final Map<ResourceLocation, VertexBuffer> buffers = new LinkedHashMap<>();
-		AABB bounds;
 		boolean built;
 		int light;
 		long looked;
 
-		Cell(int x, int z) {
-			this.x = x;
-			this.z = z;
+		Part(AABB bounds, List<BlockPos> samples, Consumer<Sink> shape) {
+			this.bounds = bounds;
+			this.samples = samples;
+			this.shape = shape;
+		}
+
+		void free() {
+			buffers.values().forEach(VertexBuffer::close);
+			buffers.clear();
+			built = false;
 		}
 	}
 
-	private final Map<Long, Cell> cells = new LinkedHashMap<>();
+	private final List<Part> parts = new ArrayList<>();
 
-	/** Four corners (a triangle repeats its last) with a texture coordinate pair for each. */
-	void add(ResourceLocation texture, Vec[] corners, float[] uv, Vec normal, int color, BlockPos light) {
-		int x = Math.floorDiv((int) Math.floor(corners[0].x()), CELL);
-		int z = Math.floorDiv((int) Math.floor(corners[0].z()), CELL);
-		Cell cell = cells.computeIfAbsent(((long) x << 32) | (z & 0xFFFFFFFFL), k -> new Cell(x, z));
-		cell.quads.computeIfAbsent(texture, k -> new ArrayList<>()).add(new Quad(corners, uv, normal, color, light));
-		for (Vec c : corners) {
-			AABB point = new AABB(c.x(), c.y(), c.z(), c.x(), c.y(), c.z());
-			cell.bounds = cell.bounds == null ? point : cell.bounds.minmax(point);
-		}
+	/** samples are places whose light tells whether the stretch needs making again. */
+	void add(AABB bounds, List<BlockPos> samples, Consumer<Sink> shape) {
+		parts.add(new Part(bounds, samples, shape));
 	}
 
 	void draw(WorldRenderContext context, PoseStack matrices, Vec3 camera, double range) {
 		long now = context.world().getGameTime();
-		for (Cell cell : cells.values()) {
-			if (cell.bounds.distanceToSqr(camera) > range * range || !context.frustum().isVisible(cell.bounds)) {
+		for (Part part : parts) {
+			double distance = part.bounds.distanceToSqr(camera);
+			if (distance > range * range) {
+				if (part.built && distance > (range + KEEP) * (range + KEEP)) {
+					part.free();
+				}
 				continue;
 			}
-			if (!cell.built || now - cell.looked >= LOOK) {
-				int light = light(context, cell);
-				// squares take turns, so they are not all looked at in one frame
-				cell.looked = now - Math.floorMod(cell.x * 7 + cell.z, 10);
-				if (!cell.built || light != cell.light) {
-					cell.light = light;
-					build(context, cell);
+			if (!context.frustum().isVisible(part.bounds)) {
+				continue;
+			}
+			if (!part.built || now - part.looked >= LOOK) {
+				int light = light(context, part);
+				// stretches take turns, so they are not all looked at in one frame
+				part.looked = now - Math.floorMod((int) (part.bounds.minX + part.bounds.minZ), 10);
+				if (!part.built || light != part.light) {
+					part.light = light;
+					build(context, part);
 				}
 			}
 			var stack = RenderSystem.getModelViewStack();
-			cell.buffers.forEach((texture, buffer) -> {
+			part.buffers.forEach((texture, buffer) -> {
 				stack.pushMatrix();
 				stack.mul(matrices.last().pose());
-				stack.translate(cell.x * (float) CELL, 0, cell.z * (float) CELL);
+				stack.translate((float) part.bounds.minX, (float) part.bounds.minY, (float) part.bounds.minZ);
 				buffer.bind();
 				buffer.drawWithRenderType(RenderType.entityCutoutNoCull(texture));
 				VertexBuffer.unbind();
@@ -93,49 +109,48 @@ final class StaticMesh {
 		}
 	}
 
-	private static int light(WorldRenderContext context, Cell cell) {
+	private static int light(WorldRenderContext context, Part part) {
 		int hash = 1;
-		for (List<Quad> list : cell.quads.values()) {
-			for (int i = 0; i < list.size(); i += 16) {
-				if (list.get(i).light() != null) {
-					hash = hash * 31 + LevelRenderer.getLightColor(context.world(), list.get(i).light());
-				}
-			}
+		for (BlockPos pos : part.samples) {
+			hash = hash * 31 + LevelRenderer.getLightColor(context.world(), pos);
 		}
 		return hash;
 	}
 
-	private static void build(WorldRenderContext context, Cell cell) {
-		cell.buffers.values().forEach(VertexBuffer::close);
-		cell.buffers.clear();
+	private static void build(WorldRenderContext context, Part part) {
+		part.free();
+		Map<ResourceLocation, List<Quad>> quads = new LinkedHashMap<>();
+		part.shape.accept((texture, corners, uv, normal, color, light) -> quads
+				.computeIfAbsent(texture, k -> new ArrayList<>()).add(new Quad(corners, uv, normal, color, light)));
 		var pose = new PoseStack().last();
-		// the corners are kept relative to the square, where single precision is enough
-		double ox = cell.x * (double) CELL;
-		double oz = cell.z * (double) CELL;
-		cell.quads.forEach((texture, list) -> {
+		// the corners are kept relative to the stretch, where single precision is enough
+		double ox = part.bounds.minX;
+		double oy = part.bounds.minY;
+		double oz = part.bounds.minZ;
+		quads.forEach((texture, list) -> {
 			BufferBuilder builder = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.NEW_ENTITY);
 			for (Quad quad : list) {
 				int light = quad.light() == null ? 0xF000F0 : LevelRenderer.getLightColor(context.world(), quad.light());
 				for (int i = 0; i < 4; i++) {
 					int corner = Math.min(i, quad.corners().length - 1);
 					Vec p = quad.corners()[corner];
-					builder.addVertex(pose, (float) (p.x() - ox), (float) p.y(), (float) (p.z() - oz)).setColor(quad.color())
-							.setUv(quad.uv()[corner * 2], quad.uv()[corner * 2 + 1]).setOverlay(OverlayTexture.NO_OVERLAY)
-							.setLight(light).setNormal(pose, (float) quad.normal().x(), (float) quad.normal().y(),
-									(float) quad.normal().z());
+					builder.addVertex(pose, (float) (p.x() - ox), (float) (p.y() - oy), (float) (p.z() - oz))
+							.setColor(quad.color()).setUv(quad.uv()[corner * 2], quad.uv()[corner * 2 + 1])
+							.setOverlay(OverlayTexture.NO_OVERLAY).setLight(light).setNormal(pose, (float) quad.normal().x(),
+									(float) quad.normal().y(), (float) quad.normal().z());
 				}
 			}
 			VertexBuffer buffer = new VertexBuffer(BufferUsage.STATIC_WRITE);
 			buffer.bind();
 			buffer.upload(builder.buildOrThrow());
 			VertexBuffer.unbind();
-			cell.buffers.put(texture, buffer);
+			part.buffers.put(texture, buffer);
 		});
-		cell.built = true;
+		part.built = true;
 	}
 
 	void close() {
-		cells.values().forEach(c -> c.buffers.values().forEach(VertexBuffer::close));
-		cells.clear();
+		parts.forEach(Part::free);
+		parts.clear();
 	}
 }
