@@ -24,8 +24,6 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.sounds.SoundEvents;
-import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
 import net.minecraft.world.level.Level;
 
@@ -73,7 +71,6 @@ public final class TrainManager {
 	}
 
 	private static final Map<ResourceKey<Level>, Map<UUID, Running>> TRAINS = new HashMap<>();
-	private static final double BELL_SECONDS = 10;
 	private static final Map<ResourceKey<Level>, SignalSystem> SIGNALS = new HashMap<>();
 	/** What each signal shows, kept up to date whether or not anyone is looking. */
 	private static final Map<ResourceKey<Level>, Map<UUID, Integer>> ASPECTS = new HashMap<>();
@@ -237,12 +234,8 @@ public final class TrainManager {
 			watchDeadlock(running);
 			updateDriver(level, running);
 			Train.Phase before = train.phase();
-			double until = train.untilDeparture(now);
 			for (double left = elapsed; left > 1e-9; left -= Motion.STEP + 0.005) {
 				train.tick(network, Math.min(Motion.STEP + 0.005, left), now);
-			}
-			if (until > BELL_SECONDS && train.untilDeparture(now + elapsed) <= BELL_SECONDS) {
-				ringBell(level, running);
 			}
 			if (before != Train.Phase.HALTED && train.phase() == Train.Phase.HALTED) {
 				notifyHalt(level, train);
@@ -354,16 +347,6 @@ public final class TrainManager {
 		var config = RailMod.config();
 		return new Train.Settings(config.schedule.defaultDwellSec, config.schedule.minDwellSec,
 				config.sim.lateralAccel);
-	}
-
-	/** Departure bell, ten seconds before the timetabled time (SPEC §8.3). */
-	private static void ringBell(ServerLevel level, Running running) {
-		for (CarEntity car : running.cars) {
-			if (car != null) {
-				level.playSound(null, car.getX(), car.getY() + 2, car.getZ(), SoundEvents.BELL_BLOCK,
-						SoundSource.BLOCKS, 1.0f, 1.4f);
-			}
-		}
 	}
 
 	/** Tells riders the next stop and the delay, on the action bar. */
