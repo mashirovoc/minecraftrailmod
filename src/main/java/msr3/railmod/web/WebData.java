@@ -330,6 +330,7 @@ final class WebData {
 				d.addProperty("id", departure.id().toString());
 				d.addProperty("time", clock.normalize(departure.time()));
 				d.addProperty("formation", departure.formation().toString());
+				d.addProperty("with", departure.with().toString());
 				JsonArray set = new JsonArray();
 				departure.times().forEach(set::add);
 				d.add("times", set);
@@ -492,7 +493,7 @@ final class WebData {
 		try {
 			return switch (op) {
 				case "putService", "deleteService", "addDepartures", "copyDepartures", "deleteDeparture",
-						"assignDeparture" -> ScheduleEditor.execute(level, tag(edit), user);
+						"assignDeparture", "coupleDeparture" -> ScheduleEditor.execute(level, tag(edit), user);
 				case "register", "deleteFormation", "dispatch", "recall", "sign" -> depot(level, edit);
 				case "putLine" -> putLine(data, edit);
 				case "deleteLine" -> deleteLine(data, uuid(edit, "id"));
@@ -646,7 +647,7 @@ final class WebData {
 	private static CompoundTag tag(JsonObject edit) {
 		CompoundTag tag = new CompoundTag();
 		tag.putString("op", edit.get("op").getAsString());
-		for (String key : new String[] {"id", "formation", "departure", "source"}) {
+		for (String key : new String[] {"id", "formation", "departure", "with", "source"}) {
 			if (edit.has(key)) {
 				tag.putUUID(key, UUID.fromString(edit.get(key).getAsString()));
 			}

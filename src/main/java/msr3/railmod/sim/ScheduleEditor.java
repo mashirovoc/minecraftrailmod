@@ -159,6 +159,30 @@ public final class ScheduleEditor {
 		}
 	}
 
+	/**
+	 * Whether a departure of this route may run coupled with 'with': none at all, or one of another route and
+	 * formation that shares one end with it and is not itself carried by a third.
+	 */
+	private static boolean couples(NetworkData data, Service service, UUID departure, UUID with) {
+		Departure mine = service.departures().stream().filter(d -> d.id().equals(departure)).findFirst().orElse(null);
+		if (mine == null) {
+			return false;
+		}
+		if (with.equals(Departure.UNASSIGNED)) {
+			return true;
+		}
+		for (Service other : data.services().values()) {
+			for (Departure d : other.departures()) {
+				if (d.id().equals(with)) {
+					return !other.id().equals(service.id()) && !d.formation().equals(mine.formation())
+							&& d.with().equals(Departure.UNASSIGNED)
+							&& Coupling.shared(data.network(), other.stops(), service.stops()) != null;
+				}
+			}
+		}
+		return false;
+	}
+
 	private static String timetable(NetworkData data, CompoundTag edit) {
 		Service service = data.services().get(edit.getUUID("id"));
 		if (service == null) {
@@ -172,6 +196,9 @@ public final class ScheduleEditor {
 		if (edit.getString("op").equals("coupleDeparture")) {
 			UUID departure = edit.getUUID("departure");
 			UUID with = edit.getUUID("with");
+			if (!couples(data, service, departure, with)) {
+				return "couple";
+			}
 			ScheduleRunner.forget(departure);
 			ScheduleRunner.forget(with);
 			return put(data, service, service.withDepartures(service.departures().stream()

@@ -68,6 +68,8 @@ public final class WebClientTest implements FabricClientGameTest {
 
 			String visitor = cookie(send(post("api/login", login("Guest", codes[2]), null)));
 			expect("visitor editor", 403, send(request("api/editor").header("Cookie", visitor)));
+			expect("visitor coupling", 403, send(post("api/edit", "{\"op\":\"coupleDeparture\",\"id\":\"" + depot + "\",\"departure\":\"" + depot
+					+ "\",\"with\":\"" + depot + "\"}", visitor)));
 			expect("visitor edit", 403, send(post("api/edit", "{\"op\":\"deleteMarker\",\"id\":\"" + depot + "\"}", visitor)));
 
 			var response = send(post("api/login", login(codes[0], codes[1]), null));
@@ -78,6 +80,8 @@ public final class WebClientTest implements FabricClientGameTest {
 			expect("admin editor", 200, send(request("api/editor").header("Cookie", admin)));
 			expect("too long train name", 400, send(post("api/edit", "{\"op\":\"register\",\"depot\":\"" + depot
 					+ "\",\"name\":\"" + "n".repeat(200) + "\",\"units\":[{\"model\":\"\",\"reversed\":false}]}", admin)));
+			expect("nonsense coupling", 400, send(post("api/edit", "{\"op\":\"coupleDeparture\",\"id\":\"" + depot
+					+ "\",\"departure\":\"zzz\",\"with\":\"zzz\"}", admin)));
 			expect("nonsense id", 400, send(post("api/edit", "{\"op\":\"deleteMarker\",\"id\":\"zzz\"}", admin)));
 
 			server.runCommand("rail web revoke " + codes[0]);

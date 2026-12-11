@@ -10,6 +10,7 @@ const ERRORS = {
   no_model: 'その車両のパックがありません', train_out: '運行中です', stations: '別々の2駅を選んでください',
   platform_short: 'ホームが編成より短いです', no_route: '経路がありません', occupied: '車庫に別の列車がいます',
   depot_in_use: '編成がある車庫は削除できません',
+  couple: 'その便とは併結できません(別の編成で、始点側か終点側の駅が共通の便を選んでください)',
   no_return: 'この変更をすると、車庫に戻れない運用ができるため保存できません', pass_end: 'ルートの始点と終点は通過にできません', depot_short: '車庫の長さより長い編成です', not_found: '見つかりません'
 };
 const state = { me: { role: 'VISITOR', name: null }, map: null, ed: null, tab: 'map', station: null, service: 0,
@@ -497,6 +498,29 @@ function timetablePage(root) {
       h('button', { disabled: services.length < 2, onclick: () => edit({ op: 'copyDepartures', id: s.id, source: source.value, formation: state.formation, offset: (+offset.value || 0) * 60 }, 'コピーしました') }, 'コピー')));
   timeGrid(page, s);
 }
+/** The stations (with platform) a route stops at, in order. */
+const calling = s => s.stops.filter(x => !x.pass).map(x => { const m = marker(x.platform); return m ? m.station + '/' + m.platform : x.platform; });
+
+/** Whether two routes share one end and differ at the other, so that their trains can run coupled for a part. */
+function shareAnEnd(a, b) {
+  const x = calling(a), y = calling(b), most = Math.min(x.length, y.length);
+  let head = 0, tail = 0;
+  while (head < most && x[head] === y[head]) head++;
+  while (tail < most && x[x.length - 1 - tail] === y[y.length - 1 - tail]) tail++;
+  return [head, tail].some(n => n > 0 && n < x.length && n < y.length);
+}
+
+/** What a train couples with: none, or a train of another route within an hour of it. Saved at once. */
+function withSelect(s, d) {
+  const stored = s.departures.find(x => x.id === d.id);
+  const found = state.ed.services.filter(o => o.id !== s.id && shareAnEnd(o, s)).flatMap(o => o.departures
+    .filter(x => x.id === stored.with || (x.formation !== d.formation && x.with === NONE && Math.abs(x.time - d.time) <= 3600))
+    .map(x => ({ id: x.id, time: x.time, text: o.name + ' ' + hhmm(x.time) })))
+    .sort((a, b) => Math.abs(a.time - d.time) - Math.abs(b.time - d.time)).slice(0, 12);
+  return h('select', { title: 'この列車をつないで走る相手', onchange: e => edit({ op: 'coupleDeparture', id: s.id, departure: d.id, with: e.target.value }, '併結を保存しました') },
+    [[NONE, 'なし'], ...found.map(x => [x.id, x.text])].map(([id, name]) => h('option', { value: id, selected: id === (stored.with || NONE) }, name)));
+}
+
 /** The route's trains side by side: a row per stop, a column per train, edited like a spreadsheet. */
 function timeGrid(page, s) {
   const stops = s.stops.filter(x => !x.pass);
@@ -544,6 +568,8 @@ function timeGrid(page, s) {
       });
       table.append(row);
     });
+    // coupling: this train runs as one with another for the part the two routes share
+    table.append(h('tr', {}, h('th', {}, '併結先'), grid.deps.map(d => h('td', {}, s.departures.some(x => x.id === d.id) ? withSelect(s, d) : '')), h('td', {})));
     // detail settings, a row each: lights, pantograph, sign
     ['室内灯', 'パンタ', '方向幕'].forEach((label, k) => table.append(h('tr', {}, h('th', {}, label),
       grid.deps.map(d => { if (!d.state) d.state = [-1, -1, -1]; return h('td', {}, stateSelects(d.state, d.formation, ['ルート通り', 'ルート通り', 'ルート通り'], () => { grid.dirty.add(d.id); draw(); })[k]); }),
