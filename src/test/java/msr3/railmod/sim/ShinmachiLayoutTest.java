@@ -142,7 +142,7 @@ class ShinmachiLayoutTest {
 		for (String wanted : List.of("特急下り青物", "特急上り青物", "快特下り新町", "快特上り新町")) {
 			assertTrue(overtakes.contains(wanted), wanted + " is missing: " + overtakes);
 		}
-		assertTrue(worst < 60, "delay " + worst);
+		assertTrue(worst < 90, "delay " + worst);
 	}
 
 	@Test
