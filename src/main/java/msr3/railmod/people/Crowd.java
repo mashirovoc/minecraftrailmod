@@ -180,7 +180,7 @@ public final class Crowd {
 	}
 
 	private static boolean calls(TrackNetwork network, Train train, StationMarker platform) {
-		return train.phase() == Train.Phase.DOORS_OPEN && network.marker(train.currentStop()) instanceof StationMarker s
+		return !train.shunting() && train.phase() == Train.Phase.DOORS_OPEN && network.marker(train.currentStop()) instanceof StationMarker s
 				&& s.station().equals(platform.station()) && s.platform().equals(platform.platform());
 	}
 
@@ -234,7 +234,7 @@ public final class Crowd {
 		double busy = WalkGraph.busy(TrainManager.clock().at(java.time.Instant.now()).seconds());
 		for (Train train : TrainManager.trains(level)) {
 			UUID id = train.formation().id();
-			if (train.phase() != Train.Phase.DOORS_OPEN || Integer.valueOf(train.reached()).equals(state.alighted.get(id))
+			if (train.shunting() || train.phase() != Train.Phase.DOORS_OPEN || Integer.valueOf(train.reached()).equals(state.alighted.get(id))
 					|| !(network.marker(train.currentStop()) instanceof StationMarker stop)) {
 				continue;
 			}

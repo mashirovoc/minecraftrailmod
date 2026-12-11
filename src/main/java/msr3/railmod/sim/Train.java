@@ -459,6 +459,10 @@ public final class Train {
 				: Math.sqrt(signalSpeed * signalSpeed
 						+ 2 * vehicle.deceleration() * Math.max(0, authority.distance() - 3)));
 		target = Math.min(target, signalled);
+		if (partner != null && !holding) {
+			// eases off all the way in, to a crawl for the last metres
+			target = Math.min(target, Math.sqrt(1.44 + Math.max(0, goal() - u - 12)));
+		}
 		if (speed < 0.01 && target > 0.001) {
 			if (!released) {
 				if (release < 0) {
@@ -725,6 +729,31 @@ public final class Train {
 				&& s.station().equals(platform.station()) && s.platform().equals(platform.platform());
 	}
 
+	private boolean shunting;
+
+	/** A set on its way to or from its yard: nobody is aboard, and the stations say nothing about it. */
+	public boolean shunting() {
+		return shunting;
+	}
+
+	public void shunt() {
+		shunting = true;
+	}
+
+	/** Metres beyond the planned place at which this train is to stop (less than nothing: short of it). */
+	public boolean adjusted() {
+		return !Double.isNaN(shortOf);
+	}
+
+	/**
+	 * What names this visit to a stop, the same for a train before and after it has been divided or coupled
+	 * there: the planned departure, where there is one.
+	 */
+	public String visit() {
+		double planned = plannedDeparture();
+		return Double.isNaN(planned) ? "n" + index : Long.toString(Math.round(planned));
+	}
+
 	/** Number of calls already reached. */
 	public int reached() {
 		return index;
@@ -758,7 +787,7 @@ public final class Train {
 		if (phase == Phase.DOORS_CLOSING) {
 			return 0;
 		}
-		if (phase != Phase.DOORS_OPEN || manual) {
+		if (phase != Phase.DOORS_OPEN || manual || awaiting) {
 			return Double.NaN;
 		}
 		double planned = index == 0 ? Double.NaN : calls.get(index - 1).departure();

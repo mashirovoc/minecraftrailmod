@@ -263,7 +263,7 @@ public final class StationInfo {
 						var out = TrainManager.train(level, departure.formation());
 						int delay = out == null ? 0 : (int) Math.round(out.delay() / 60);
 						rows.add(new Row(time, platform.platform(), service, to,
-								(formation == null ? 0 : formation.cars()) + extra, delay));
+								(formation == null ? 0 : formation.cars()) + extra + picked(data, stops, at), delay));
 					}
 				}
 			}
@@ -291,12 +291,28 @@ public final class StationInfo {
 			int here = coming(level, data, platform);
 			coming = coming == 0 ? here : coming;
 			for (Train train : TrainManager.trains(level)) {
-				closing |= samePlatform(data, train.currentStop(), platform) && train.closesIn(epoch) <= RUSHING;
+				closing |= !train.shunting() && samePlatform(data, train.currentStop(), platform) && train.closesIn(epoch) <= RUSHING;
 			}
 		}
 		tag.putInt("coming", coming);
 		tag.putBoolean("closing", closing);
 		return tag;
+	}
+
+	/**
+	 * Cars of a set the train has with it as it leaves stop 'at' of these: one left further on is with it until
+	 * then, one picked up is with it from there.
+	 */
+	private static int picked(NetworkData data, List<Stop> stops, int at) {
+		int cars = 0;
+		for (int i = 0; i < stops.size(); i++) {
+			var change = stops.get(i).change();
+			var set = change == null ? null : data.formations().get(change.set());
+			if (set != null && (change.drop() ? at < i : at >= i)) {
+				cars += set.cars();
+			}
+		}
+		return cars;
 	}
 
 	/** The place of the platform among the service's stops, or -1. */
@@ -333,7 +349,7 @@ public final class StationInfo {
 		var network = data.network();
 		double now = TrainManager.now();
 		for (Train train : TrainManager.trains(level)) {
-			if (train.phase() != Train.Phase.RUNNING || train.speed() < 0.5) {
+			if (train.shunting() || train.phase() != Train.Phase.RUNNING || train.speed() < 0.5) {
 				continue;
 			}
 			if (samePlatform(data, train.currentStop(), platform)) {

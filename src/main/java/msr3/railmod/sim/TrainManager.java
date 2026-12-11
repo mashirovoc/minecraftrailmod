@@ -201,6 +201,15 @@ public final class TrainManager {
 				}
 				continue;
 			}
+			// short of the cars it is to pick up, a train stops forward, so that the whole is where it belongs
+			if (train.phase() == Train.Phase.RUNNING && running.set == null && !train.adjusted()
+					&& train.reached() < train.calls().size()) {
+				var ahead = train.calls().get(train.reached()).change();
+				Formation extra = ahead == null || ahead.drop() ? null : formations.get(ahead.set());
+				if (extra != null) {
+					train.stopShort(-extra.length() / 2, true);
+				}
+			}
 			if (train.phase() != Train.Phase.DOORS_OPEN || train.reached() == running.looked || train.reached() < 1) {
 				continue;
 			}
@@ -236,6 +245,7 @@ public final class TrainManager {
 					RailMod.LOGGER.warn("{} has no way from its yard to {}", set.name(), station.station());
 					continue;
 				}
+				coming.shunt();
 				add(level, coming, null, new Join(train.formation().id(), station.station(), station.platform(), 0));
 				train.await(true);
 			}
@@ -515,6 +525,13 @@ public final class TrainManager {
 			if (car != null && car.isRemoved()) {
 				car = null;
 			}
+			List<net.minecraft.world.entity.Entity> riders = List.of();
+			if (car != null && Math.abs(Mth.wrapDegrees(yaw - car.getYRot())) > 90) {
+				riders = List.copyOf(car.getPassengers());
+				car.ejectPassengers();
+				car.discard();
+				car = null;
+			}
 			boolean near = level.players().stream().anyMatch(
 					player -> Math.hypot(player.getX() - p.x(), player.getZ() - p.z()) <= range);
 			boolean ticking = level.isPositionEntityTicking(BlockPos.containing(p.x(), p.y(), p.z()));
@@ -548,6 +565,11 @@ public final class TrainManager {
 				car.setMotion((float) (train.speed() * 3.6), running.shownNotch,
 						// the car showing head lamps: the front one, or the other end while turning back
 						i == (train.frontIsFirstCar() != train.lampsTurned() ? 0 : running.cars.length - 1));
+			}
+			if (car != null) {
+				for (var rider : riders) {
+					rider.startRiding(car, true);
+				}
 			}
 			running.cars[i] = car;
 		}

@@ -124,4 +124,30 @@ class CouplingTest {
 		assertEquals(6, whole.formation().cars());
 		until(whole, () -> whole.phase() == Train.Phase.RUNNING);
 	}
+
+	@Test
+	void theWholeStandsWhereItBelongsAndTheRearCreepsUp() {
+		Formation first = formation("A", 4);
+		Formation second = formation("B", 2);
+		Train front = Train.dispatch(network, first, calls(a, b, depot), SETTINGS);
+		// short of two cars it stops forward by half their length
+		front.stopShort(-second.length() / 2, true);
+		until(front, () -> front.phase() == Train.Phase.DOORS_OPEN);
+		front.await(true);
+		assertTrue(Double.isNaN(front.closesIn(0)), "no bell while the other half is wanted");
+		Train rear = Train.dispatch(network, second, calls(a, b, depot), SETTINGS);
+		assertTrue(Coupling.closeUp(rear, front));
+		double[] fastestAtTheEnd = {0};
+		until(rear, () -> {
+			double gap = front.route().position(front.position()).x() - rear.route().position(rear.position()).x()
+					- (first.length() + second.length()) / 2;
+			if (gap < 10) {
+				fastestAtTheEnd[0] = Math.max(fastestAtTheEnd[0], rear.speed());
+			}
+			return rear.phase() == Train.Phase.DOORS_OPEN;
+		});
+		assertTrue(fastestAtTheEnd[0] <= 1.3, "came up at " + fastestAtTheEnd[0]);
+		Train whole = Coupling.merge(network, front, rear, SETTINGS);
+		assertEquals(400, whole.route().position(whole.position()).x(), 1);
+	}
 }

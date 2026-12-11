@@ -21,6 +21,8 @@ public final class SpeakerSounds {
 		java.util.List<String> again = java.util.List.of();
 		CarSound playing;
 		int since;
+		/** Ticks since a looping sound was last asked for. */
+		int unasked;
 		float volume = 1;
 		float range = 64;
 	}
@@ -68,6 +70,11 @@ public final class SpeakerSounds {
 			}
 			speaker.volume = payload.volume();
 			speaker.range = payload.range();
+			speaker.unasked = 0;
+			// asked for again while already going round: carry on as it is
+			if (payload.loop() && speaker.again.equals(payload.sounds())) {
+				return;
+			}
 			speaker.again = payload.loop() ? java.util.List.copyOf(payload.sounds()) : java.util.List.of();
 			payload.sounds().forEach(s -> {
 				if (speaker.waiting.size() < MAX_WAITING) {
@@ -86,6 +93,16 @@ public final class SpeakerSounds {
 		for (var it = SPEAKERS.entrySet().iterator(); it.hasNext();) {
 			var entry = it.next();
 			Speaker speaker = entry.getValue();
+			// a loop nobody has asked for in a while has been left behind: end it
+			if (!speaker.again.isEmpty() && !client.isPaused() && ++speaker.unasked > 80) {
+				speaker.again = java.util.List.of();
+				speaker.waiting.clear();
+				if (speaker.playing != null) {
+					speaker.playing.end();
+				}
+				it.remove();
+				continue;
+			}
 			// a sound just started may not be counted as playing yet
 			if (speaker.playing != null && (++speaker.since < 10 || client.getSoundManager().isActive(speaker.playing))) {
 				continue;

@@ -150,7 +150,11 @@ public final class Coupling {
 		List<Train.Call> calls = new ArrayList<>(whole.calls().subList(whole.reached() - 1, whole.calls().size()));
 		calls.set(0, calls.get(0).with(null));
 		Train stays = Train.standing(network, rest, calls, restAt, settings);
-		return away == null || stays == null ? null : new Train[] {away, stays};
+		if (away == null || stays == null) {
+			return null;
+		}
+		away.shunt();
+		return new Train[] {away, stays};
 	}
 
 	/**

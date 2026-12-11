@@ -45,6 +45,8 @@ public final class SpeakerEntity extends BlockEntity {
 	/** The train the approach melody is playing for, and the stop it is coming to; null when silent. */
 	private UUID melodyFor;
 	private int melodyStop;
+	/** When the sounds that go on were last asked for again. */
+	private long lastBeat;
 	/** The train the passing warning is sounding for; null when silent. */
 	private UUID warningFor;
 
@@ -141,11 +143,14 @@ public final class SpeakerEntity extends BlockEntity {
 		boolean coming = false;
 		boolean passing = false;
 		for (Train train : TrainManager.trains(level)) {
+			if (train.shunting()) {
+				continue;
+			}
 			if (train.formation().id().equals(melodyFor) && train.reached() == melodyStop
 					&& train.phase() == Train.Phase.RUNNING) {
 				coming = true;
 			}
-			String call = train.formation().id() + ":" + train.reached();
+			String call = train.formation().id() + ":" + train.visit();
 			UUID stop = train.currentStop();
 			if (!(network.marker(stop) instanceof StationMarker at) || !at.station().equals(platform.station())
 					|| !at.platform().equals(platform.platform())) {
@@ -197,6 +202,19 @@ public final class SpeakerEntity extends BlockEntity {
 		if (warningFor != null && !passing) {
 			warningFor = null;
 			send(level, new PlaySoundsPayload(worldPosition, PlaySoundsPayload.WARNING, false, 1, range(config), List.of()));
+		}
+		// what goes on is asked for again every second: a player's game lets it die when that stops, so that nothing
+		// plays for ever when this speaker's chunk is left or loaded again before it could say stop
+		if (level.getGameTime() - lastBeat >= 20) {
+			lastBeat = level.getGameTime();
+			if (melodyFor != null) {
+				send(level, new PlaySoundsPayload(worldPosition, PlaySoundsPayload.MELODY, true, volume(config), range(config),
+						sounds("approachMelody")));
+			}
+			if (warningFor != null) {
+				send(level, new PlaySoundsPayload(worldPosition, PlaySoundsPayload.WARNING, true, volume(config), range(config),
+						sounds("passWarn")));
+			}
 		}
 		while (done.size() > 200) {
 			done.remove(done.iterator().next());
