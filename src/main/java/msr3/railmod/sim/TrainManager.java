@@ -184,7 +184,7 @@ public final class TrainManager {
 		}
 	}
 
-	static Train train(ServerLevel level, UUID formation) {
+	public static Train train(ServerLevel level, UUID formation) {
 		Running running = of(level).get(formation);
 		return running == null || running.train.phase() == Train.Phase.WAITING ? null : running.train;
 	}

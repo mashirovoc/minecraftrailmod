@@ -158,7 +158,7 @@ public final class SpeakerEntity extends BlockEntity {
 					passing = true;
 					if (done.add(call + ":w")) {
 						warningFor = train.formation().id();
-						send(level, new PlaySoundsPayload(worldPosition, PlaySoundsPayload.WARNING, true, volume(config),
+						send(level, new PlaySoundsPayload(worldPosition, PlaySoundsPayload.WARNING, true, volume(config), range(config),
 								sounds("passWarn")));
 					}
 				}
