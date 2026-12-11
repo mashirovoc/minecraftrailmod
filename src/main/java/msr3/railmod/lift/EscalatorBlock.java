@@ -75,8 +75,11 @@ public final class EscalatorBlock extends HorizontalDirectionalBlock {
 	/** How a block looks among its neighbours. */
 	private BlockState shaped(BlockGetter level, BlockPos pos, BlockState state) {
 		Direction facing = state.getValue(FACING);
-		boolean climbs = part(level, pos.relative(facing).above(), facing) || part(level, pos.relative(facing, -1).below(), facing);
-		boolean level_ = part(level, pos.relative(facing), facing) || part(level, pos.relative(facing, -1), facing);
+		boolean ahead = part(level, pos.relative(facing), facing);
+		// the top step of a flight is still a step, unless a level length goes on from it
+		boolean climbs = part(level, pos.relative(facing).above(), facing)
+				|| !ahead && part(level, pos.relative(facing, -1).below(), facing);
+		boolean level_ = ahead || part(level, pos.relative(facing, -1), facing);
 		return state.setValue(FLAT, !climbs && level_)
 				.setValue(LEFT, part(level, pos.relative(facing.getCounterClockWise()), facing))
 				.setValue(RIGHT, part(level, pos.relative(facing.getClockWise()), facing));
