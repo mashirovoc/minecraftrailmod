@@ -69,7 +69,16 @@ public final class TrackRenderer {
 	/** Each segment's track as kept on the graphics card. */
 	private static final Map<UUID, StaticMesh> STATIC = new HashMap<>();
 
+	private static final Map<UUID, StaticMesh> BUILT = new HashMap<>();
+
+	/** For when the tunnels and wires are sent afresh. */
+	public static void clearStructures() {
+		BUILT.values().forEach(StaticMesh::close);
+		BUILT.clear();
+	}
+
 	public static void invalidate() {
+		clearStructures();
 		STATIC.values().forEach(StaticMesh::close);
 		STATIC.clear();
 		MESHES.clear();
@@ -105,6 +114,10 @@ public final class TrackRenderer {
 				STATIC.put(segment.id(), built);
 			}
 			built.draw(context, matrices, camera, range);
+		}
+
+		for (var structure : ClientTrack.STRUCTURES) {
+			BUILT.computeIfAbsent(structure.id(), id -> StructureMesh.of(structure)).draw(context, matrices, camera, range);
 		}
 
 		PlatformMesh.render(context, matrices, consumers, camera, range);

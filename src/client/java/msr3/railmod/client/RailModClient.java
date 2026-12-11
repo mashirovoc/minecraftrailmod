@@ -134,6 +134,15 @@ public final class RailModClient implements ClientModInitializer {
 				Minecraft.getInstance().setScreen(new DepotScreen(payload.formations()));
 			}
 		});
+		msr3.railmod.build.StructureTool.openSettings = (player, tool) -> Minecraft.getInstance()
+				.setScreen(new msr3.railmod.client.gui.StructureScreen(tool));
+		ClientPlayNetworking.registerGlobalReceiver(msr3.railmod.build.StructuresPayload.TYPE, (payload, context) -> {
+			if (payload.first()) {
+				ClientTrack.STRUCTURES.clear();
+				TrackRenderer.clearStructures();
+			}
+			ClientTrack.STRUCTURES.addAll(msr3.railmod.build.StructureNbt.read(payload.data(), "structures"));
+		});
 		msr3.railmod.build.PlatformTool.openSettings = player -> Minecraft.getInstance().setScreen(new msr3.railmod.client.gui.PlatformScreen());
 		net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking.registerGlobalReceiver(msr3.railmod.build.PlatformsPayload.TYPE,
 				(payload, context) -> {

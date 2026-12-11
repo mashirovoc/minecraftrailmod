@@ -316,5 +316,11 @@
   "msr3railmod.bus.error.out": "That bus is already out",
   "msr3railmod.bus.error.far": "Come nearer to the depot",
   "key.msr3railmod.stop_button": "Bus stop button",
-  "msr3railmod.road.stop_requested": "Stopping at the next stop"
+  "msr3railmod.road.stop_requested": "Stopping at the next stop",
+  "item.msr3railmod.tunnel_tool": "Tunnel Tool",
+  "item.msr3railmod.bed_tool": "Track Bed Tool",
+  "item.msr3railmod.wire_tool": "Overhead Wire Tool",
+  "msr3railmod.tool.built": "Built %s m",
+  "msr3railmod.tool.removed": "Removed %s",
+  "msr3railmod.tool.bed_block": "Bed block: %s"
 }

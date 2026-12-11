@@ -1,0 +1,142 @@
+package msr3.railmod.client.render;
+
+import msr3.railmod.track.Structure;
+import msr3.railmod.track.Vec;
+import net.minecraft.core.BlockPos;
+import net.minecraft.resources.ResourceLocation;
+
+import java.util.List;
+
+/** Turns a tunnel lining or an overhead wire into quads for a StaticMesh. */
+final class StructureMesh {
+	private static final ResourceLocation CONCRETE =
+			ResourceLocation.withDefaultNamespace("textures/block/smooth_stone.png");
+	private static final ResourceLocation PAINT =
+			ResourceLocation.withDefaultNamespace("textures/block/white_concrete.png");
+
+	private StructureMesh() {
+	}
+
+	static StaticMesh of(Structure structure) {
+		StaticMesh mesh = new StaticMesh();
+		if (structure.kind() == Structure.Kind.TUNNEL) {
+			tunnel(mesh, structure);
+		} else {
+			wire(mesh, structure);
+		}
+		return mesh;
+	}
+
+	/** The direction to the right of the way along, at point i. */
+	private static Vec right(List<Vec> path, int i) {
+		Vec step = path.get(Math.min(path.size() - 1, i + 1)).sub(path.get(Math.max(0, i - 1)));
+		double flat = Math.max(1e-6, Math.hypot(step.x(), step.z()));
+		return new Vec(-step.z() / flat, 0, step.x() / flat);
+	}
+
+	private static Vec at(Vec centre, Vec right, double across, double up) {
+		return new Vec(centre.x() + right.x() * across, centre.y() + up, centre.z() + right.z() * across);
+	}
+
+	private static BlockPos light(Vec p) {
+		return BlockPos.containing(p.x(), p.y(), p.z());
+	}
+
+	private static void tunnel(StaticMesh mesh, Structure s) {
+		double half = s.width() / 2;
+		// the inside face of the cross-section: up the left wall, over, and down the right
+		int steps = s.style() == 1 ? 14 : 1;
+		double[][] section = new double[steps + 3][];
+		section[0] = new double[] {-half, 0};
+		for (int i = 0; i <= steps; i++) {
+			double across = s.style() == 1 ? -half * Math.cos(Math.PI * i / steps) : -half + 2 * half * i / steps;
+			section[i + 1] = new double[] {across, s.ceiling(across)};
+		}
+		section[steps + 2] = new double[] {half, 0};
+		double run = 0;
+		double lamp = s.spacing() / 2.0;
+		List<Vec> path = s.path();
+		for (int i = 0; i + 1 < path.size(); i++) {
+			Vec a = path.get(i), b = path.get(i + 1);
+			Vec ra = right(path, i), rb = right(path, i + 1);
+			double length = a.distance(b);
+			float u0 = (float) (run % 1), u1 = u0 + (float) length;
+			double round = 0;
+			for (int k = 0; k + 1 < section.length; k++) {
+				double[] p = section[k], q = section[k + 1];
+				double side = Math.hypot(q[0] - p[0], q[1] - p[1]);
+				float v0 = (float) (round % 1), v1 = v0 + (float) side;
+				Vec[] corners = {at(a, ra, p[0], p[1]), at(b, rb, p[0], p[1]), at(b, rb, q[0], q[1]), at(a, ra, q[0], q[1])};
+				// facing inwards
+				double nx = (q[1] - p[1]) / side, ny = -(q[0] - p[0]) / side;
+				Vec normal = new Vec(ra.x() * nx, ny, ra.z() * nx);
+				Vec lit = at(a, ra, (p[0] + q[0]) / 2 * 0.8, Math.max(0.5, (p[1] + q[1]) / 2 - 0.5));
+				mesh.add(CONCRETE, corners, new float[] {u0, v0, u1, v0, u1, v1, u0, v1}, normal,
+						k % 2 == 0 ? 0xFFC8C8C8 : 0xFFBEBEBE, light(lit));
+				round += side;
+			}
+			// a lamp on the right wall now and then, always lit
+			if (s.spacing() > 0) {
+				lamp -= length;
+				if (lamp <= 0) {
+					lamp += s.spacing();
+					double up = s.height() * 0.6;
+					Vec[] corners = {at(a, ra, half - 0.03, up), at(b, rb, half - 0.03, up), at(b, rb, half - 0.03, up + 0.18),
+							at(a, ra, half - 0.03, up + 0.18)};
+					mesh.add(PAINT, corners, new float[] {0, 0, 1, 0, 1, 1, 0, 1}, ra.scale(-1), 0xFFFFF6D8, null);
+				}
+			}
+			run += length;
+		}
+	}
+
+	/** A bar of square section between two points, as thick as 'thick'. */
+	private static void bar(StaticMesh mesh, Vec from, Vec to, double thick, int colour) {
+		Vec along = to.sub(from);
+		Vec side = Math.hypot(along.x(), along.z()) < 1e-6 ? new Vec(thick / 2, 0, 0)
+				: new Vec(-along.z(), 0, along.x()).scale(thick / 2 / Math.hypot(along.x(), along.z()));
+		Vec up = Math.hypot(along.x(), along.z()) < 1e-6 ? new Vec(0, 0, thick / 2) : new Vec(0, thick / 2, 0);
+		Vec[][] faces = {
+				{from.sub(side).add(up), to.sub(side).add(up), to.add(side).add(up), from.add(side).add(up)},
+				{from.sub(side).sub(up), to.sub(side).sub(up), to.add(side).sub(up), from.add(side).sub(up)},
+				{from.add(side).sub(up), to.add(side).sub(up), to.add(side).add(up), from.add(side).add(up)},
+				{from.sub(side).sub(up), to.sub(side).sub(up), to.sub(side).add(up), from.sub(side).add(up)}};
+		for (Vec[] face : faces) {
+			mesh.add(PAINT, face, new float[] {0, 0, 1, 0, 1, 1, 0, 1}, new Vec(0, 1, 0), colour, light(from.add(new Vec(0, 0.3, 0))));
+		}
+	}
+
+	private static void wire(StaticMesh mesh, Structure s) {
+		List<Vec> path = s.path();
+		double h = s.height();
+		int side = s.style() < 0 ? -1 : 1;
+		double spacing = Math.max(10, s.spacing());
+		double total = path.size() - 1;
+		Vec before = null;
+		Vec messengerBefore = null;
+		for (int i = 0; i < path.size(); i++) {
+			Vec right = right(path, i);
+			double span = i % spacing / spacing;
+			// the contact wire wanders from side to side, so as not to wear one groove into the pantograph
+			double wander = (i / (int) spacing % 2 == 0 ? 1 : -1) * 0.2 * (1 - 2 * span);
+			Vec contact = at(path.get(i), right, wander, h);
+			// the messenger sags between the masts
+			Vec messenger = at(path.get(i), right, wander, h + 0.9 - 0.7 * 4 * span * (1 - span));
+			if (before != null) {
+				bar(mesh, before, contact, 0.03, 0xFF3A3430);
+				bar(mesh, messengerBefore, messenger, 0.025, 0xFF3A3430);
+			}
+			if (i % 5 == 0) {
+				bar(mesh, contact, messenger, 0.015, 0xFF3A3430);
+			}
+			if (i % (int) spacing == 0 || i == total) {
+				Vec foot = at(path.get(i), right, side * s.width(), 0);
+				bar(mesh, foot, foot.add(new Vec(0, h + 1.3, 0)), 0.22, 0xFF8A9094);
+				bar(mesh, foot.add(new Vec(0, h + 1.1, 0)), at(path.get(i), right, -side * 0.4, h + 1.1), 0.09, 0xFF8A9094);
+				bar(mesh, foot.add(new Vec(0, h + 0.35, 0)), at(path.get(i), right, wander, h + 0.05), 0.05, 0xFF8A9094);
+			}
+			before = contact;
+			messengerBefore = messenger;
+		}
+	}
+}

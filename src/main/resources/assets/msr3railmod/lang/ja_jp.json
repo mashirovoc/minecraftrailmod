@@ -316,5 +316,11 @@
   "msr3railmod.bus.error.out": "そのバスはもう出ています",
   "msr3railmod.bus.error.far": "車庫の近くで操作してください",
   "key.msr3railmod.stop_button": "バスの降車ボタン",
-  "msr3railmod.road.stop_requested": "次、停まります"
+  "msr3railmod.road.stop_requested": "次、停まります",
+  "item.msr3railmod.tunnel_tool": "トンネルツール",
+  "item.msr3railmod.bed_tool": "線路床ツール",
+  "item.msr3railmod.wire_tool": "架線ツール",
+  "msr3railmod.tool.built": "%sm 作りました",
+  "msr3railmod.tool.removed": "%s本を消しました",
+  "msr3railmod.tool.bed_block": "敷くブロック: %s"
 }

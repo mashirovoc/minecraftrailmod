@@ -97,7 +97,9 @@ final class StaticMesh {
 		int hash = 1;
 		for (List<Quad> list : cell.quads.values()) {
 			for (int i = 0; i < list.size(); i += 16) {
-				hash = hash * 31 + LevelRenderer.getLightColor(context.world(), list.get(i).light());
+				if (list.get(i).light() != null) {
+					hash = hash * 31 + LevelRenderer.getLightColor(context.world(), list.get(i).light());
+				}
 			}
 		}
 		return hash;
@@ -113,7 +115,7 @@ final class StaticMesh {
 		cell.quads.forEach((texture, list) -> {
 			BufferBuilder builder = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.NEW_ENTITY);
 			for (Quad quad : list) {
-				int light = LevelRenderer.getLightColor(context.world(), quad.light());
+				int light = quad.light() == null ? 0xF000F0 : LevelRenderer.getLightColor(context.world(), quad.light());
 				for (int i = 0; i < 4; i++) {
 					int corner = Math.min(i, quad.corners().length - 1);
 					Vec p = quad.corners()[corner];

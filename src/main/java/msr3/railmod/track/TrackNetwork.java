@@ -20,6 +20,13 @@ public final class TrackNetwork {
 	public static final int MAX_PLATFORMS = 500;
 	private final Map<UUID, PlatformStrip> platforms = new LinkedHashMap<>();
 
+	private final Map<UUID, Structure> structures = new java.util.LinkedHashMap<>();
+
+	/** Tunnel linings and overhead wires. */
+	public Map<UUID, Structure> structures() {
+		return structures;
+	}
+
 	public Map<UUID, PlatformStrip> platforms() {
 		return platforms;
 	}
@@ -78,6 +85,7 @@ public final class TrackNetwork {
 	}
 
 	public void clear() {
+		structures.clear();
 		nodes.clear();
 		segments.clear();
 		markers.clear();

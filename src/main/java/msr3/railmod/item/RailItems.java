@@ -69,6 +69,9 @@ public final class RailItems {
 							output.accept(msr3.railmod.build.Building.PLATFORM);
 							output.accept(msr3.railmod.build.Building.LAMP);
 							output.accept(msr3.railmod.build.Building.TOOL);
+							output.accept(msr3.railmod.build.Building.TUNNEL_TOOL);
+							output.accept(msr3.railmod.build.Building.BED_TOOL);
+							output.accept(msr3.railmod.build.Building.WIRE_TOOL);
 							output.accept(msr3.railmod.station.StationBlocks.SIGN_A);
 							output.accept(msr3.railmod.station.StationBlocks.SIGN_B);
 							output.accept(msr3.railmod.station.StationBlocks.BOARD_A);

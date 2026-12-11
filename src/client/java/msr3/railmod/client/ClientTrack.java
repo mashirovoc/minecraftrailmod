@@ -11,6 +11,8 @@ import java.util.UUID;
 
 /** Read-only copy of the server's track for the current dimension. */
 public final class ClientTrack {
+	/** Tunnel linings and overhead wires, drawn with the track. */
+	public static final java.util.List<msr3.railmod.track.Structure> STRUCTURES = new java.util.ArrayList<>();
 	public static final TrackNetwork NETWORK = new TrackNetwork();
 	private static TrackLimits limits = new TrackLimits(20, 60);
 	private static double gauge = 1.067;

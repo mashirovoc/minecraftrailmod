@@ -64,6 +64,7 @@ public final class NetworkNbt {
 					direction(t), t.getUUID("creator"), t.getLong("createdAt")));
 		}
 		msr3.railmod.build.PlatformNbt.read(tag, "platforms").forEach(p -> network.platforms().put(p.id(), p));
+		msr3.railmod.build.StructureNbt.read(tag, "structures").forEach(s -> network.structures().put(s.id(), s));
 		for (Tag entry : tag.getList("formations", Tag.TAG_COMPOUND)) {
 			CompoundTag t = (CompoundTag) entry;
 			// worlds saved before free assembly stored a car count with head and middle models
@@ -85,6 +86,7 @@ public final class NetworkNbt {
 			nodes.add(t);
 		}
 		tag.put("nodes", nodes);
+		tag.put("structures", msr3.railmod.build.StructureNbt.write(network.structures().values()));
 		ListTag segments = new ListTag();
 		for (TrackSegment segment : network.segments()) {
 			CompoundTag t = new CompoundTag();
