@@ -262,6 +262,15 @@ public final class Train {
 		return heading.dot(wanted) < 0 && current.position(here.s()).distance(other.position(stop.s())) <= 15;
 	}
 
+	private static final double MOST_HELD = 30;
+	private double hold;
+	private double heldFor;
+
+	/** Keeps the doors open for this many seconds more. */
+	public void hold(double seconds) {
+		hold = Math.max(hold, seconds);
+	}
+
 	/** now is the current time in epoch seconds. */
 	public void tick(TrackNetwork network, double dt, double now) {
 		switch (phase) {
@@ -279,6 +288,12 @@ public final class Train {
 				}
 				timer -= dt;
 				waited += dt;
+				// people still getting on keep the doors, but not for ever
+				if (hold > 0 && heldFor < MOST_HELD) {
+					hold -= dt;
+					heldFor += dt;
+					return;
+				}
 				// however late, the doors stay open long enough to get on and off
 				if (timer <= CLOSING_SECONDS && waited >= DOOR_DELAY + MIN_OPEN_SECONDS
 						&& due(now, CLOSING_SECONDS + RELEASE_SECONDS)) {
@@ -403,6 +418,8 @@ public final class Train {
 		speed = 0;
 		released = false;
 		release = -1;
+		heldFor = 0;
+		hold = 0;
 		index++;
 		if (index >= calls.size()) {
 			phase = Phase.DONE;

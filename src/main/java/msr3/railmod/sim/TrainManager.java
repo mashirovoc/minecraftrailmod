@@ -202,6 +202,13 @@ public final class TrainManager {
 		}
 	}
 
+	/** The cars of a train that are in the world now. */
+	public static List<CarEntity> cars(ServerLevel level, java.util.UUID formation) {
+		Running running = of(level).get(formation);
+		return running == null ? List.of()
+				: java.util.Arrays.stream(running.cars).filter(c -> c != null && !c.isRemoved()).toList();
+	}
+
 	public static List<Train> trains(ServerLevel level) {
 		return of(level).values().stream().map(r -> r.train).filter(t -> t.phase() != Train.Phase.WAITING).toList();
 	}

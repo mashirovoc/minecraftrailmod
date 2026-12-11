@@ -334,5 +334,16 @@
   "msr3railmod.tool.kind.all": "anything",
   "msr3railmod.tool.kind.platform": "platform",
   "msr3railmod.tool.kind.tunnel": "tunnel lining",
-  "msr3railmod.tool.kind.wire": "overhead wire"
+  "msr3railmod.tool.kind.wire": "overhead wire",
+  "item.msr3railmod.walk_tool": "Walking Line Tool",
+  "item.msr3railmod.entrance_marker": "Entrance Marker",
+  "item.msr3railmod.wait_marker": "Waiting Marker",
+  "entity.msr3railmod.passenger": "Passenger",
+  "msr3railmod.walk.point": "Point placed (sneak and use to end the line)",
+  "msr3railmod.walk.ended": "Line ended",
+  "msr3railmod.walk.removed": "Removed",
+  "msr3railmod.walk.step": "There is a step of a metre or more",
+  "msr3railmod.walk.rate": "This many a minute: %s",
+  "msr3railmod.walk.no_point": "Aim at a point of a walking line",
+  "msr3railmod.walk.marked": "Marked"
 }

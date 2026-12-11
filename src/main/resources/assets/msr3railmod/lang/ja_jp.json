@@ -334,5 +334,16 @@
   "msr3railmod.tool.kind.all": "すべて",
   "msr3railmod.tool.kind.platform": "ホーム",
   "msr3railmod.tool.kind.tunnel": "トンネル内装",
-  "msr3railmod.tool.kind.wire": "架線"
+  "msr3railmod.tool.kind.wire": "架線",
+  "item.msr3railmod.walk_tool": "歩行者の動線ツール",
+  "item.msr3railmod.entrance_marker": "出入口マーカー",
+  "item.msr3railmod.wait_marker": "乗車位置マーカー",
+  "entity.msr3railmod.passenger": "乗客",
+  "msr3railmod.walk.point": "点を置きました(Shift+右クリックで線を終える)",
+  "msr3railmod.walk.ended": "線を終えました",
+  "msr3railmod.walk.removed": "消しました",
+  "msr3railmod.walk.step": "1m以上の段差があるので引けません",
+  "msr3railmod.walk.rate": "この出入口の人数: 毎分%s人",
+  "msr3railmod.walk.no_point": "動線の点を狙ってください",
+  "msr3railmod.walk.marked": "マーカーにしました"
 }

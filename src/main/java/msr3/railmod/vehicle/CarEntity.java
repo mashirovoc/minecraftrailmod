@@ -91,6 +91,21 @@ public final class CarEntity extends Entity implements Walkable {
 		});
 	}
 
+	/** Just outside each open door, in the world. */
+	public List<Vec3> doorSpots() {
+		int turn = reversed() && vehicle() != null ? -1 : 1;
+		List<Vec3> spots = new ArrayList<>();
+		for (double[] door : interior().doors()) {
+			double z = (door[0] + door[1]) / 2 * turn;
+			for (int side : new int[] {1, -1}) {
+				if (doorOpen(side > 0)) {
+					spots.add(toWorld(side * 1.7, floorHeight(), z));
+				}
+			}
+		}
+		return spots;
+	}
+
 	/** Whether a rider can be at this place in car coordinates, with the doors as they are. */
 	public boolean canStand(double x, double z) {
 		int turn = reversed() && vehicle() != null ? -1 : 1;
