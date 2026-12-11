@@ -345,5 +345,9 @@
   "msr3railmod.walk.step": "There is a step of a metre or more",
   "msr3railmod.walk.rate": "This many a minute: %s",
   "msr3railmod.walk.no_point": "Aim at a point of a walking line",
-  "msr3railmod.walk.marked": "Marked"
+  "msr3railmod.walk.marked": "Marked",
+  "block.msr3railmod.escalator": "Escalator",
+  "block.msr3railmod.elevator_floor": "Lift Floor",
+  "msr3railmod.lift.up": "Now going up",
+  "msr3railmod.lift.down": "Now going down"
 }

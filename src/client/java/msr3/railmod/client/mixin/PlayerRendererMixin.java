@@ -16,6 +16,9 @@ abstract class PlayerRendererMixin {
 			+ "Lnet/minecraft/client/renderer/entity/state/PlayerRenderState;F)V", at = @At("TAIL"))
 	private void msr3$standOnTrains(AbstractClientPlayer player, PlayerRenderState state, float partialTick,
 			CallbackInfo info) {
+		if (player.getVehicle() instanceof msr3.railmod.lift.LiftCar) {
+			state.isPassenger = false;
+		}
 		if (player.getVehicle() instanceof Walkable car && !car.isDriver(player) && !car.rider(player.getId()).seated()) {
 			state.isPassenger = false;
 		}

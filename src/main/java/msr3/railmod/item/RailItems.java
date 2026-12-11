@@ -73,6 +73,8 @@ public final class RailItems {
 							output.accept(msr3.railmod.build.Building.BED_TOOL);
 							output.accept(msr3.railmod.build.Building.WIRE_TOOL);
 							output.accept(msr3.railmod.build.Building.ERASER);
+							output.accept(msr3.railmod.lift.Lifts.ESCALATOR);
+							output.accept(msr3.railmod.lift.Lifts.ELEVATOR);
 							output.accept(msr3.railmod.people.People.WALK_TOOL);
 							output.accept(msr3.railmod.people.People.ENTRANCE_MARKER);
 							output.accept(msr3.railmod.people.People.WAIT_MARKER);

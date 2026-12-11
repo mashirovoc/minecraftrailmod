@@ -79,6 +79,7 @@ public final class RailMod implements ModInitializer {
 		msr3.railmod.build.Building.register();
 		msr3.railmod.road.Roads.register();
 		msr3.railmod.people.People.register();
+		msr3.railmod.lift.Lifts.register();
 		msr3.railmod.signal.SignalBlocks.register();
 		msr3.railmod.vehicle.Walking.register();
 		RailNetworking.register();
