@@ -110,6 +110,15 @@ public final class ShinmachiLayout {
 		}
 	}
 
+	/** Keikyu 2100: the cab car at both ends, the cars with a pantograph (p2) as 2nd, 5th and 7th of eight. */
+	private static List<String> keikyu2100() {
+		List<String> list = new ArrayList<>();
+		for (int i = 1; i <= 8; i++) {
+			list.add(i == 1 || i == 8 ? "baru_keikyu_2100_mc" : i == 2 || i == 5 || i == 7 ? "baru_keikyu_2100_p2" : "baru_keikyu_2100_p0");
+		}
+		return list;
+	}
+
 	/** Keikyu 1000 (stainless): the cab car at both ends, the cars with a pantograph (p1) among the others (p0). */
 	private static List<String> keikyu1000(int cars) {
 		String mc = "baru_keikyu_1000s_mc";
@@ -159,7 +168,7 @@ public final class ShinmachiLayout {
 			// (the Keisei Matsudo line pack)
 			new Group("普通", "普通", 0x3A3F45, new int[] {6}, List.of(KEIKYU_600, numbered("skeisei_N81", 1, 2, 3, 6, 7, 8),
 					KEIKYU_1500, numbered("skeisei_8002", 1, 2, 3, 4, 5, 6))),
-			new Group("特急", "特急", 0xD7000F, new int[] {8, 4}, List.of(keikyu1000(8))),
+			new Group("特急", "特急", 0xD7000F, new int[] {8, 4}, List.of(keikyu2100())),
 			// the rapid limited express is Keisei 3100 (3151 to 3158 of the Hokuso pack)
 			new Group("快特", "快特", 0x008C3A, new int[] {8}, List.of(numbered("keisei3151-", 1, 2, 3, 4, 5, 6, 7, 8))));
 

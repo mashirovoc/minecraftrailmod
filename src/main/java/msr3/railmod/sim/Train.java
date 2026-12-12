@@ -638,7 +638,8 @@ public final class Train {
 		boolean standing = phase == Phase.WAITING || phase == Phase.DOORS_OPEN;
 		return new SignalSystem.Occupant(formation.id(), lookahead, u, formation.length() / 2,
 				standing ? Double.NEGATIVE_INFINITY
-						: vehicle.maxSpeed() * vehicle.maxSpeed() / (2 * vehicle.deceleration()), partner);
+						: vehicle.maxSpeed() * vehicle.maxSpeed() / (2 * vehicle.deceleration()), partner,
+				goal() + formation.length() / 2);
 	}
 
 	public SignalSystem.Authority authority() {

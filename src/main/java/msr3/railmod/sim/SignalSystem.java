@@ -26,9 +26,14 @@ public final class SignalSystem {
 	private static final double RESERVE_MARGIN = 100;
 
 	/** lookahead is the train's route continued past its destination. */
-	public record Occupant(UUID id, Route lookahead, double u, double halfLength, double brakingDistance, UUID ignores) {
+	public record Occupant(UUID id, Route lookahead, double u, double halfLength, double brakingDistance, UUID ignores,
+			double stopsAt) {
 		public Occupant(UUID id, Route lookahead, double u, double halfLength, double brakingDistance) {
-			this(id, lookahead, u, halfLength, brakingDistance, null);
+			this(id, lookahead, u, halfLength, brakingDistance, null, Double.POSITIVE_INFINITY);
+		}
+
+		public Occupant(UUID id, Route lookahead, double u, double halfLength, double brakingDistance, UUID ignores) {
+			this(id, lookahead, u, halfLength, brakingDistance, ignores, Double.POSITIVE_INFINITY);
 		}
 	}
 
@@ -121,10 +126,13 @@ public final class SignalSystem {
 			int aspect = Math.min(clear >= HIGH ? HIGH : clear == signals.size() ? CLEAR : clear, caps.applyAsInt(next.signal()));
 			double distance = next.u() - head;
 			Reservation reserved = reservations.get(train.id());
-			if (aspect > 0 && distance <= train.brakingDistance() + RESERVE_MARGIN) {
+			// a train that is to stop (at a platform) before the signal does not claim what lies beyond it yet: it is
+			// not going to pass it for a while, and others (one coming out of the other track of a station, say) may
+			boolean stopsFirst = next.u() > train.stopsAt() + 0.5;
+			if (aspect > 0 && !stopsFirst && distance <= train.brakingDistance() + RESERVE_MARGIN) {
 				reservations.put(train.id(), new Reservation(next.signal(), first));
 			} else if (reserved != null
-					&& (aspect == 0 || train.brakingDistance() < 0 || !reserved.signal().equals(next.signal()))) {
+					&& (aspect == 0 || stopsFirst || train.brakingDistance() < 0 || !reserved.signal().equals(next.signal()))) {
 				reservations.remove(train.id());
 			}
 			result.put(train.id(), new Authority(next.signal(), distance, aspect));

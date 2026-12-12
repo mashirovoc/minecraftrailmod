@@ -121,4 +121,17 @@ class SignalTest {
 		}
 		assertEquals(25 / 3.6, speed, 0.6);
 	}
+
+	/** A train about to stop short of a signal does not hold the block beyond it against one that will pass. */
+	@Test
+	void aTrainStoppingBeforeASignalLeavesTheBlockBeyondItFree() {
+		var template = train().occupant();
+		var passing = new SignalSystem.Occupant(UUID.randomUUID(), template.lookahead(), 40, 20, 500);
+		var stopping = new SignalSystem.Occupant(UUID.randomUUID(), template.lookahead(), 245, 20, 500, null, 255);
+		var result = new SignalSystem().update(network, List.of(stopping, passing));
+		assertTrue(result.get(passing.id()).aspect() > 0, "the one that passes is let through");
+		var holding = new SignalSystem.Occupant(UUID.randomUUID(), template.lookahead(), 245, 20, 500);
+		var other = new SignalSystem().update(network, List.of(holding, passing));
+		assertEquals(0, other.get(passing.id()).aspect(), "one that does not stop first holds the block");
+	}
 }
