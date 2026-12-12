@@ -359,5 +359,6 @@
   "msr3railmod.lift.called": "かごを呼びました",
   "msr3railmod.lift.too_wide": "エスカレーターは2列までです",
   "msr3railmod.screen.service_line": "路線: %s",
-  "msr3railmod.screen.depot.move": "→%s"
+  "msr3railmod.screen.depot.move": "→%s",
+  "msr3railmod.screen.edit_formation": "編集"
 }

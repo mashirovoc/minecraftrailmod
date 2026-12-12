@@ -491,7 +491,7 @@ final class WebData {
 			return switch (op) {
 				case "putService", "deleteService", "addDepartures", "copyDepartures", "deleteDeparture",
 						"assignDeparture", "coupleDeparture" -> ScheduleEditor.execute(level, tag(edit), user);
-				case "register", "deleteFormation", "dispatch", "recall", "sign" -> depot(level, edit);
+				case "register", "deleteFormation", "dispatch", "recall", "sign", "editFormation" -> depot(level, edit);
 				case "setDepot" -> setDepot(level, data, uuid(edit, "formation"), uuid(edit, "depot"));
 				case "putLine" -> putLine(data, edit);
 				case "deleteLine" -> deleteLine(data, uuid(edit, "id"));
@@ -597,6 +597,7 @@ final class WebData {
 			case "deleteFormation" -> DepotActionPayload.Action.DELETE;
 			case "dispatch" -> DepotActionPayload.Action.DISPATCH;
 			case "recall" -> DepotActionPayload.Action.RECALL;
+			case "editFormation" -> DepotActionPayload.Action.EDIT;
 			default -> DepotActionPayload.Action.SIGN;
 		};
 		StringBuilder units = new StringBuilder();

@@ -31,16 +31,39 @@ public final class FormationScreen extends Screen {
 
 	private final Screen parent;
 	private final UUID depot;
+	/** The formation being changed, or null when a new one is built. */
+	private final msr3.railmod.net.DepotStatePayload.Entry editing;
+	/** What was being built before an edit began, to be put back after it. */
+	private static List<Formation.Car> savedCars = List.of();
+	private static String savedName = "";
 	private int selected = -1;
 	private float yaw = 60;
 	private float pitch = 12;
 	private float zoom = 1;
 	private boolean spinning = true;
 
-	public FormationScreen(Screen parent, UUID depot) {
-		super(Component.translatable("msr3railmod.screen.build"));
+	public FormationScreen(Screen parent, UUID depot, msr3.railmod.net.DepotStatePayload.Entry editing) {
+		super(Component.translatable(editing == null ? "msr3railmod.screen.build" : "msr3railmod.screen.edit_formation"));
 		this.parent = parent;
 		this.depot = depot;
+		this.editing = editing;
+		if (editing != null) {
+			savedCars = List.copyOf(CARS);
+			savedName = name;
+			CARS.clear();
+			CARS.addAll(Formation.decode(editing.units()));
+			name = editing.name();
+		}
+	}
+
+	/** Leaves the screen; after an edit, what was being built before comes back. */
+	private void leave() {
+		if (editing != null) {
+			CARS.clear();
+			CARS.addAll(savedCars);
+			name = savedName;
+		}
+		minecraft.setScreen(parent);
 	}
 
 	private static List<String> models() {
@@ -85,15 +108,20 @@ public final class FormationScreen extends Screen {
 		box.setValue(name);
 		box.setResponder(v -> name = v);
 		addRenderableWidget(box);
-		button(width - 116, y + 24, 60, "msr3railmod.screen.register", () -> {
+		button(width - 116, y + 24, 60, editing == null ? "msr3railmod.screen.register" : "msr3railmod.screen.save", () -> {
 			if (!CARS.isEmpty()) {
 				UUID none = DepotActionPayload.NONE;
-				ClientPlayNetworking.send(new DepotActionPayload(DepotActionPayload.Action.REGISTER, depot, none, name,
+				ClientPlayNetworking.send(new DepotActionPayload(editing == null ? DepotActionPayload.Action.REGISTER
+						: DepotActionPayload.Action.EDIT, depot, editing == null ? none : editing.id(), name,
 						CARS.size(), none, none, 1, Formation.encode(CARS)));
-				minecraft.setScreen(parent);
+				if (editing == null) {
+					minecraft.setScreen(parent);
+				} else {
+					leave();
+				}
 			}
 		});
-		button(width - 52, y + 24, 48, "msr3railmod.screen.back", () -> minecraft.setScreen(parent));
+		button(width - 52, y + 24, 48, "msr3railmod.screen.back", this::leave);
 	}
 
 	private void move(int by) {

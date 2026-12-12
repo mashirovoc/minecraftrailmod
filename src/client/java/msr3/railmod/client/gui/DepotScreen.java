@@ -79,8 +79,11 @@ public final class DepotScreen extends Screen {
 			rebuildWidgets();
 		});
 
-		button(x, y + 40, 244, Component.translatable("msr3railmod.screen.build"), true,
-				b -> minecraft.setScreen(new FormationScreen(this, depot.id())));
+		DepotStatePayload.Entry chosen = formation;
+		button(x, y + 40, 120, Component.translatable("msr3railmod.screen.build"), true,
+				b -> minecraft.setScreen(new FormationScreen(this, depot.id(), null)));
+		button(x + 124, y + 40, 120, Component.translatable("msr3railmod.screen.edit_formation"), chosen != null && !chosen.out(),
+				b -> minecraft.setScreen(new FormationScreen(this, depot.id(), chosen)));
 
 		Component selected = formation == null ? Component.translatable("msr3railmod.screen.no_formation")
 				: Component.translatable(formation.out() ? "msr3railmod.screen.formation_out"

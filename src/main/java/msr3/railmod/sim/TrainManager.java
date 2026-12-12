@@ -259,6 +259,17 @@ public final class TrainManager {
 		return next;
 	}
 
+	/** The first call at or after 'from' that is at the platform; -1 if none. */
+	private static int nextCall(TrackNetwork network, List<Train.Call> calls, String station, String platform, int from) {
+		for (int i = from; i < calls.size(); i++) {
+			if (network.marker(calls.get(i).target()) instanceof StationMarker s && s.station().equals(station)
+					&& s.platform().equals(platform)) {
+				return i;
+			}
+		}
+		return -1;
+	}
+
 	/** Divides and couples the trains that have got to where they do. */
 	private static void couple(ServerLevel level, TrackNetwork network) {
 		for (Running running : List.copyOf(of(level).values())) {
@@ -269,12 +280,25 @@ public final class TrainManager {
 			}
 			Running onto = of(level).get(join.onto());
 			boolean out = onto != null && onto.train.phase() != Train.Phase.WAITING;
-			int meets = out ? Coupling.callAt(network, onto.train.calls(), join.station(), join.platform(), Double.NEGATIVE_INFINITY) : -1;
-			boolean gone = out && !standsAt(network, onto.train, join.station(), join.platform()) && meets >= 0 && onto.train.reached() > meets;
+			// the train's next visit to the station (its calls run through many trips, and it has been there before)
+			int meets = out ? nextCall(network, onto.train.calls(), join.station(), join.platform(), Math.max(0, onto.train.reached() - 1)) : -1;
+			boolean gone = out && !standsAt(network, onto.train, join.station(), join.platform()) && meets < 0;
+			if (train.phase() == Train.Phase.HALTED) {
+				// stuck somewhere it cannot get back from: off the track, to try again with the next trip
+				recall(level, train.formation().id());
+				continue;
+			}
 			running.waitedToJoin = train.speed() == 0 && !(out && standsAt(network, onto.train, join.station(), join.platform()))
 					&& train.phase() != Train.Phase.DOORS_CLOSING ? running.waitedToJoin + elapsed : 0;
 			if (gone || running.waitedToJoin > 600) {
-				// the other half is not coming: carry on alone
+				// the train it was to join is not coming. Still in its siding, it stays there (and is tried again with the next
+				// trip); a set that has left it cannot be sent back, so it carries on
+				if (train.reached() == join.call() && train.phase() == Train.Phase.DOORS_OPEN
+						&& !standsAt(network, train, join.station(), join.platform())) {
+					RailMod.LOGGER.info("{} stays in its siding: {} is not coming", train.formation().name(), join.station());
+					recall(level, train.formation().id());
+					continue;
+				}
 				running.join = null;
 				train.stopAsPlanned();
 				train.await(false);

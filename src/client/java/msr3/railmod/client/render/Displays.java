@@ -149,11 +149,11 @@ final class Displays {
 			return true;
 		}
 		if (info.getBoolean("closing")) {
-			p.rect(0, top, BOARD_WIDE, bottom, 0xFFFFF1A8);
-			p.text("⊘", 8, top + height * 0.2, height / 13, 0xFFD81818, PanelDraw.LEFT);
-			p.text("⊘", BOARD_WIDE - 8, top + height * 0.2, height / 13, 0xFFD81818, PanelDraw.RIGHT);
+			p.rect(0, top, BOARD_WIDE, bottom, 0xFFC81C1C);
+			p.text("⊘", 8, top + height * 0.2, height / 13, 0xFFFFE020, PanelDraw.LEFT);
+			p.text("⊘", BOARD_WIDE - 8, top + height * 0.2, height / 13, 0xFFFFE020, PanelDraw.RIGHT);
 			p.fitted("かけ込み乗車はお止めください", BOARD_WIDE / 2.0, top + height * 0.24, height / 14, BOARD_WIDE - 66,
-					0xFFD81818, PanelDraw.CENTER);
+					0xFFFFE020, PanelDraw.CENTER);
 			return true;
 		}
 		return false;

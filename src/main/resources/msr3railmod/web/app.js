@@ -797,7 +797,9 @@ function vehiclesPage(root) {
   };
   const depots = state.ed.markers.filter(m => m.kind === 'depot');
   if (!depots.some(d => d.id === state.depot)) state.depot = depots[0] ? depots[0].id : null;
-  const name = h('input', { placeholder: '編成名', maxLength: 32 });
+  const editing = state.editing && state.ed.formations.find(f => f.id === state.editing);
+  if (state.editing && !editing) state.editing = null;
+  const name = h('input', { placeholder: '編成名', maxLength: 32, value: editing ? state.editName : '', oninput: () => { state.editName = name.value; } });
   const stations = platforms().filter(p => p.kind === 'station');
   const pick = (selected) => h('select', {}, stations.map((p, i) => h('option', { value: p.id, selected: i === selected }, platformName(p))));
   const rows = state.ed.formations.map(f => {
@@ -814,16 +816,27 @@ function vehiclesPage(root) {
       f.out ? h('button', { onclick: () => edit({ op: 'recall', formation: f.id }, '車庫に戻しました') }, '車庫に戻す')
         : h('span', { class: 'row' }, '試運転:', from, '⇔', to, trips, '往復',
           h('button', { onclick: () => edit({ op: 'dispatch', formation: f.id, from: from.value, to: to.value, trips: +trips.value || 1 }, '出庫しました') }, '出庫')),
+      h('button', { class: 'small', disabled: f.out, title: '名前と車両を変える', onclick: () => {
+        state.editing = f.id; state.build = f.units.map(u => ({ model: u.model, reversed: u.reversed })); state.buildSel = -1; state.depot = f.depot;
+        state.editName = f.name; show();
+      } }, '編集'),
       h('button', { class: 'small danger', disabled: f.out, onclick: () => { if (confirm(f.name + ' を削除しますか?')) edit({ op: 'deleteFormation', formation: f.id }, '削除しました'); } }, '削除'));
   });
-  page.append(h('div', { class: 'viewer' }, canvas, info), h('h3', {}, '組み立て中の編成'), strip, summary,
+  page.append(h('div', { class: 'viewer' }, canvas, info), h('h3', {}, editing ? '編集中: ' + editing.name : '組み立て中の編成'), strip, summary,
     h('div', { class: 'row' }, h('span', { class: 'dim' }, '車庫'),
       h('select', { onchange: e => state.depot = e.target.value }, depots.map(d => h('option', { value: d.id, selected: d.id === state.depot }, d.name + '(' + d.length + 'm)'))),
       name, h('button', { class: 'primary', onclick: () => {
         if (!state.depot) { toast('先にゲーム内で車庫マーカーを置いてください', true); return; }
         if (!state.build.length) { toast('車両を追加してください', true); return; }
+        if (editing) {
+          const id = state.editing;
+          state.editing = null;
+          edit({ op: 'editFormation', formation: id, depot: editing.depot, name: name.value, units: state.build }, '編成を変更しました');
+          return;
+        }
         edit({ op: 'register', depot: state.depot, name: name.value, units: state.build }, '編成を登録しました');
-      } }, 'この編成を登録')),
+      } }, editing ? 'この内容で保存' : 'この編成を登録'),
+      editing ? h('button', { onclick: () => { state.editing = null; state.build = []; show(); } }, '編集をやめる') : null),
     h('h3', {}, '登録済みの編成'), ...rows);
   viewer = new Viewer(canvas);
   list(); cars(); preview(state.buildSel >= 0 && state.build[state.buildSel] ? state.build[state.buildSel].model : state.buildPick);

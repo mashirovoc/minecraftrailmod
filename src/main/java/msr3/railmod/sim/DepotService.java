@@ -56,6 +56,7 @@ public final class DepotService {
 			}
 			case DISPATCH -> dispatch(level, data, action);
 			case SET_DEPOT -> setDepot(level, data, action.formation(), action.depot());
+			case EDIT -> change(level, data, action);
 			case SIGN -> {
 				Formation formation = data.formations().get(action.formation());
 				if (formation == null) {
@@ -93,6 +94,37 @@ public final class DepotService {
 		}
 		TrainManager.recall(level, id);
 		data.formations().put(id, new Formation(id, formation.name(), formation.units(), depot, formation.sign()));
+		data.setDirty();
+		return null;
+	}
+
+	/** Changes the name and cars of a formation that is not out; its depot and destination sign stay. */
+	private static String change(ServerLevel level, NetworkData data, DepotActionPayload action) {
+		Formation formation = data.formations().get(action.formation());
+		if (formation == null) {
+			return "no_formation";
+		}
+		if (TrainManager.isOut(level, formation.id())) {
+			return "train_out";
+		}
+		String name = action.name().strip();
+		if (name.isEmpty() || name.length() > 32
+				|| data.formations().values().stream().anyMatch(f -> !f.id().equals(formation.id()) && f.name().equals(name))) {
+			return "name";
+		}
+		List<Formation.Car> units = Formation.decode(action.units());
+		if (units.isEmpty() || units.size() > Formation.MAX_CARS) {
+			return "cars";
+		}
+		if (units.stream().anyMatch(c -> !c.model().isEmpty() && !RtmPacks.vehicles().containsKey(c.model()))) {
+			return "no_model";
+		}
+		Formation changed = new Formation(formation.id(), name, units, formation.depot(), formation.sign());
+		if (data.network().marker(formation.depot()) instanceof DepotMarker depot && changed.length() > depot.length() + 0.5) {
+			return "depot_short";
+		}
+		TrainManager.recall(level, formation.id());
+		data.formations().put(formation.id(), changed);
 		data.setDirty();
 		return null;
 	}
@@ -184,7 +216,7 @@ public final class DepotService {
 		ServerLevel level = player.serverLevel();
 		List<DepotStatePayload.Entry> entries = NetworkData.get(level).formations().values().stream()
 				.map(f -> new DepotStatePayload.Entry(f.id(), f.name(), f.cars(), f.depot(), f.head(), f.sign(),
-						TrainManager.isOut(level, f.id())))
+						TrainManager.isOut(level, f.id()), Formation.encode(f.units())))
 				.toList();
 		ServerPlayNetworking.send(player, new DepotStatePayload(open, entries));
 	}
