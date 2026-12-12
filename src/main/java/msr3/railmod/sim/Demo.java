@@ -49,7 +49,7 @@ import java.util.UUID;
 
 /**
  * "Just let me drive": lays a line with three stations, puts a train at the first one
- * and seats the player in its cab. Run with /rail demo, or automatically when the game
+ * and seats the player in its cab. Run by "gradlew runDemo", or automatically when the game
  * is started with -Dmsr3.demo=true.
  */
 public final class Demo {
@@ -133,7 +133,7 @@ public final class Demo {
 
 	/**
 	 * The Keikyu demo: lays the line once, then writes its timetable around the present
-	 * time, so the trains are already out and running. Also /rail demo keikyu.
+	 * time, so the trains are already out and running. Opened by "gradlew runKeikyu".
 	 */
 	public static void keikyu(ServerPlayer player) {
 		ServerLevel level = player.serverLevel();
@@ -202,13 +202,13 @@ public final class Demo {
 		}
 		player.sendSystemMessage(links);
 		player.sendSystemMessage(Component.literal("Webマップ: http://127.0.0.1:" + RailMod.config().web.port
-				+ "  編集画面のログインは /rail web  /  ダイヤの作り直しは /rail demo keikyu"));
+				+ "  編集画面のログインは /rail web  /  ダイヤは起動のたびに今の時刻から作り直されます"));
 		RailMod.LOGGER.info("Keikyu demo ready");
 	}
 
 	/**
 	 * The Shinagawa - Yokohama demo (see ShinmachiLayout): lays the line and fits out the stations once, then
-	 * writes its timetable around the present time. Also /rail demo shinmachi.
+	 * writes its timetable around the present time. Opened by "gradlew runShinmachi".
 	 */
 	public static void shinmachi(ServerPlayer player) {
 		ServerLevel level = player.serverLevel();
@@ -285,13 +285,13 @@ public final class Demo {
 		}
 		player.sendSystemMessage(links);
 		player.sendSystemMessage(Component.literal("Webマップ: http://127.0.0.1:" + RailMod.config().web.port
-				+ "  編集画面のログインは /rail web  /  ダイヤの作り直しは /rail demo shinmachi"));
+				+ "  編集画面のログインは /rail web  /  ダイヤは起動のたびに今の時刻から作り直されます"));
 		RailMod.LOGGER.info("Shinmachi demo ready");
 	}
 
 	/**
 	 * The Keisei main line demo (Ueno to Takasago, see KeiseiLayout): lays the line once,
-	 * then writes its timetable around the present time. Also /rail demo keisei.
+	 * then writes its timetable around the present time. Opened by "gradlew runKeisei".
 	 */
 	public static void keisei(ServerPlayer player) {
 		ServerLevel level = player.serverLevel();
@@ -365,7 +365,7 @@ public final class Demo {
 		}
 		player.sendSystemMessage(links);
 		player.sendSystemMessage(Component.literal("Webマップ: http://127.0.0.1:" + RailMod.config().web.port
-				+ "  編集画面のログインは /rail web  /  ダイヤの作り直しは /rail demo keisei"));
+				+ "  編集画面のログインは /rail web  /  ダイヤは起動のたびに今の時刻から作り直されます"));
 		RailMod.LOGGER.info("Keisei demo ready");
 	}
 
@@ -483,7 +483,7 @@ public final class Demo {
 				for (String line : new String[] {
 						"【手動運転】 ← と → を1回ずつ押してドアを閉める → ↑ を何回か押して発車",
 						"↑ 加速側  ↓ ブレーキ側  B 非常ブレーキ  H 警笛  マスコンキーを右クリックで自動運転に戻す",
-						"駅は画面左上の「あと○m」が0付近で停める。やり直しは /rail demo",
+						"駅は画面左上の「あと○m」が0付近で停める。やり直しは ゲームを起動し直してください",
 						"Webマップと編集画面は /rail web"}) {
 					player.sendSystemMessage(Component.literal(line));
 				}

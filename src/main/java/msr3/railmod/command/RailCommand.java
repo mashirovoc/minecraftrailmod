@@ -13,7 +13,6 @@ import msr3.railmod.net.RailNetworking;
 import msr3.railmod.net.ReloadPayload;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import msr3.railmod.permission.RailPermissions;
-import msr3.railmod.sim.Demo;
 import msr3.railmod.sim.Train;
 import msr3.railmod.sim.TrainManager;
 import msr3.railmod.track.NetworkData;
@@ -77,24 +76,6 @@ public final class RailCommand {
 								.requires(RailPermissions.require(RailPermissions.ADMIN))
 								.then(Commands.literal("builder").executes(context -> setRole(context, true)))
 								.then(Commands.literal("visitor").executes(context -> setRole(context, false)))))
-				.then(Commands.literal("demo")
-						.requires(RailPermissions.require(RailPermissions.ADMIN))
-						.then(Commands.literal("keikyu").executes(context -> {
-							Demo.keikyu(context.getSource().getPlayerOrException());
-							return 1;
-						}))
-						.then(Commands.literal("shinmachi").executes(context -> {
-							Demo.shinmachi(context.getSource().getPlayerOrException());
-							return 1;
-						}))
-						.then(Commands.literal("keisei").executes(context -> {
-							Demo.keisei(context.getSource().getPlayerOrException());
-							return 1;
-						}))
-						.executes(context -> {
-							Demo.start(context.getSource().getPlayerOrException());
-							return 1;
-						}))
 				.then(Commands.literal("debug")
 						.requires(RailPermissions.require(RailPermissions.ADMIN))
 						.then(Commands.literal("info")

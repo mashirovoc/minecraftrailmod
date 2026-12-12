@@ -756,6 +756,9 @@ class Viewer {
 }
 
 // ---- vehicles and formations ----
+/** Where a set of cars is left or picked up by the routes: it has no route of its own, but follows them. */
+const setUses = f => state.ed.services.flatMap(sv => sv.stops.filter(st => st.set === f.id)
+  .map(st => sv.name + ' の ' + ((marker(st.platform) || {}).station || '?') + (st.drop ? ' で切り離され、車庫へ入ります' : ' で車庫から出て、連結されます')));
 let viewer;
 const vehicle = id => state.ed.vehicles.find(v => v.id === id) || { id: '', length: 20, maxSpeed: 100, seats: 16, signs: [] };
 const vehicleName = id => id || '内蔵の車両';
@@ -800,7 +803,8 @@ function vehiclesPage(root) {
     const signs = vehicle(f.units[0].model).signs;
     return h('div', { class: 'item', style: 'cursor:default;flex-wrap:wrap' },
       h('div', { class: 'grow' }, h('b', {}, f.name), ' ', h('span', { class: 'dim' }, f.units.length + '両 ' + Math.round(f.length) + 'm'), ' ',
-        h('span', { class: 'badge' }, f.out ? '運行中' : '車庫内')),
+        h('span', { class: 'badge' }, f.out ? '運行中' : '車庫内'), setUses(f).length ? h('span', { class: 'badge' }, '増結用') : null,
+        setUses(f).map(t => h('div', { class: 'dim' }, t))),
       signs.length ? h('select', { title: '行先表示', onchange: e => edit({ op: 'sign', formation: f.id, sign: +e.target.value }) },
         signs.map((s, i) => h('option', { value: i, selected: i === f.sign % signs.length }, s))) : null,
       f.out ? h('button', { onclick: () => edit({ op: 'recall', formation: f.id }, '車庫に戻しました') }, '車庫に戻す')
