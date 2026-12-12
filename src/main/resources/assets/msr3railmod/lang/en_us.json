@@ -357,5 +357,7 @@
   "msr3railmod.lift.no_floor": "No lift floor to call",
   "msr3railmod.lift.here": "The cab is here",
   "msr3railmod.lift.called": "Cab called",
-  "msr3railmod.lift.too_wide": "An escalator is at most two wide"
+  "msr3railmod.lift.too_wide": "An escalator is at most two wide",
+  "msr3railmod.screen.service_line": "Line: %s",
+  "msr3railmod.screen.depot.move": "-> %s"
 }

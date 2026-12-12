@@ -78,7 +78,9 @@ public final class MarkerEditItem extends RailToolItem {
 						m.s(), m.direction(), change.kmh(), m.creator(), m.createdAt(), m.label());
 				case StationMarker m when !name.isEmpty() && change.length() >= 20 && change.length() <= 400 ->
 						new StationMarker(m.id(), m.segment(), m.s(), m.direction(), name, change.platform().strip(),
-								change.length(), m.doors(), m.creator(), m.createdAt(), m.stabling());
+								change.length(), change.doors() >= 0 && change.doors() < msr3.railmod.track.DoorSide.values().length
+										? msr3.railmod.track.DoorSide.values()[change.doors()] : m.doors(),
+								m.creator(), m.createdAt(), m.stabling());
 				case SpotMarker m when !name.isEmpty() -> new SpotMarker(m.id(), m.segment(), m.s(), m.direction(), name,
 						m.creator(), m.createdAt());
 				case DepotMarker m when !name.isEmpty() && change.length() >= 20 && change.length() <= 400 ->

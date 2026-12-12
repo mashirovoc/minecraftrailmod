@@ -55,6 +55,7 @@ public final class DepotService {
 				yield null;
 			}
 			case DISPATCH -> dispatch(level, data, action);
+			case SET_DEPOT -> setDepot(level, data, action.formation(), action.depot());
 			case SIGN -> {
 				Formation formation = data.formations().get(action.formation());
 				if (formation == null) {
@@ -69,6 +70,31 @@ public final class DepotService {
 				yield null;
 			}
 		};
+	}
+
+	/** Gives a formation that is not out another depot, one that is long enough for it and has room. */
+	public static String setDepot(ServerLevel level, NetworkData data, UUID id, UUID depot) {
+		Formation formation = data.formations().get(id);
+		if (formation == null) {
+			return "no_formation";
+		}
+		if (!(data.network().marker(depot) instanceof DepotMarker marker)) {
+			return "no_depot";
+		}
+		if (TrainManager.isOut(level, id)) {
+			return "train_out";
+		}
+		if (formation.length() > marker.length() + 0.5) {
+			return "depot_short";
+		}
+		if (!formation.depot().equals(depot)
+				&& data.formations().values().stream().filter(f -> f.depot().equals(depot)).count() >= marker.capacity()) {
+			return "full";
+		}
+		TrainManager.recall(level, id);
+		data.formations().put(id, new Formation(id, formation.name(), formation.units(), depot, formation.sign()));
+		data.setDirty();
+		return null;
 	}
 
 	private static String register(NetworkData data, DepotActionPayload action) {

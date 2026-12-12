@@ -121,6 +121,14 @@ public final class ScheduleEditor {
 				}
 				dropUnusedRoutePoints(data);
 			}
+			case "assignLine" -> {
+				Service found = data.services().get(edit.getUUID("id"));
+				UUID line = edit.getUUID("line");
+				if (found == null || !line.equals(Service.NO_LINE) && !data.lines().containsKey(line)) {
+					return "invalid";
+				}
+				data.services().put(found.id(), found.withLine(line));
+			}
 			case "deleteLine" -> data.lines().remove(edit.getUUID("id"));
 			case "deleteService" -> {
 				data.services().remove(edit.getUUID("id"));

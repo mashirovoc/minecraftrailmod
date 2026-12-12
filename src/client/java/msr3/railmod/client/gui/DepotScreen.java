@@ -85,10 +85,20 @@ public final class DepotScreen extends Screen {
 		Component selected = formation == null ? Component.translatable("msr3railmod.screen.no_formation")
 				: Component.translatable(formation.out() ? "msr3railmod.screen.formation_out"
 						: "msr3railmod.screen.formation_in", formation.name(), formation.cars());
-		button(x, y + 74, 244, selected, formation != null, b -> {
+		button(x, y + 74, 164, selected, formation != null, b -> {
 			formationIndex++;
 			rebuildWidgets();
 		});
+		// the formation moves to the next depot in the list
+		List<DepotMarker> all = depots();
+		DepotMarker other = all.size() < 2 ? null : all.get(Math.floorMod(depotIndex + 1, all.size()));
+		button(x + 168, y + 74, 76, Component.translatable("msr3railmod.screen.depot.move", other == null ? "-" : other.name()),
+				formation != null && !formation.out() && other != null, b -> {
+					ClientPlayNetworking.send(new DepotActionPayload(Action.SET_DEPOT, other.id(), formation.id(), "", 0,
+							DepotActionPayload.NONE, DepotActionPayload.NONE, 0));
+					formationIndex = 0;
+					rebuildWidgets();
+				});
 		button(x, y + 100, 244, platformLabel("msr3railmod.screen.from", from), from != null, b -> {
 			fromIndex++;
 			rebuildWidgets();

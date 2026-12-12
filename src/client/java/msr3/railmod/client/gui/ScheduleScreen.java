@@ -225,6 +225,16 @@ public final class ScheduleScreen extends Screen {
 			edit(copy(service.name(), service.type(), next(service.typeColor()), service.stops()));
 			rebuildWidgets();
 		});
+		// the line this route belongs to: none, then each line in turn (a saved route only)
+		Line of = data.lines().stream().filter(l -> l.id().equals(service.line())).findFirst().orElse(null);
+		addRenderableWidget(Button.builder(Component.translatable("msr3railmod.screen.service_line", of == null ? "-" : of.name()), b -> {
+			List<Line> lines = data.lines();
+			int at = of == null ? -1 : lines.indexOf(of);
+			CompoundTag tag = operation("assignLine");
+			tag.putUUID("id", service.id());
+			tag.putUUID("line", at + 1 < lines.size() ? lines.get(at + 1).id() : Service.NO_LINE);
+			ClientPlayNetworking.send(new ScheduleEditPayload(tag));
+		}).bounds(left + 326, y + 48, right - left - 326, 20).build()).active = service.version() > 0 && !data.lines().isEmpty();
 
 		// controls for the selected stop
 		int controls = height - 33;

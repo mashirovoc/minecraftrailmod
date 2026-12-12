@@ -23,6 +23,7 @@ public final class MarkerEditScreen extends Screen {
 	private String platform = "";
 	private int length;
 	private int kmh;
+	private int doors = -1;
 
 	public MarkerEditScreen(Marker marker) {
 		super(Component.translatable("msr3railmod.screen.marker_edit", Component.translatable(
@@ -33,6 +34,7 @@ public final class MarkerEditScreen extends Screen {
 				name = m.station();
 				platform = m.platform();
 				length = m.length();
+				doors = m.doors().ordinal();
 			}
 			case DepotMarker m -> {
 				name = m.name();
@@ -76,6 +78,12 @@ public final class MarkerEditScreen extends Screen {
 			}
 			button(x, y + 28, 100, Component.literal("-20 m"), () -> length = Math.max(20, length - 20));
 			button(x + 104, y + 28, 100, Component.literal("+20 m"), () -> length = Math.min(400, length + 20));
+			if (station) {
+				button(x, y + 50, 204, Component.translatable("msr3railmod.screen.doors." + doors), () -> {
+					doors = (doors + 1) % 3;
+					rebuildWidgets();
+				});
+			}
 		}
 		button(x, y + 72, 100, Component.translatable("msr3railmod.screen.remove"), () -> send(true));
 		boolean editable = marker instanceof SpeedMarker || marker instanceof StationMarker
@@ -91,7 +99,7 @@ public final class MarkerEditScreen extends Screen {
 	}
 
 	private void send(boolean delete) {
-		ClientPlayNetworking.send(new MarkerChangePayload(marker.id(), delete, name, platform, length, kmh));
+		ClientPlayNetworking.send(new MarkerChangePayload(marker.id(), delete, name, platform, length, kmh, doors));
 		onClose();
 	}
 

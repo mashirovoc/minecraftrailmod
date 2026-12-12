@@ -587,26 +587,8 @@ final class WebData {
 				: DepotActionPayload.NONE;
 	}
 
-	/** Gives a formation that is not out another depot, one that is long enough for it. */
 	private static String setDepot(ServerLevel level, NetworkData data, UUID id, UUID depot) {
-		Formation formation = data.formations().get(id);
-		if (formation == null || !(data.network().marker(depot) instanceof DepotMarker marker)) {
-			return "not_found";
-		}
-		if (msr3.railmod.sim.TrainManager.isOut(level, id)) {
-			return "train_out";
-		}
-		if (formation.length() > marker.length() + 0.5) {
-			return "depot_short";
-		}
-		if (!formation.depot().equals(depot) && data.formations().values().stream()
-				.filter(f -> f.depot().equals(depot)).count() >= marker.capacity()) {
-			return "full";
-		}
-		msr3.railmod.sim.TrainManager.recall(level, id);
-		data.formations().put(id, new Formation(id, formation.name(), formation.units(), depot, formation.sign()));
-		data.setDirty();
-		return null;
+		return msr3.railmod.sim.DepotService.setDepot(level, data, id, depot);
 	}
 
 	private static String depot(ServerLevel level, JsonObject edit) {

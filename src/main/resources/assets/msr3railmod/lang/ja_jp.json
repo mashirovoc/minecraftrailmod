@@ -357,5 +357,7 @@
   "msr3railmod.lift.no_floor": "割り当てる階がありません(エレベーターの床の近くに置いてください)",
   "msr3railmod.lift.here": "かごはこの階にいます",
   "msr3railmod.lift.called": "かごを呼びました",
-  "msr3railmod.lift.too_wide": "エスカレーターは2列までです"
+  "msr3railmod.lift.too_wide": "エスカレーターは2列までです",
+  "msr3railmod.screen.service_line": "路線: %s",
+  "msr3railmod.screen.depot.move": "→%s"
 }
