@@ -20,7 +20,10 @@ public final class Falloff {
 		if (distance <= FULL) {
 			return 1;
 		}
-		double rest = Math.max(0, 1 - (distance - FULL) / (range - FULL));
-		return rest * rest;
+		// as in the air: the further the quieter, by half the pressure at each doubling of distance (as far as it is
+		// heard at all), eased to nothing at the range; a little less steep than that, to be heard from afar
+		double inverse = Math.pow(FULL / distance, 0.8);
+		double fade = 1 - Math.pow((distance - FULL) / (range - FULL), 2);
+		return Math.max(0, inverse * fade);
 	}
 }

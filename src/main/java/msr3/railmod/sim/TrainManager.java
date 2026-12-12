@@ -65,8 +65,6 @@ public final class TrainManager {
 		int looked = -1;
 		/** The departure a set had planned from its siding, before the late train it joins was added to it. */
 		double plannedLeave = Double.NaN;
-		/** Seconds held at a stop for a set that is not ready to be picked up at the next. */
-		double heldFor;
 		/** The other formations in this train. */
 		final Set<UUID> carries = new HashSet<>();
 		/** For a waiting train: the depot marker as it was when the train was put there. */
@@ -204,23 +202,6 @@ public final class TrainManager {
 						&& mark.direction() == MarkerDirection.BOTH) {
 					train.stopBeyond(network, extra.length() / 2);
 				}
-			}
-			// the train waits at the stop before the one where it picks up a set, if the set is late to its siding: the
-			// set cannot be at the station when the train gets there, and then the train would stand in the platform for it
-			if (train.phase() == Train.Phase.DOORS_OPEN && running.set == null && train.reached() < train.calls().size()) {
-				var next = train.calls().get(train.reached()).change();
-				if (next != null && !next.drop() && !Double.isNaN(next.ready())) {
-					Running waiting = of(level).get(next.set());
-					boolean ready = waiting != null && waiting.join != null && waiting.train.phase() == Train.Phase.DOORS_OPEN
-							&& waiting.train.reached() == waiting.join.call();
-					// a set not due for a while has not been sent for: nothing to wait for
-					if (!ready && now() < next.ready() + 120 && running.heldFor < 240) {
-						train.holdDepartureUntil(now() + 30);
-						running.heldFor += elapsed;
-					}
-				}
-			} else if (train.phase() == Train.Phase.RUNNING) {
-				running.heldFor = 0;
 			}
 			if (train.phase() != Train.Phase.DOORS_OPEN || train.reached() == running.looked || train.reached() < 1) {
 				continue;

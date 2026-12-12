@@ -126,6 +126,7 @@ public final class RailModClient implements ClientModInitializer {
 		});
 		HudRenderCallback.EVENT.register((graphics, tick) -> DriveHud.render(graphics));
 		ClockHud.register();
+		msr3.railmod.client.audio.SoundSpace.register();
 		HudRenderCallback.EVENT.register((graphics, tick) -> ClockHud.render(graphics));
 		ClientPlayNetworking.registerGlobalReceiver(DriveStatePayload.TYPE,
 				(payload, context) -> DriveHud.update(payload));

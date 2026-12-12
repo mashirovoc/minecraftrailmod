@@ -32,6 +32,8 @@ final class CarSound extends AbstractTickableSoundInstance {
 	private final byte[] data;
 	private float base;
 	private double range = Falloff.RUNNING;
+	/** What the surroundings leave of it (walls, a train body), set by SoundSpace. */
+	private float space = 1;
 
 	CarSound(CarEntity car, SoundEvent event, boolean loop, float volume, float pitch) {
 		this(on(car), event, null, loop, volume, pitch);
@@ -64,7 +66,17 @@ final class CarSound extends AbstractTickableSoundInstance {
 		this.attenuation = SoundInstance.Attenuation.NONE;
 		set(volume, pitch);
 		follow();
+		SoundSpace.PLAYING.add(this);
 	}
+
+	Vec3 place() {
+		return new Vec3(x, y, z);
+	}
+
+	void space(float next) {
+		space = next;
+	}
+
 
 	void set(float volume, float pitch) {
 		this.base = Math.max(0, Math.min(1, volume));
@@ -98,7 +110,7 @@ final class CarSound extends AbstractTickableSoundInstance {
 		z = place.z;
 		var listener = Minecraft.getInstance().gameRenderer.getMainCamera().getPosition();
 		double distance = Math.sqrt(listener.distanceToSqr(x, y, z));
-		volume = base * (float) Falloff.gain(distance, range);
+		volume = base * (float) Falloff.gain(distance, range) * space;
 	}
 
 	@Override

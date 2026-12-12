@@ -329,14 +329,6 @@ public final class ScheduleRunner {
 					continue;
 				}
 				List<Train.Call> away = null;
-				double ready = Double.NaN;
-				if (!how.split()) {
-					// when the set is due to leave its siding to be there
-					Service its = serviceOf(data, other);
-					var theirs = calls(data, level, set, clock, date, List.of(new Duty.Trip(other.id(), its.id(),
-							clock.normalize(other.time()), 0)));
-					ready = theirs.isEmpty() ? Double.NaN : theirs.get(0).departure();
-				}
 				if (how.split()) {
 					// the set's own way on from there
 					Service its = serviceOf(data, other);
@@ -348,7 +340,7 @@ public final class ScheduleRunner {
 					}
 					away = List.copyOf(theirs.subList(from, theirs.size()));
 				}
-				calls.set(at, calls.get(at).with(new Train.Change(how.split(), set.id(), away, ready)));
+				calls.set(at, calls.get(at).with(new Train.Change(how.split(), set.id(), away)));
 			}
 		}
 		return calls;

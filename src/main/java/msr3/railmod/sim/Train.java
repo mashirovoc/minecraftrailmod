@@ -35,11 +35,7 @@ public final class Train {
 	 * minWait overrides the minimum stop of a timetabled call (used for turnarounds).
 	 */
 	/** At a call: the front cars (a set) are left (with the calls they go on to), or a set has been picked up. */
-	/** ready: for a set to be picked up, when (epoch seconds) it is due to leave its siding; NaN otherwise. */
-	public record Change(boolean drop, UUID set, List<Call> away, double ready) {
-		public Change(boolean drop, UUID set, List<Call> away) {
-			this(drop, set, away, Double.NaN);
-		}
+	public record Change(boolean drop, UUID set, List<Call> away) {
 	}
 
 	public record Call(UUID target, List<UUID> via, double departure, double minWait, CarState state, Change change) {

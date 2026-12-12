@@ -1,21 +1,13 @@
 package msr3.railmod.client;
 
-import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
-import net.fabricmc.api.EnvType;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
-import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
 import org.lwjgl.glfw.GLFW;
 
-import java.io.IOException;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.time.format.DateTimeFormatter;
 
 /**
@@ -30,41 +22,17 @@ public final class ClockHud {
 	private ClockHud() {
 	}
 
-	private static Path file() {
-		return FabricLoader.getInstance().getConfigDir().resolve("msr3railmod").resolve("client.json");
-	}
-
-	private static void load() {
-		try {
-			if (Files.exists(file())) {
-				JsonObject o = JsonParser.parseString(Files.readString(file(), StandardCharsets.UTF_8)).getAsJsonObject();
-				shown = !o.has("clock") || o.get("clock").getAsBoolean();
-			}
-		} catch (IOException | RuntimeException e) {
-			shown = true;
-		}
-	}
-
-	private static void save() {
-		try {
-			Files.createDirectories(file().getParent());
-			Files.writeString(file(), "{\"clock\": " + shown + "}\n", StandardCharsets.UTF_8);
-		} catch (IOException e) {
-			// not kept: it is only a setting
-		}
-	}
-
 	public static boolean shown() {
 		return shown;
 	}
 
 	public static void set(boolean on) {
 		shown = on;
-		save();
+		ClientConfig.set("clock", on);
 	}
 
 	static void register() {
-		load();
+		shown = ClientConfig.bool("clock", true);
 		key = KeyBindingHelper.registerKeyBinding(new KeyMapping("key.msr3railmod.clock", GLFW.GLFW_KEY_UNKNOWN,
 				"key.categories.msr3railmod"));
 		ClientTickEvents.END_CLIENT_TICK.register(client -> {
