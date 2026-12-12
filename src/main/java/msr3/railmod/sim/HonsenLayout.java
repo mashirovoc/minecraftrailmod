@@ -58,9 +58,14 @@ public final class HonsenLayout {
 	private static final int[] LONG = {SENGAKUJI, SHINAGAWA, 4, 8, KAMATA, KAWASAKI};
 
 	/** The middle of the airport station, and where its two tracks lie. */
-	public static final int HANEDA_X = centre(KAMATA) + 1260;
+	public static final int HANEDA_X = centre(KAMATA) + 1600;
+	/** Half the airport platforms: eight cars. */
+	private static final int HANEDA_HALF = 80;
 	public static final int HANEDA_DOWN = -48;
 	public static final int HANEDA_UP = -32;
+
+	/** How high the airport line passes over the main line, m. */
+	private static final double FLYOVER = 9;
 
 	/** Where the line to the airport leaves and joins the main line, east of Kamata. */
 	private static final int BRANCH = centre(KAMATA) + THROAT + 60;
@@ -102,7 +107,7 @@ public final class HonsenLayout {
 				list.add(new KeikyuLayout.Platform(NAMES[i], c - h, c + h, 18, 22));
 			}
 		}
-		list.add(new KeikyuLayout.Platform(AIRPORT, HANEDA_X - HALF, HANEDA_X + HALF, HANEDA_DOWN + 2, HANEDA_UP - 2));
+		list.add(new KeikyuLayout.Platform(AIRPORT, HANEDA_X - HANEDA_HALF, HANEDA_X + HANEDA_HALF, HANEDA_DOWN + 2, HANEDA_UP - 2));
 		return List.copyOf(list);
 	}
 
@@ -239,34 +244,37 @@ public final class HonsenLayout {
 
 	/**
 	 * The airport line: towards the airport it leaves the down line and runs off to the north; back from it, it climbs
-	 * over the down line to join the up line, with no crossing on the level. A crossover before the two-track
+	 * beside the line, crosses above both mains on the level of its viaduct and comes down to join the up line. A crossover before the two-track
 	 * terminus lets a train leave from either side.
 	 */
 	private void airport() throws TrackException {
 		int b = BRANCH;
 		lay(b, 0, b + 130, -24);
 		lay(b + 130, -24, b + 290, HANEDA_DOWN);
-		climb(b, 0, 16, b + 210, 6.5, -6);
-		climb(b + 210, 6.5, -6, b + 420, 0, HANEDA_UP);
+		// the way back, from the up line outwards: aside, up, across above everything, and down again
+		climb(b, 0, 16, b + 100, 0, 26);
+		climb(b + 100, 0, 26, b + 360, FLYOVER, 26);
+		climb(b + 360, FLYOVER, 26, b + 520, FLYOVER, -14);
+		climb(b + 520, FLYOVER, -14, b + 760, 0, HANEDA_UP);
 		int x0 = HANEDA_X - 390;
 		int x1 = HANEDA_X - 270;
-		int end = HANEDA_X + HALF + 60;
+		int end = HANEDA_X + HANEDA_HALF + 60;
 		lay(b + 290, HANEDA_DOWN, x0, HANEDA_DOWN);
-		lay(b + 420, HANEDA_UP, x0, HANEDA_UP);
+		lay(b + 760, HANEDA_UP, x0, HANEDA_UP);
 		for (int z : new int[] {HANEDA_DOWN, HANEDA_UP}) {
 			lay(x0, z, x1, z);
 			lay(x1, z, end, z);
 		}
 		lay(x0, HANEDA_DOWN, x1, HANEDA_UP);
 		lay(x0, HANEDA_UP, x1, HANEDA_DOWN);
-		platform(AIRPORT + "/1", HANEDA_DOWN, HANEDA_X, MarkerDirection.BOTH, AIRPORT, "1", HALF * 2, DoorSide.RIGHT);
-		platform(AIRPORT + "/2", HANEDA_UP, HANEDA_X, MarkerDirection.BOTH, AIRPORT, "2", HALF * 2, DoorSide.LEFT);
+		platform(AIRPORT + "/1", HANEDA_DOWN, HANEDA_X, MarkerDirection.BOTH, AIRPORT, "1", HANEDA_HALF * 2, DoorSide.RIGHT);
+		platform(AIRPORT + "/2", HANEDA_UP, HANEDA_X, MarkerDirection.BOTH, AIRPORT, "2", HANEDA_HALF * 2, DoorSide.LEFT);
 		for (int z : new int[] {HANEDA_DOWN, HANEDA_UP}) {
-			signal(z, HANEDA_X - HALF - 8, MarkerDirection.BACKWARD);
+			signal(z, HANEDA_X - HANEDA_HALF - 8, MarkerDirection.BACKWARD);
 			signal(z, x0 - 10, MarkerDirection.FORWARD);
 		}
 		signal(HANEDA_DOWN, b + 320, MarkerDirection.FORWARD);
-		signal(HANEDA_UP, b + 440, MarkerDirection.BACKWARD);
+		signal(HANEDA_UP, b + 790, MarkerDirection.BACKWARD);
 	}
 
 	/** Beyond Kawasaki: in from the down line to a siding between the two, and out onto the up line. */

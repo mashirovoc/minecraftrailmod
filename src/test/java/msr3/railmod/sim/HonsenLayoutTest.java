@@ -71,6 +71,39 @@ class HonsenLayoutTest {
 		runs("rapid", "品川/1", "~鮫洲/down", "~平和島/down", "京急川崎/1", "留置線", "京急川崎/4", "~平和島/up", "品川/3");
 	}
 
+	/** Where one track passes over another there is room for a train under it. */
+	@Test
+	void bridgesAreHighEnough() {
+		record At(msr3.railmod.track.TrackSegment segment, Vec point) {
+		}
+		List<At> points = new ArrayList<>();
+		for (var segment : network.segments()) {
+			var curve = network.curve(segment.id());
+			for (double s = 0; s <= curve.length(); s += 1) {
+				points.add(new At(segment, curve.position(s)));
+			}
+		}
+		for (At high : points) {
+			if (high.point().y() < 0.5) {
+				continue;
+			}
+			for (At low : points) {
+				var a = high.segment();
+				var b = low.segment();
+				// pieces that join one another are one track
+				if (a.a().equals(b.a()) || a.a().equals(b.b()) || a.b().equals(b.a()) || a.b().equals(b.b()) || a.id().equals(b.id())) {
+					continue;
+				}
+				double across = Math.hypot(high.point().x() - low.point().x(), high.point().z() - low.point().z());
+				double over = high.point().y() - low.point().y();
+				if (across < 3.5 && over > 0.1) {
+					org.junit.jupiter.api.Assertions.assertTrue(over >= 7,
+							"only " + over + " m above the track at x=" + low.point().x() + " z=" + low.point().z());
+				}
+			}
+		}
+	}
+
 	@Test
 	void theDepotsFeedSengakuji() {
 		for (String[] way : new String[][] {{"depot", "泉岳寺/1"}, {"depot2", "泉岳寺/2"}}) {
