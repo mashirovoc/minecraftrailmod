@@ -61,6 +61,8 @@ public final class HonsenLayout {
 	static final int SAMEZU = 5;
 	private static final int[] FOUR = {8, KAMATA, KAWASAKI};
 
+	/** How far before a station's middle its block signal stands. */
+	private static final int BLOCK = 194;
 	private static final int THROAT = 230;
 	private static final int TURNOUT = 86;
 	private static final int MIDDLE = 54;
@@ -160,6 +162,8 @@ public final class HonsenLayout {
 		}
 		l.airport();
 		l.siding();
+		l.marks.put("depot/bay", l.depot(UP_LOOP, centre(SHINAGAWA), "品川車庫"));
+		l.marks.put("depot/siding", l.depot(0, centre(SHINAGAWA) - 500, "品川留置車庫"));
 		return l.marks;
 	}
 
@@ -214,8 +218,8 @@ public final class HonsenLayout {
 			lay(before + 70, -12, c - 320, -12);
 			lay(c - 320, -12, w, 0);
 			lay(before, UP, w, UP);
-		} else if (i - 1 == SHINAGAWA) {
-			// a crossover south of Shinagawa: trains turned back in its third platform leave by it
+		} else if (i - 1 == SHINAGAWA || i == KAWASAKI) {
+			// a crossover south of Shinagawa and one before Kawasaki: for trains turned back there
 			for (int z : new int[] {0, UP}) {
 				lay(before, z, before + 80, z);
 				lay(before + 80, z, w, z);
@@ -269,11 +273,43 @@ public final class HonsenLayout {
 		signal(0, c + HALF + 6, east);
 		signal(UP, c - HALF - 6, west);
 		if (four(i) || i == SHINAGAWA) {
-			signal(0, c - HALF - 40, east);
-			signal(UP, c + HALF + 40, west);
+			// where trains turn back, they wait outside the crossover, not on it: nobody stands between it and the platform
+			signal(0, i == KAWASAKI ? c - THROAT - 190 : c - HALF - 40, east);
+			if (i != SHINAGAWA) {
+				signal(UP, c + HALF + 40, west);
+			}
+		} else {
+			// a block signal half-way from one station to the next
+			signal(0, c - BLOCK, east);
+			signal(UP, c + BLOCK, west);
+		}
+		if (i == SHINAGAWA + 1) {
+			// the home signal of Shinagawa from the south, beyond its crossover
+			signal(UP, centre(SHINAGAWA) + THROAT + 90, west);
+		}
+		if (i == SHINAGAWA) {
+			// the long way round the sidings
+			signal(-12, 600, east);
+			signal(UP, 600, west);
+		}
+		// where a train turns back: one mark in the middle of the platform, run from either way
+		if (i == SHINAGAWA) {
+			turn(name, "2", UP, c, DoorSide.RIGHT);
+			signal(UP, c + HALF + 6, east);
+		}
+		if (i == KAWASAKI) {
+			turn(name, "1", -8, c, DoorSide.RIGHT);
+			turn(name, "2", 0, c, DoorSide.LEFT);
+			turn(name, "3", UP, c, DoorSide.RIGHT);
+			signal(-8, c - HALF - 6, west);
+			signal(0, c - HALF - 6, west);
 		}
 		through(name + "/down", 0, c, east);
 		through(name + "/up", UP, c, west);
+	}
+
+	private void turn(String station, String number, double z, int c, DoorSide doors) {
+		platform(station + "/" + number + "/turn", z, c, MarkerDirection.BOTH, station, number, HALF * 2, doors);
 	}
 
 	/**
@@ -296,7 +332,7 @@ public final class HonsenLayout {
 		for (int n = 1; n <= 2; n++) {
 			int z = n == 1 ? -4 : 0;
 			Straight s = at(z, c - 500);
-			UUID id = UUID.randomUUID();
+			UUID id = named(SHINAGAWA_SIDING + "/" + n);
 			network.putMarker(new StationMarker(id, s.segment().id(), c - 500 - s.x0(), MarkerDirection.BOTH, SHINAGAWA_SIDING,
 					Integer.toString(n), HALF, DoorSide.RIGHT, creator, 0, true));
 			marks.put(SHINAGAWA_SIDING + "/" + n, id);
@@ -331,6 +367,8 @@ public final class HonsenLayout {
 		signal(-10, c + SHORT_HALF + 6, east);
 		signal(0, c - SHORT_HALF - 6, west);
 		signal(-16, c + HALF + 6, east);
+		signal(0, w - 10, east);
+		signal(UP, c + BLOCK + 6, west);
 		signal(UP, c - HALF - 6, west);
 		through(name + "/down", -16, c, east);
 		through(name + "/up", UP, c, west);
@@ -389,7 +427,12 @@ public final class HonsenLayout {
 		signal(NEAR_DOWN, x0 - 10, MarkerDirection.FORWARD);
 		signal(NEAR_UP, x0 - 10, MarkerDirection.FORWARD);
 		signal(NEAR_DOWN, b + 320, MarkerDirection.FORWARD);
-		signal(NEAR_UP, b + 990, MarkerDirection.BACKWARD);
+		signal(NEAR_UP, b + 970, MarkerDirection.BACKWARD);
+		signal(NEAR_DOWN, b + 620, MarkerDirection.FORWARD);
+		signal(NEAR_DOWN, b + 920, MarkerDirection.FORWARD);
+		signal(NEAR_UP, x0 - 20, MarkerDirection.BACKWARD);
+		signal(14, b + 150, MarkerDirection.BACKWARD);
+		signal(14, b + 440, MarkerDirection.BACKWARD);
 	}
 
 	/** Beyond Kawasaki: in from the down line to a siding between the two, and out onto the up line. */
@@ -402,7 +445,7 @@ public final class HonsenLayout {
 		lay(e + 46, 2, e + 440, 2);
 		marks.put("yard", depot(2, e + 420, SIDING));
 		Straight s = at(2, e + 250);
-		UUID id = UUID.randomUUID();
+		UUID id = named(SIDING);
 		network.putMarker(new StationMarker(id, s.segment().id(), e + 250 - s.x0(), MarkerDirection.BOTH, SIDING, "1", HALF,
 				DoorSide.RIGHT, creator, 0, true));
 		marks.put(SIDING, id);
@@ -424,7 +467,10 @@ public final class HonsenLayout {
 
 	/** A piece that rises or falls on its way: from (x0, ground, z0) to (x1, y1, z1). */
 	private void climb(double x0, double z0Height, double z0, double x1, double y1, double z1) throws TrackException {
-		network.connect(anchor(x0, z0Height, z0), anchor(x1, y1, z1), limits, rail);
+		TrackSegment segment = network.connect(anchor(x0, z0Height, z0), anchor(x1, y1, z1), limits, rail);
+		if (z0 == z1) {
+			straights.add(new Straight(z0, x0, x1, segment));
+		}
 	}
 
 	private Straight at(double z, double x) {
@@ -436,6 +482,11 @@ public final class HonsenLayout {
 		throw new IllegalStateException("no straight track at z=" + z + " x=" + x);
 	}
 
+	/** The id of a mark of this layout: the same in every world, from its name. */
+	private static UUID named(String key) {
+		return UUID.nameUUIDFromBytes(("honsen:" + key).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+	}
+
 	private void signal(double z, double x, MarkerDirection direction) {
 		Straight s = at(z, x);
 		network.putMarker(new SignalMarker(UUID.randomUUID(), s.segment().id(), x - s.x0(), direction, creator, 0));
@@ -444,7 +495,7 @@ public final class HonsenLayout {
 	private void platform(String key, double z, double x, MarkerDirection direction, String station, String number,
 			int length, DoorSide doors) {
 		Straight s = at(z, x);
-		UUID id = UUID.randomUUID();
+		UUID id = named(key);
 		network.putMarker(new StationMarker(id, s.segment().id(), x - s.x0(), direction, station, number, length, doors,
 				creator, 0));
 		marks.put(key, id);
@@ -452,14 +503,14 @@ public final class HonsenLayout {
 
 	private void through(String key, double z, double x, MarkerDirection direction) {
 		Straight s = at(z, x);
-		UUID id = UUID.randomUUID();
+		UUID id = named(key);
 		network.putMarker(new RouteMarker(id, s.segment().id(), x - s.x0(), direction, creator, 0));
 		marks.put(key, id);
 	}
 
 	private UUID depot(double z, double x, String name) {
 		Straight s = at(z, x);
-		UUID id = UUID.randomUUID();
+		UUID id = named("depot:" + name);
 		network.putMarker(new DepotMarker(id, s.segment().id(), x - s.x0(), MarkerDirection.FORWARD, name, 12, creator, 0,
 				240));
 		return id;

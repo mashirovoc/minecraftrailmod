@@ -501,7 +501,32 @@ public final class Demo {
 					.withClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND, command))));
 		}
 		player.sendSystemMessage(links);
-		player.sendSystemMessage(Component.literal("線路と駅だけの段階です。列車はまだ走りません"));
+		timetable(level, data, player);
+	}
+
+	/** The trains of the main line demo, made again at every start around the present time (as the other demos do). */
+	private static void timetable(ServerLevel level, NetworkData data, ServerPlayer player) {
+		java.util.Map<String, java.util.UUID> marks;
+		try {
+			marks = HonsenLayout.build(new msr3.railmod.track.TrackNetwork(), new Vec(0, 0, 0.5), player.getUUID(), "");
+		} catch (TrackException e) {
+			RailMod.LOGGER.error("Main line demo marks could not be worked out", e);
+			return;
+		}
+		if (data.network().marker(marks.get(HonsenLayout.NAMES[0] + "/1")) == null) {
+			player.sendSystemMessage(Component.literal("このワールドは古い本線デモです。ワールドを作り直してください"));
+			return;
+		}
+		ServiceTime clock = TrainManager.clock();
+		data.formations().keySet().forEach(id -> TrainManager.recall(level, id));
+		int first = (int) clock.at(Instant.now()).seconds() - 2400;
+		int every = HonsenTimetable.write(data.network(), marks, data.formations(), data.lines(), data.services(),
+				HonsenTimetable.models(), first, first + 10 * 3600, ScheduleRunner.calculation());
+		data.services().replaceAll((id, service) -> service.withDepartures(service.departures().stream()
+				.filter(d -> clock.normalize(d.time()) == d.time()).toList()));
+		data.setDirty();
+		RailNetworking.sync(player);
+		player.sendSystemMessage(Component.literal("普通・急行・快特・特急を" + every / 60 + "分間隔で運転中(起動のたびに作り直します)。特急の増結は未対応です"));
 	}
 
 	/**

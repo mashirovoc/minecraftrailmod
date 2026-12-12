@@ -111,7 +111,7 @@ public final class ShinmachiLayout {
 	}
 
 	/** Keikyu 2100: the cab car at both ends, the cars with a pantograph (p2) as 2nd, 5th and 7th of eight. */
-	private static List<String> keikyu2100() {
+	static List<String> keikyu2100() {
 		List<String> list = new ArrayList<>();
 		for (int i = 1; i <= 8; i++) {
 			list.add(i == 1 || i == 8 ? "baru_keikyu_2100_mc" : i == 2 || i == 5 || i == 7 ? "baru_keikyu_2100_p2" : "baru_keikyu_2100_p0");
@@ -120,7 +120,7 @@ public final class ShinmachiLayout {
 	}
 
 	/** Keikyu 1000 (stainless): the cab car at both ends, the cars with a pantograph (p1) among the others (p0). */
-	private static List<String> keikyu1000(int cars) {
+	static List<String> keikyu1000(int cars) {
 		String mc = "baru_keikyu_1000s_mc";
 		List<String> list = new ArrayList<>();
 		for (int i = 1; i <= cars; i++) {
@@ -129,13 +129,13 @@ public final class ShinmachiLayout {
 		return list;
 	}
 
-	private static final List<String> KEIKYU_600 = List.of("baru_keikyu_0600_mcp0", "baru_keikyu_0600_p1", "baru_keikyu_0600_p0",
+	static final List<String> KEIKYU_600 = List.of("baru_keikyu_0600_mcp0", "baru_keikyu_0600_p1", "baru_keikyu_0600_p0",
 			"baru_keikyu_0600_p0", "baru_keikyu_0600_p2", "baru_keikyu_0600_mcp0");
 
-	private static final List<String> KEIKYU_1500 = List.of("baru_keikyu_1500_mcp0", "baru_keikyu_1500_p2", "baru_keikyu_1500_p0",
+	static final List<String> KEIKYU_1500 = List.of("baru_keikyu_1500_mcp0", "baru_keikyu_1500_p2", "baru_keikyu_1500_p0",
 			"baru_keikyu_1500_p0", "baru_keikyu_1500_p2", "baru_keikyu_1500_mcp0");
 
-	private static List<String> numbered(String prefix, int... numbers) {
+	static List<String> numbered(String prefix, int... numbers) {
 		List<String> list = new ArrayList<>();
 		for (int n : numbers) {
 			list.add(prefix + n);
