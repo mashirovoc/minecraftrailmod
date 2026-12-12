@@ -93,6 +93,12 @@ loom {
 			programArgs '--quickPlaySingleplayer', 'msr3shinmachi'
 			vmArg '-Dmsr3.demo=shinmachi'
 		}
+		// "gradlew runHonsen": Sengakuji - Kawasaki and the airport line
+		honsen {
+			client()
+			programArgs '--quickPlaySingleplayer', 'msr3honsen'
+			vmArg '-Dmsr3.demo=honsen'
+		}
 		// "gradlew runKeisei": the Keisei main line demo
 		keisei {
 			client()

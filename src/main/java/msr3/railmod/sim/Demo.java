@@ -62,12 +62,14 @@ public final class Demo {
 
 	public static void register() {
 		String demo = System.getProperty("msr3.demo", "");
-		if (demo.equals("true") || demo.equals("keikyu") || demo.equals("keisei") || demo.equals("shinmachi")) {
+		if (demo.equals("true") || demo.equals("keikyu") || demo.equals("keisei") || demo.equals("shinmachi") || demo.equals("honsen")) {
 			ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> server.execute(() -> {
 				if (demo.equals("keisei")) {
 					keisei(handler.getPlayer());
 				} else if (demo.equals("keikyu")) {
 					keikyu(handler.getPlayer());
+				} else if (demo.equals("honsen")) {
+					honsen(handler.getPlayer());
 				} else if (demo.equals("shinmachi")) {
 					shinmachi(handler.getPlayer());
 				} else {
@@ -447,6 +449,50 @@ public final class Demo {
 	}
 
 	/** Signal heads beside the track near the stations (a few hundred metres each way). */
+	/** The main line from Sengakuji to Kawasaki with the airport line (HonsenLayout): track and platforms. */
+	public static void honsen(ServerPlayer player) {
+		ServerLevel level = player.serverLevel();
+		NetworkData data = NetworkData.get(level);
+		int x = player.getBlockX();
+		int y = player.getBlockY();
+		int z = player.getBlockZ() - 8;
+		if (data.network().segments().isEmpty()) {
+			try {
+				HonsenLayout.build(data.network(), new Vec(x, y, z + 0.5), player.getUUID(),
+						RtmPacks.rails().containsKey("baru1435mm") ? "baru1435mm" : RailStyle.STANDARD);
+			} catch (TrackException e) {
+				RailMod.LOGGER.error("Main line demo track could not be laid", e);
+				return;
+			}
+			for (KeikyuLayout.Platform p : HonsenLayout.PLATFORMS) {
+				platform(level, p, x, y, z);
+			}
+			placeHeads(level, data, x, y, z, HonsenLayout.PLATFORMS);
+			data.setDirty();
+			RailNetworking.sync(player);
+		}
+		// the origin of the line is the middle of Sengakuji: find it again from its first platform
+		var home = data.network().markers().stream().filter(StationMarker.class::isInstance).map(StationMarker.class::cast)
+				.filter(s -> s.station().equals(HonsenLayout.NAMES[0]) && s.platform().equals("1")).findFirst().orElse(null);
+		if (home == null) {
+			player.sendSystemMessage(Component.literal("このワールドには別の線路があります。新しいワールドで使ってください"));
+			return;
+		}
+		var at = data.network().curve(home.segment()).position(home.s());
+		var links = Component.literal("移動: ");
+		for (int i = 0; i <= HonsenLayout.NAMES.length; i++) {
+			boolean airport = i == HonsenLayout.NAMES.length;
+			String name = airport ? HonsenLayout.AIRPORT : HonsenLayout.NAMES[i];
+			String command = String.format(java.util.Locale.ROOT, "/tp @s %.1f %.1f %.1f",
+					at.x() + (airport ? HonsenLayout.HANEDA_X : HonsenLayout.centre(i)), at.y() + 2,
+					at.z() + (airport ? HonsenLayout.HANEDA_DOWN + 8 : i == 0 ? 8.0 : -4.0));
+			links.append(Component.literal("[" + name + "] ").withStyle(style -> style.withColor(ChatFormatting.AQUA)
+					.withClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND, command))));
+		}
+		player.sendSystemMessage(links);
+		player.sendSystemMessage(Component.literal("線路と駅だけの段階です。列車はまだ走りません"));
+	}
+
 	private static void placeHeads(ServerLevel level, NetworkData data, int x, int y, int z, List<KeikyuLayout.Platform> platforms) {
 		int placed = 0;
 		for (var marker : data.network().markers()) {
