@@ -87,16 +87,25 @@ public final class HonsenTimetable {
 		return List.of(
 				new Kind("普通", "普通", 0x3A3F45, "depot/siding",
 						localDown(false, false), localUp(false, false),
-						List.of(ShinmachiLayout.KEIKYU_600, ShinmachiLayout.numbered("skeisei_N81", 1, 2, 3, 6, 7, 8),
-								ShinmachiLayout.KEIKYU_1500, ShinmachiLayout.numbered("skeisei_8002", 1, 2, 3, 4, 5, 6))),
+						locals()),
 				new Kind("急行", "急行", 0x1E78C8, "depot", expressDown, expressUp,
-						List.of(eight("keisei3151-"), eight("keisei3026-"), eight("keisei3052-"), eight("hokuso7503-"),
-								eight("hokuso9201-"))),
+						List.of(eight("keisei3151-"), eight("keisei3026-"), eight("hokuso7503-"), eight("hokuso9201-"))),
 				new Kind("快特", "快特", 0x008C3A, "depot/siding", rapidDown, rapidUp,
-						List.of(eight("keisei3151-"), ShinmachiLayout.keikyu2100())),
+						List.of(ShinmachiLayout.keikyu2100(), ShinmachiLayout.keikyu1000(8))),
 				// until the four cars are coupled and divided on the way, the limited express is eight cars throughout
 				new Kind("特急", "特急", 0xD7000F, "depot2", limitedDown, limitedUp,
 						List.of(ShinmachiLayout.keikyu2100(), ShinmachiLayout.keikyu1000(8))));
+	}
+
+	/** Keikyu locals, 600, 1500 and 1000 in turn, but for one Keisei N800 and one 80000 of the Matsudo line. */
+	private static List<List<String>> locals() {
+		List<List<String>> fleets = new ArrayList<>();
+		for (int i = 0; i < 24; i++) {
+			fleets.add(i == 1 ? ShinmachiLayout.numbered("skeisei_N81", 1, 2, 3, 6, 7, 8)
+					: i == 3 ? ShinmachiLayout.numbered("skeisei_8002", 1, 2, 3, 4, 5, 6)
+					: i % 3 == 0 ? ShinmachiLayout.KEIKYU_600 : i % 3 == 1 ? ShinmachiLayout.KEIKYU_1500 : ShinmachiLayout.keikyu1000(6));
+		}
+		return fleets;
 	}
 
 	private static List<String> eight(String prefix) {
