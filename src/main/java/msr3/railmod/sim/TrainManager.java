@@ -325,7 +325,8 @@ public final class TrainManager {
 					train.holdDepartureUntil(running.plannedLeave + onto.train.leftLate());
 				}
 				if (!there) {
-					train.holdDepartureUntil(now() + 30);
+					// (just beyond the lead a departure is begun with, so that it goes almost as soon as the train stands)
+					train.holdDepartureUntil(now() + 9);
 				} else {
 					// the train it joins is standing here: it waits for this set, which is now on its way
 					onto.train.await(true);

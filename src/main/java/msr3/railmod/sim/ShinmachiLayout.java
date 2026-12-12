@@ -392,7 +392,7 @@ public final class ShinmachiLayout {
 		}
 		List<Departure> backs = new ArrayList<>();
 		for (Departure main : ups) {
-			int time = main.time() + up.get(1).arrive() + 60 - coming.get(1).arrive();
+			int time = main.time() + up.get(1).arrive() + 25 - coming.get(1).arrive();
 			if (time < end) {
 				backs.add(new Departure(UUID.randomUUID(), time, set.id(), List.of(), msr3.railmod.schedule.CarState.UNSET,
 						main.id()));

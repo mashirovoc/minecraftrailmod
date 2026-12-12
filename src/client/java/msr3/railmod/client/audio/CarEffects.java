@@ -55,7 +55,7 @@ public final class CarEffects {
 	/** Cars whose horn is being held, until which tick. */
 	private static final Map<Integer, Long> HORNS = new HashMap<>();
 	/** Trains heard at once. */
-	private static final int HEARD = 3;
+	private static final int HEARD = 5;
 	private static final Set<Integer> KNOWN = new HashSet<>();
 	private static final double HEARING = 96;
 	private static long tick;
@@ -118,7 +118,9 @@ public final class CarEffects {
 			if (!DRAWS.containsKey(car.getId()) || car.distanceTo(client.player) < 64 || (tick + car.getId()) % 4 == 0) {
 				animate(car);
 			}
-			trains.computeIfAbsent(car.train() != 0 ? car.train() : -car.getId(), k -> new ArrayList<>()).add(car);
+			// cars of different series coupled together are each heard with their own sounds, from where they are
+			trains.computeIfAbsent(car.train() != 0 ? 31 * car.train() + series(car.model()).hashCode() : -car.getId(),
+					k -> new ArrayList<>()).add(car);
 		}
 		for (int gone : KNOWN) {
 			if (!present.contains(gone)) {
@@ -130,6 +132,14 @@ public final class CarEffects {
 		KNOWN.addAll(present);
 
 		voices(client, trains);
+	}
+
+	/**
+	 * The series a car model belongs to, going by how packs name their cars: the cab and middle cars of one series
+	 * ("_mc", "_p0", "-3", or a last digit that counts the cars) give the same name.
+	 */
+	private static String series(String model) {
+		return model.replaceFirst("(_mcp?\\d*|_p\\d+|-\\d+|(?<=\\d)\\d)$", "");
 	}
 
 	/** How far the listener is from the nearest car of a train; nothing for the train they are in. */
