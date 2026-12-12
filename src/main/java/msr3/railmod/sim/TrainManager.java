@@ -343,7 +343,8 @@ public final class TrainManager {
 			// a set stays in its siding until the train it joins is standing at the station: when that train is late, the
 			// set leaves late by as much (and when it is early, the set is not left behind)
 			if (train.reached() == join.call() && train.phase() == Train.Phase.DOORS_OPEN
-					&& !standsAt(network, train, join.station(), join.platform())) {
+					&& !standsAt(network, train, join.station(), join.platform())
+					&& network.marker(train.currentStop()) instanceof StationMarker siding && siding.stabling()) {
 				// the train it joins is late by so much: the set leaves its siding as much later than it planned
 				if (running.plannedLeave != running.plannedLeave) {
 					running.plannedLeave = train.plannedHere();

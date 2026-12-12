@@ -307,7 +307,76 @@ public final class HonsenTimetable {
 	public static int write(TrackNetwork network, Map<String, UUID> marks, Map<UUID, Formation> formations,
 			Map<UUID, Line> lines, Map<UUID, Service> services, boolean models, int first, int end,
 			TimetableCalculator.Settings settings) {
-		return write(Plan.of(TIMES), network, marks, formations, lines, services, models, first, end, settings);
+		int every = write(Plan.of(TIMES), network, marks, formations, lines, services, models, first, end, settings);
+		sets(network, marks, formations, services, models, settings);
+		return every;
+	}
+
+	/**
+	 * The four cars that make the limited express twelve cars long between Shinagawa and Kamata. Down: out of the
+	 * Shinagawa siding, on at Shinagawa behind the eight, off at Kamata for the airport. Up: from the airport, on at Kamata,
+	 * off at Shinagawa into the siding. Each has a trip of its own, paired with the limited express\'s.
+	 */
+	private static void sets(TrackNetwork network, Map<String, UUID> marks, Map<UUID, Formation> formations,
+			Map<UUID, Service> services, boolean models, TimetableCalculator.Settings settings) {
+		String shinagawa = NAMES[HonsenLayout.SHINAGAWA];
+		String kamata = NAMES[HonsenLayout.KAMATA];
+		String siding = HonsenLayout.SHINAGAWA_SIDING + "/2";
+		set(network, marks, formations, services, models, settings, "下り", "depot/set",
+				new String[] {HonsenLayout.SHINAGAWA_SIDING + "/3", shinagawa + "/1", kamata + "/2", HonsenLayout.AIRPORT + "/1"}, 1, "特急 下り", "増結下り");
+		set(network, marks, formations, services, models, settings, "上り", "depot/airport",
+				new String[] {HonsenLayout.AIRPORT + "/2", kamata + "/3", shinagawa + "/2", siding}, 1, "特急 上り", "増結上り");
+	}
+
+	private static void set(TrackNetwork network, Map<String, UUID> marks, Map<UUID, Formation> formations,
+			Map<UUID, Service> services, boolean models, TimetableCalculator.Settings settings, String way, String depot,
+			String[] route, int joinAt, String main, String group) {
+		Service train = services.values().stream().filter(s -> s.name().equals(main)).findFirst().orElse(null);
+		if (train == null) {
+			return;
+		}
+		List<Stop> stops = stops(route, marks);
+		var mine = entries(network, stops, 4, settings);
+		var theirs = entries(network, train.stops(), 8, settings);
+		// when the train comes to where the set joins it: its stops that are made, to the one at that platform
+		var join = (msr3.railmod.track.StationMarker) network.marker(stops.get(joinAt).platform());
+		var made = train.stops().stream().filter(s -> !s.pass()).toList();
+		int arrives = -1;
+		for (int i = 0; i < made.size(); i++) {
+			if (Coupling.samePlatform(network, made.get(i).platform(), join.id())) {
+				arrives = theirs.get(i).arrive();
+			}
+		}
+		if (arrives < 0) {
+			return;
+		}
+		List<Formation> fleet = new ArrayList<>();
+		for (int n = 1; n <= 2; n++) {
+			String called = group + n;
+			Formation old = formations.values().stream().filter(x -> x.name().equals(called)).findFirst().orElse(null);
+			List<Formation.Car> cars = models ? cars(ShinmachiLayout.keikyu1000(4)) : Formation.arrange(4, "", "");
+			Formation formation = new Formation(old == null ? UUID.randomUUID() : old.id(), called, cars, marks.get(depot), 0)
+					.withLimit(ShinmachiLayout.TOP_SPEED);
+			formations.put(formation.id(), formation);
+			fleet.add(formation);
+		}
+		List<Departure> departures = new ArrayList<>();
+		int n = 0;
+		for (Departure other : train.departures()) {
+			// timed to come in a little after the train has
+			int time = other.time() + arrives + 15 - mine.get(joinAt).arrive();
+			departures.add(new Departure(UUID.randomUUID(), time, fleet.get(n++ % fleet.size()).id(), List.of(),
+					msr3.railmod.schedule.CarState.UNSET, other.id()));
+		}
+		put(services, train.line(), "特急", 0xD7000F, "増結4両 " + way, stops, departures, false);
+	}
+
+	private static List<Formation.Car> cars(List<String> names) {
+		List<Formation.Car> cars = new ArrayList<>();
+		for (int i = 0; i < names.size(); i++) {
+			cars.add(new Formation.Car(names.get(i), i > 0 && i == names.size() - 1));
+		}
+		return cars;
 	}
 
 	static int write(Plan plan, TrackNetwork network, Map<String, UUID> marks, Map<UUID, Formation> formations,

@@ -163,6 +163,9 @@ public final class HonsenLayout {
 		l.airport();
 		l.siding();
 		l.marks.put("depot/bay", l.depot(UP_LOOP, centre(SHINAGAWA), "品川車庫"));
+		// where the four cars that come up from the airport start
+		l.marks.put("depot/airport", l.depot(HANEDA_UP, HANEDA_X, "羽田車庫"));
+		l.marks.put("depot/set", l.depot(-8, centre(SHINAGAWA) - 500, "品川増結車庫"));
 		l.marks.put("depot/siding", l.depot(0, centre(SHINAGAWA) - 500, "品川留置車庫"));
 		return l.marks;
 	}
@@ -318,6 +321,16 @@ public final class HonsenLayout {
 		lay(x1, 0, w, UP);
 		lay(x0, -4, x1, 0);
 		lay(x0, 0, x1, -4);
+		// a third for the four cars of the limited express, which wait a long while: the trains turning back pass them by
+		lay(end, -8, x0, -8);
+		lay(x0, -8, x1, -8);
+		lay(x1, -8, w, 0);
+		Straight third = at(-8, c - 500);
+		UUID own = named(SHINAGAWA_SIDING + "/3");
+		network.putMarker(new StationMarker(own, third.segment().id(), c - 500 - third.x0(), MarkerDirection.BOTH, SHINAGAWA_SIDING,
+				"3", HALF, DoorSide.RIGHT, creator, 0, true));
+		marks.put(SHINAGAWA_SIDING + "/3", own);
+		signal(-8, c - 400, MarkerDirection.FORWARD);
 		for (int n = 1; n <= 2; n++) {
 			int z = n == 1 ? -4 : 0;
 			Straight s = at(z, c - 500);

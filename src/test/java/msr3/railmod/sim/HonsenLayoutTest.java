@@ -120,6 +120,7 @@ class HonsenLayoutTest {
 			runs("into " + siding, "品川/2", siding);
 			runs("out of " + siding, siding, "品川/1");
 		}
+		runs("the four cars out of their own siding", "品川留置線/3", "品川/1");
 		// neither the third platform nor the sidings reach Sengakuji
 		for (String from : new String[] {"品川/3", "品川留置線/1", "品川留置線/2"}) {
 			org.junit.jupiter.api.Assertions.assertNull(TimetableCalculator.calculate(network,
