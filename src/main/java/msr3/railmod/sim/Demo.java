@@ -468,6 +468,7 @@ public final class Demo {
 				platform(level, p, x, y, z);
 			}
 			placeEveryHead(level, data, y);
+			HonsenStations.speakers(level, y);
 			data.setDirty();
 			RailNetworking.sync(player);
 		}

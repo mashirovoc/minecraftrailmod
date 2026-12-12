@@ -30,7 +30,7 @@ class HonsenTimetableTest {
 		Map<UUID, Service> services = new LinkedHashMap<>();
 		var settings = new TimetableCalculator.Settings(20, 0.05, 1.0);
 		int every = HonsenTimetable.write(network, marks, formations, lines, services, false, 400, 5800, settings);
-		System.out.println("HON every " + every + " formations " + formations.size());
+		System.out.println("HON every " + every + " formations " + formations.size() + " services " + services.values().stream().map(Service::name).sorted().toList());
 
 		Map<UUID, List<DutyPlanner.Leg>> duties = new LinkedHashMap<>();
 		for (Formation formation : formations.values()) {
