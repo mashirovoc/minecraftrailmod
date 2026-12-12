@@ -285,8 +285,7 @@ public final class Train {
 	private static final double MOST_AWAITED = 600;
 	/** Coupling: the stop made this far short (m), how long it lasts (s), and the speeds before and after it. */
 	private static final double SHORT_OF = 2;
-	private static final double STAND_SECONDS = 4;
-	private static final double APPROACH_BRAKING = 0.8;
+	private static final double STAND_SECONDS = 2;
 	private static final double COUPLING_SPEED = 0.7;
 	private double stoodShort;
 
@@ -491,10 +490,10 @@ public final class Train {
 						+ 2 * vehicle.deceleration() * Math.max(0, authority.distance() - 3)));
 		target = Math.min(target, signalled);
 		if (partner != null && !holding) {
-			// comes up briskly to a stop a little short of the other half, stands a moment, then eases onto it
+			// comes in as to any stop, but to a mark a little short of the other half; stands a moment, then eases onto it
 			if (stoodShort < STAND_SECONDS) {
 				double rest = goal() - u - SHORT_OF;
-				target = Math.min(target, Math.sqrt(0.09 + 2 * APPROACH_BRAKING * Math.max(0, rest)));
+				target = Math.min(target, Math.sqrt(0.09 + 2 * vehicle.deceleration() * Math.max(0, rest)));
 				if (rest <= 0.05) {
 					speed = 0;
 					released = false;

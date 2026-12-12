@@ -134,7 +134,7 @@ class CouplingTest {
 			return rear.phase() == Train.Phase.DOORS_OPEN;
 		});
 		assertTrue(fastestAtTheEnd[0] <= 0.75, "came up at " + fastestAtTheEnd[0]);
-		assertTrue(stoodShort[0] >= 20 * 3, "stood for " + stoodShort[0] / 20.0 + " s");
+		assertTrue(stoodShort[0] >= 20 * 3 / 2, "stood for " + stoodShort[0] / 20.0 + " s");
 		Train whole = Coupling.merge(network, front, rear, SETTINGS);
 		assertEquals(400, whole.route().position(whole.position()).x(), 1);
 	}
