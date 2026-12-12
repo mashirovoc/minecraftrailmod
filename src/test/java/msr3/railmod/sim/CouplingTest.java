@@ -105,6 +105,26 @@ class CouplingTest {
 	}
 
 	@Test
+	void aSetRunsAsAnyTrainUntilItClosesUp() {
+		Train set = Train.dispatch(network, formation("B", 2), calls(a, b, depot), SETTINGS);
+		// it knows from the depot on which train it is to join
+		set.coupleWith(java.util.UUID.randomUUID());
+		double[] fastest = {0};
+		until(set, () -> {
+			fastest[0] = Math.max(fastest[0], set.speed());
+			return set.phase() == Train.Phase.DOORS_OPEN;
+		});
+		assertTrue(fastest[0] > 10, "no faster than " + fastest[0]);
+		until(set, () -> set.phase() == Train.Phase.RUNNING);
+		double[] onward = {0};
+		until(set, () -> {
+			onward[0] = Math.max(onward[0], set.speed());
+			return set.phase() == Train.Phase.DOORS_OPEN;
+		});
+		assertTrue(onward[0] > 10, "after a stop, no faster than " + onward[0]);
+	}
+
+	@Test
 	void theWholeStandsWhereItBelongsAndTheRearCreepsUp() {
 		Formation first = formation("A", 4);
 		Formation second = formation("B", 2);

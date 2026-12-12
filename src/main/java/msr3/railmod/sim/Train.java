@@ -489,7 +489,8 @@ public final class Train {
 				: Math.sqrt(signalSpeed * signalSpeed
 						+ 2 * vehicle.deceleration() * Math.max(0, authority.distance() - 3)));
 		target = Math.min(target, signalled);
-		if (partner != null && !holding) {
+		// only once it is closing up: it knows its partner from the depot on, and runs as any train until then
+		if (partner != null && !holding && !Double.isNaN(shortOf)) {
 			// comes in as to any stop, but to a mark a little short of the other half; stands a moment, then eases onto it
 			if (stoodShort < STAND_SECONDS) {
 				double rest = goal() - u - SHORT_OF;
