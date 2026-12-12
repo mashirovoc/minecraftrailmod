@@ -141,6 +141,31 @@ public final class Coupling {
 		return true;
 	}
 
+	/**
+	 * Takes the rear 'count' cars off a train standing at a platform, to go their own way after it has left: they
+	 * become the train of formation 'set', with the calls 'onward' from here; the front keeps the calls it has.
+	 * Returns {set, rest}, or null if there is no room or no way for the set.
+	 */
+	public static Train[] dropRear(TrackNetwork network, Train whole, Formation set, List<Train.Call> onward,
+			Train.Settings settings) {
+		List<Formation.Car> cars = units(whole);
+		int count = set.cars();
+		if (count >= cars.size() || onward == null || onward.isEmpty()) {
+			return null;
+		}
+		Formation rear = new Formation(set.id(), set.name(), cars.subList(cars.size() - count, cars.size()), set.depot(),
+				set.sign(), set.limit());
+		Formation rest = part(whole.formation(), cars.subList(0, cars.size() - count));
+		double length = whole.formation().length();
+		RoutePoint restAt = whole.route().point(whole.position() + (length - rest.length()) / 2);
+		RoutePoint rearAt = whole.route().point(whole.position() - (length - rear.length()) / 2);
+		List<Train.Call> calls = new ArrayList<>(whole.calls().subList(whole.reached() - 1, whole.calls().size()));
+		calls.set(0, calls.get(0).with(null));
+		Train away = Train.standing(network, rear, onward, rearAt, settings);
+		Train stays = Train.standing(network, rest, calls, restAt, settings);
+		return away == null || stays == null ? null : new Train[] {away, stays};
+	}
+
 	/** One train of the standing one in front and the one that has closed up behind it, under the front's name. */
 	public static Train merge(TrackNetwork network, Train front, Train rear, Train.Settings settings) {
 		List<Formation.Car> cars = new ArrayList<>(units(front));

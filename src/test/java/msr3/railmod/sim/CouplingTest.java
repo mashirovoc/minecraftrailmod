@@ -105,6 +105,26 @@ class CouplingTest {
 	}
 
 	@Test
+	void theRearCarsAreLeftBehindAndGoOnTheirOwnWay() {
+		Formation whole = formation("A", 6);
+		Formation rear = formation("B", 2);
+		Train train = Train.dispatch(network, whole, calls(a, b, depot), SETTINGS);
+		until(train, () -> train.phase() == Train.Phase.DOORS_OPEN);
+		double x = train.route().position(train.position()).x();
+		// the set's own way: from this stop on
+		var onward = train.calls().subList(train.reached() - 1, train.calls().size());
+		Train[] halves = Coupling.dropRear(network, train, rear, onward, SETTINGS);
+		assertNotNull(halves);
+		assertEquals(2, halves[0].formation().cars());
+		assertEquals(4, halves[1].formation().cars());
+		assertEquals("B", halves[0].formation().name());
+		assertEquals("A", halves[1].formation().name());
+		double each = whole.length() / 6;
+		assertEquals(x + each, halves[1].route().position(halves[1].position()).x(), 0.6, "the front part");
+		assertEquals(x - 2 * each, halves[0].route().position(halves[0].position()).x(), 0.6, "the rear part");
+	}
+
+	@Test
 	void aSetRunsAsAnyTrainUntilItClosesUp() {
 		Train set = Train.dispatch(network, formation("B", 2), calls(a, b, depot), SETTINGS);
 		// it knows from the depot on which train it is to join
