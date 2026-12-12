@@ -67,8 +67,17 @@ class HonsenLayoutTest {
 
 	@Test
 	void theExpressesReachKawasakiAndTheSiding() {
-		runs("limited down", "泉岳寺/1", "品川/1", "京急蒲田/2", "京急川崎/2", "留置線", "京急川崎/3", "京急蒲田/3", "品川/2", "泉岳寺/2");
-		runs("rapid", "品川/1", "~鮫洲/down", "~平和島/down", "京急川崎/1", "留置線", "京急川崎/4", "~平和島/up", "品川/3");
+		runs("limited down", "泉岳寺/1", "品川/1", "京急蒲田/2", "京急川崎/2");
+		runs("limited up", "京急川崎/3", "京急蒲田/3", "品川/2", "泉岳寺/2");
+		runs("rapid", "品川/1", "~鮫洲/down", "~平和島/down", "京急川崎/2");
+		for (String siding : new String[] {"留置線/1", "留置線/2"}) {
+			for (String in : new String[] {"京急川崎/1", "京急川崎/2"}) {
+				runs("into " + siding, in, siding);
+			}
+			for (String out : new String[] {"京急川崎/3", "京急川崎/4"}) {
+				runs("out of " + siding, siding, out);
+			}
+		}
 	}
 
 	/** Where one track passes over another there is room for a train under it. */

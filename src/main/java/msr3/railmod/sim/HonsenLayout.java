@@ -193,8 +193,6 @@ public final class HonsenLayout {
 			signal(z, HALF + 6, east);
 			signal(z, -HALF - 8, west);
 		}
-		signal(0, 290, west);
-		signal(UP, 290, west);
 	}
 
 	/** One station with the track that leads to it from the one before. */
@@ -218,8 +216,8 @@ public final class HonsenLayout {
 			lay(before + 70, -12, c - 320, -12);
 			lay(c - 320, -12, w, 0);
 			lay(before, UP, w, UP);
-		} else if (i - 1 == SHINAGAWA || i == KAWASAKI) {
-			// a crossover south of Shinagawa and one before Kawasaki: for trains turned back there
+		} else if (i - 1 == SHINAGAWA) {
+			// a crossover south of Shinagawa
 			for (int z : new int[] {0, UP}) {
 				lay(before, z, before + 80, z);
 				lay(before + 80, z, w, z);
@@ -273,9 +271,13 @@ public final class HonsenLayout {
 		signal(0, c + HALF + 6, east);
 		signal(UP, c - HALF - 6, west);
 		if (four(i) || i == SHINAGAWA) {
-			// where trains turn back, they wait outside the crossover, not on it: nobody stands between it and the platform
-			signal(0, i == KAWASAKI ? c - THROAT - 190 : c - HALF - 40, east);
+			// where trains come back from the sidings (Shinagawa from the north, Kawasaki from the south) there is no home
+			// signal inside the junction: one waiting there would stand across the other line. They wait at the siding's
+			// own signal, and others at the one before.
 			if (i != SHINAGAWA) {
+				signal(0, c - HALF - 40, east);
+			}
+			if (i != SHINAGAWA && i != KAWASAKI) {
 				signal(UP, c + HALF + 40, west);
 			}
 		} else {
@@ -291,25 +293,12 @@ public final class HonsenLayout {
 			// the long way round the sidings
 			signal(-12, 600, east);
 			signal(UP, 600, west);
+			// into Sengakuji: a train waits beyond its crossover, not inside it, in the way of one going out
+			signal(UP, 390, west);
 		}
 		// where a train turns back: one mark in the middle of the platform, run from either way
-		if (i == SHINAGAWA) {
-			turn(name, "2", UP, c, DoorSide.RIGHT);
-			signal(UP, c + HALF + 6, east);
-		}
-		if (i == KAWASAKI) {
-			turn(name, "1", -8, c, DoorSide.RIGHT);
-			turn(name, "2", 0, c, DoorSide.LEFT);
-			turn(name, "3", UP, c, DoorSide.RIGHT);
-			signal(-8, c - HALF - 6, west);
-			signal(0, c - HALF - 6, west);
-		}
 		through(name + "/down", 0, c, east);
 		through(name + "/up", UP, c, west);
-	}
-
-	private void turn(String station, String number, double z, int c, DoorSide doors) {
-		platform(station + "/" + number + "/turn", z, c, MarkerDirection.BOTH, station, number, HALF * 2, doors);
 	}
 
 	/**
@@ -435,20 +424,29 @@ public final class HonsenLayout {
 		signal(14, b + 440, MarkerDirection.BACKWARD);
 	}
 
-	/** Beyond Kawasaki: in from the down line to a siding between the two, and out onto the up line. */
+	/**
+	 * Beyond Kawasaki: the two lines run on into two sidings with a crossover before them, so that a train that ends
+	 * at Kawasaki goes on into either, turns there and comes back to the up platforms.
+	 */
 	private void siding() throws TrackException {
 		int e = centre(KAWASAKI) + THROAT;
-		lay(e, 0, e + 2, 0);
-		lay(e, UP, e + 2, UP);
-		lay(e + 2, 0, e + 46, 2);
-		lay(e + 2, UP, e + 46, 2);
-		lay(e + 46, 2, e + 440, 2);
-		marks.put("yard", depot(2, e + 420, SIDING));
-		Straight s = at(2, e + 250);
-		UUID id = named(SIDING);
-		network.putMarker(new StationMarker(id, s.segment().id(), e + 250 - s.x0(), MarkerDirection.BOTH, SIDING, "1", HALF,
-				DoorSide.RIGHT, creator, 0, true));
-		marks.put(SIDING, id);
+		int from = e + 120;
+		for (int z : new int[] {0, UP}) {
+			lay(e, z, e + 40, z);
+			lay(e + 40, z, from, z);
+			lay(from, z, e + 440, z);
+		}
+		lay(e + 40, 0, from, UP);
+		lay(e + 40, UP, from, 0);
+		for (int n = 1; n <= 2; n++) {
+			int z = n == 1 ? 0 : UP;
+			Straight s = at(z, e + 280);
+			UUID id = named(SIDING + "/" + n);
+			network.putMarker(new StationMarker(id, s.segment().id(), e + 280 - s.x0(), MarkerDirection.BOTH, SIDING,
+					Integer.toString(n), HALF, DoorSide.RIGHT, creator, 0, true));
+			marks.put(SIDING + "/" + n, id);
+			signal(z, from + 10, MarkerDirection.BACKWARD);
+		}
 	}
 
 	private Anchor anchor(double x, double y, double z) {

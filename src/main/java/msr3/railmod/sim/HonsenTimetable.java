@@ -51,7 +51,7 @@ public final class HonsenTimetable {
 			boolean loop = i == 8 ? atHeiwajima : i == HonsenLayout.KAMATA && atKamata;
 			stops.put(i, i == 8 || i == HonsenLayout.KAMATA ? loop ? "/1/mid" : "/2/mid" : "/1/mid");
 		}
-		return route(true, shinagawa, NAMES[shinagawa] + "/3", kawasaki, NAMES[kawasaki] + "/1/turn", stops);
+		return route(true, shinagawa, NAMES[shinagawa] + "/1/mid", kawasaki, NAMES[kawasaki] + "/1/mid", stops);
 	}
 
 	private static String[] localUp(boolean atHeiwajima, boolean atKamata) {
@@ -62,7 +62,7 @@ public final class HonsenTimetable {
 			boolean loop = i == 8 ? atHeiwajima : i == HonsenLayout.KAMATA && atKamata;
 			stops.put(i, i == 8 || i == HonsenLayout.KAMATA ? loop ? "/4/mid" : "/3/mid" : "/2/mid");
 		}
-		return route(false, kawasaki, NAMES[kawasaki] + "/1/turn", shinagawa, NAMES[shinagawa] + "/3", stops);
+		return route(false, kawasaki, NAMES[kawasaki] + "/4/mid", shinagawa, NAMES[shinagawa] + "/2/mid", stops);
 	}
 
 	private static List<Kind> kinds() {
@@ -76,18 +76,18 @@ public final class HonsenTimetable {
 		String[] expressUp = concat(new String[] {haneda}, route(false, kamata, NAMES[kamata] + "/3", shinagawa,
 				NAMES[shinagawa] + "/2", Map.of(4, "/2", 8, "/3")), new String[] {NAMES[0] + "/1"});
 
-		String[] rapidDown = route(true, shinagawa, NAMES[shinagawa] + "/2/turn", kawasaki, NAMES[kawasaki] + "/2/turn",
+		String[] rapidDown = route(true, shinagawa, NAMES[shinagawa] + "/1", kawasaki, NAMES[kawasaki] + "/2",
 				Map.of(kamata, "/2"));
-		String[] rapidUp = route(false, kawasaki, NAMES[kawasaki] + "/2/turn", shinagawa, NAMES[shinagawa] + "/2/turn",
+		String[] rapidUp = route(false, kawasaki, NAMES[kawasaki] + "/3", shinagawa, NAMES[shinagawa] + "/2",
 				Map.of(kamata, "/3"));
 
 		String[] limitedDown = concat(new String[] {NAMES[0] + "/2"}, route(true, shinagawa, NAMES[shinagawa] + "/1", kawasaki,
-				NAMES[kawasaki] + "/3/turn", Map.of(kamata, "/2")));
-		String[] limitedUp = concat(route(false, kawasaki, NAMES[kawasaki] + "/3/turn", shinagawa, NAMES[shinagawa] + "/2",
+				NAMES[kawasaki] + "/2", Map.of(kamata, "/2")));
+		String[] limitedUp = concat(route(false, kawasaki, NAMES[kawasaki] + "/3", shinagawa, NAMES[shinagawa] + "/2",
 				Map.of(kamata, "/3")), new String[] {NAMES[0] + "/2"});
 
 		return List.of(
-				new Kind("普通", "普通", 0x3A3F45, "depot/bay",
+				new Kind("普通", "普通", 0x3A3F45, "depot/siding",
 						localDown(false, false), localUp(false, false),
 						List.of(ShinmachiLayout.KEIKYU_600, ShinmachiLayout.numbered("skeisei_N81", 1, 2, 3, 6, 7, 8),
 								ShinmachiLayout.KEIKYU_1500, ShinmachiLayout.numbered("skeisei_8002", 1, 2, 3, 4, 5, 6))),
@@ -254,11 +254,22 @@ public final class HonsenTimetable {
 
 	/** One train of the cycle placed: its two ways, when each sets out, and the stays at the ends. */
 	private record Placed(int kind, Trip down, Trip up, String[] downRoute, String[] upRoute, int downAt, int upAt, int stayFar,
-			int stayHome) {
+			int stayHome, Turn turn, Turn far) {
 		int round() {
 			return down.duration() + stayFar + up.duration() + stayHome;
 		}
 	}
+
+	/** An empty run from the platform a train ends in, into a siding and out to the one it starts again from. */
+	private record Turn(String[] route, Trip trip, int stand) {
+	}
+
+	/** Seconds at platform 2 to empty the train, and at platform 1 before leaving. */
+	private static final int EMPTYING = 30;
+	private static final int BOARDING = 30;
+	/** Seconds a platform's approach is taken by a train drawing out to a siding or in from it, and the least wait there. */
+	private static final int DRAWING = 25;
+	private static final int SPARE = 75;
 
 	/** A way of running one direction: its route and the times it gives. */
 	private record Way(String[] route, Trip trip) {
@@ -313,9 +324,31 @@ public final class HonsenTimetable {
 	private record Open(int at, Way way, List<Held> held, List<Run> runs) {
 	}
 
+	/**
+	 * The first siding free for a train that arrives at 'arrived' and leaves 'stay' later: its hold is added to 'mine'.
+	 */
+	private static Turn round(List<Turn> ways, int stay, int arrived, int every, List<Held> mine, List<Run> its,
+			List<Held> held, List<Run> runs) {
+		for (Turn way : ways) {
+			int in = way.trip().arrive()[1];
+			int out = way.trip().arrive()[2] - way.trip().depart()[1];
+			int wait = stay - EMPTYING - in - out - BOARDING;
+			// time in hand in the siding, so that a late arrival does not make a late departure
+			if (wait < SPARE) {
+				continue;
+			}
+			mine.add(new Held(way.trip().tracks().get(1), Math.floorMod(arrived + EMPTYING + in - 12, every), wait + 24));
+			if (free(mine, its, held, runs, every)) {
+				return new Turn(way.route(), way.trip(), wait);
+			}
+			mine.remove(mine.size() - 1);
+		}
+		return null;
+	}
+
 	/** Some of the ways one more train of this kind fits among those placed, well apart from one another in time. */
 	private static List<Fit> fits(int kind, List<Way> downs, List<Way> ups, int every, List<Held> held, List<Run> runs,
-			boolean first) {
+			boolean first, List<Turn> turns, List<Turn> fars) {
 		List<Fit> found = new ArrayList<>();
 		List<Open> open = null;
 		times:
@@ -351,18 +384,44 @@ public final class HonsenTimetable {
 						List<Held> back = new ArrayList<>(candidate.held());
 						List<Run> its2 = candidate.runs();
 						int last = down.trip().tracks().size() - 1;
-						back.add(new Held(down.trip().tracks().get(last),
-								Math.floorMod(downAt + down.trip().duration() - 12, every), stayFar + 22));
-						back.add(new Held(down.trip().tracks().get(0), Math.floorMod(downAt - stayHome - 12, every), stayHome + 22));
-						if (!free(back, its2, held, runs, every)) {
-							continue;
+						Turn turn = null;
+						Turn far = null;
+						int arrivedFar = downAt + down.trip().duration();
+						if (fars.isEmpty()) {
+							back.add(new Held(down.trip().tracks().get(last), Math.floorMod(arrivedFar - 12, every), stayFar + 22));
+						} else {
+							// the platform it ends in while it empties, a siding while it waits, the up platform as it fills
+							back.add(new Held(down.trip().tracks().get(last), Math.floorMod(arrivedFar - 12, every), EMPTYING + DRAWING + 22));
+							back.add(new Held(up.trip().tracks().get(0), Math.floorMod(upAt - BOARDING - DRAWING - 12, every),
+									BOARDING + DRAWING + 22));
+							far = round(fars, stayFar, arrivedFar, every, back, its2, held, runs);
+							if (far == null) {
+								continue;
+							}
+						}
+						if (turns.isEmpty()) {
+							back.add(new Held(down.trip().tracks().get(0), Math.floorMod(downAt - stayHome - 12, every), stayHome + 22));
+							if (!free(back, its2, held, runs, every)) {
+								continue;
+							}
+						} else {
+							// platform 2 while it empties, a siding while it waits, platform 1 as it fills again
+							int arrived = downAt - stayHome;
+							int upEnd = up.trip().tracks().size() - 1;
+							back.add(new Held(up.trip().tracks().get(upEnd), Math.floorMod(arrived - 12, every), EMPTYING + DRAWING + 22));
+							back.add(new Held(down.trip().tracks().get(0), Math.floorMod(downAt - BOARDING - DRAWING - 12, every),
+									BOARDING + DRAWING + 22));
+							turn = round(turns, stayHome, arrived, every, back, its2, held, runs);
+							if (turn == null) {
+								continue;
+							}
 						}
 						List<Held> all = new ArrayList<>(mine);
 						all.addAll(back);
 						List<Run> legs = new ArrayList<>(its);
 						legs.addAll(its2);
 						found.add(new Fit(new Placed(kind, down.trip(), up.trip(), down.route(), up.route(), downAt, upAt,
-								stayFar, stayHome), all, legs));
+								stayFar, stayHome, turn, far), all, legs));
 						// the next is looked for some way further on
 						downAt += first ? STEP : APART - STEP;
 						continue times;
@@ -374,11 +433,11 @@ public final class HonsenTimetable {
 
 	/** Places the trains of the cycle one after another, going back to try elsewhere when one will not go in. */
 	private static boolean search(int[] cycle, int at, List<List<Way>> downs, List<List<Way>> ups, List<Held> held,
-			List<Run> runs, List<Placed> placed, int[] budget) {
+			List<Run> runs, List<Placed> placed, int[] budget, List<List<Turn>> turns, List<List<Turn>> fars) {
 		if (at == cycle.length) {
 			return true;
 		}
-		for (Fit fit : fits(cycle[at], downs.get(cycle[at]), ups.get(cycle[at]), cycle[0], held, runs, at == 1)) {
+		for (Fit fit : fits(cycle[at], downs.get(cycle[at]), ups.get(cycle[at]), cycle[0], held, runs, at == 1, turns.get(cycle[at]), fars.get(cycle[at]))) {
 			if (--budget[0] < 0) {
 				return false;
 			}
@@ -387,7 +446,7 @@ public final class HonsenTimetable {
 			held.addAll(fit.held());
 			runs.addAll(fit.runs());
 			placed.add(fit.placed());
-			if (search(cycle, at + 1, downs, ups, held, runs, placed, budget)) {
+			if (search(cycle, at + 1, downs, ups, held, runs, placed, budget, turns, fars)) {
 				return true;
 			}
 			placed.remove(placed.size() - 1);
@@ -424,18 +483,13 @@ public final class HonsenTimetable {
 	}
 
 	/**
-	 * What to run: the trains of one cycle (0 local, 1 express, 2 rapid, 3 limited express) and how long the cycle is,
-	 * densest first. The first that can be fitted together is run.
+	 * What to run: the length of one cycle and the trains in it (0 local, 1 express, 2 rapid, 3 limited express). The
+	 * first that can be fitted together is run. Denser cycles can be fitted on paper (two locals in twelve minutes) but
+	 * run minutes late: the search does not allow for trains slowing for signals round the turnbacks by the sidings.
 	 */
 	private static final int[][] CYCLES = {
-			{600, 2, 3, 1, 0, 0, 0},
-			{600, 2, 3, 1, 0, 0},
-			{600, 2, 3, 1, 0},
-			{720, 2, 3, 1, 0, 0},
-			{720, 2, 3, 1, 0},
-			{900, 2, 3, 1, 0, 0, 0},
-			{900, 2, 3, 1, 0, 0},
 			{900, 2, 3, 1, 0},
+			{1200, 2, 3, 1, 0},
 	};
 
 	private static Plan plan(TrackNetwork network, Map<String, UUID> marks, TimetableCalculator.Settings settings) {
@@ -445,12 +499,40 @@ public final class HonsenTimetable {
 			downs.add(ways(network, marks, settings, kind, true));
 			ups.add(ways(network, marks, settings, kind, false));
 		}
+		List<List<Turn>> turns = new ArrayList<>();
+		for (int kind = 0; kind < kinds().size(); kind++) {
+			List<Turn> round = new ArrayList<>();
+			// the locals and the rapids end at Shinagawa: they are not turned back in platform 2, but go round by a siding
+			if (kind == 0 || kind == 2) {
+				String mid = kind == 0 ? "/mid" : "";
+				for (int n = 1; n <= 2; n++) {
+					String[] route = {NAMES[HonsenLayout.SHINAGAWA] + "/2" + mid, HonsenLayout.SHINAGAWA_SIDING + "/" + n,
+							NAMES[HonsenLayout.SHINAGAWA] + "/1" + mid};
+					round.add(new Turn(route, trip(network, stops(route, marks), kinds().get(kind).cars() * 18.0, settings, 0, 0, 0), 0));
+				}
+			}
+			turns.add(round);
+		}
+		// and at Kawasaki every train that ends there goes on into the sidings beyond
+		List<List<Turn>> fars = new ArrayList<>();
+		for (int kind = 0; kind < kinds().size(); kind++) {
+			List<Turn> round = new ArrayList<>();
+			if (kind != 1) {
+				String kawasaki = NAMES[HonsenLayout.KAWASAKI];
+				for (int n = 1; n <= 2; n++) {
+					String[] route = {kawasaki + (kind == 0 ? "/1/mid" : "/2"), HonsenLayout.SIDING + "/" + n,
+							kawasaki + (kind == 0 ? "/4/mid" : "/3")};
+					round.add(new Turn(route, trip(network, stops(route, marks), kinds().get(kind).cars() * 18.0, settings, 0, 0, 0), 0));
+				}
+			}
+			fars.add(round);
+		}
 		for (int[] cycle : CYCLES) {
 			int every = cycle[0];
 			List<Held> held = new ArrayList<>();
 			List<Run> runs = new ArrayList<>();
 			List<Placed> placed = new ArrayList<>();
-			if (search(cycle, 1, downs, ups, held, runs, placed, new int[] {BUDGET})) {
+			if (search(cycle, 1, downs, ups, held, runs, placed, new int[] {BUDGET}, turns, fars)) {
 				return new Plan(every, placed);
 			}
 		}
@@ -508,8 +590,29 @@ public final class HonsenTimetable {
 			String suffix = which == 1 ? "" : " " + which;
 			put(services, line, kind, " 下り" + suffix, stops(placed.downRoute(), marks), placed.down(), downs);
 			put(services, line, kind, " 上り" + suffix, stops(placed.upRoute(), marks), placed.up(), ups);
+			if (placed.turn() != null) {
+				empty(services, line, "回送 品川折返し " + kind.key() + suffix, stops(placed.turn().route(), marks), placed.turn().stand(),
+						ups, placed.up().duration());
+			}
+			if (placed.far() != null) {
+				empty(services, line, "回送 川崎折返し " + kind.key() + suffix, stops(placed.far().route(), marks), placed.far().stand(),
+						downs, placed.down().duration());
+			}
 		}
 		return every;
+	}
+
+	/** The empty runs round by a siding, one after each arrival of the trips given. */
+	private static void empty(Map<UUID, Service> services, UUID line, String called, List<Stop> route, int stand,
+			List<Departure> arriving, int running) {
+		List<Departure> rounds = arriving.stream()
+				.map(d -> new Departure(UUID.randomUUID(), d.time() + running + EMPTYING, d.formation())).toList();
+		List<Stop> stops = new ArrayList<>(route);
+		stops.set(1, new Stop(stops.get(1).platform(), false, stand, -1));
+		Service old = services.values().stream().filter(x -> x.name().equals(called)).findFirst().orElse(null);
+		Service empty = new Service(old == null ? UUID.randomUUID() : old.id(), old == null ? 1 : old.version() + 1, called,
+				"回送", 0x6B6B6B, stops, rounds, line, msr3.railmod.schedule.CarState.UNSET, true);
+		services.put(empty.id(), empty);
 	}
 
 	private static void put(Map<UUID, Service> services, UUID line, Kind kind, String way, List<Stop> stops, Trip trip,
