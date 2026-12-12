@@ -63,6 +63,8 @@ public final class TrainManager {
 		UUID set;
 		UUID away;
 		int looked = -1;
+		/** For cars left at the back of a train: that train, which they wait for to draw out. */
+		UUID follows;
 		/** The departure a set had planned from its siding, before the late train it joins was added to it. */
 		double plannedLeave = Double.NaN;
 		/** The other formations in this train. */
@@ -184,6 +186,16 @@ public final class TrainManager {
 		var formations = NetworkData.get(level).formations();
 		for (Running running : List.copyOf(of(level).values())) {
 			Train train = running.train;
+			// cars left at the back wait till the train they were part of has left the platform
+			if (running.follows != null) {
+				Train front = train(level, running.follows);
+				if (front == null || !(network.marker(train.currentStop()) instanceof StationMarker here)
+						|| !standsAt(network, front, here.station(), here.platform())) {
+					running.follows = null;
+					train.await(false);
+				}
+				continue;
+			}
 			// the front of the train waits until the set that left is out of its way
 			if (running.away != null) {
 				if (train(level, running.away) == null) {
@@ -212,7 +224,24 @@ public final class TrainManager {
 			if (set == null || !(network.marker(train.currentStop()) instanceof StationMarker station)) {
 				continue;
 			}
-			if (change.drop() && set.id().equals(running.set)) {
+			if (change.drop() && change.rear() && set.id().equals(running.set)) {
+				Train[] parts = Coupling.dropRear(network, train, set, change.away(), settings());
+				if (parts == null) {
+					RailMod.LOGGER.warn("{} cannot leave {} here", train.formation().name(), set.name());
+					continue;
+				}
+				List<CarEntity> all = Coupling.frontFirst(train, java.util.Arrays.asList(running.cars));
+				int front = all.size() - set.cars();
+				of(level).remove(train.formation().id());
+				Running rear = take(level, parts[0], all.subList(front, all.size()));
+				rear.looked = 1;
+				rear.follows = train.formation().id();
+				parts[0].await(true);
+				Running rest = take(level, parts[1], all.subList(0, front));
+				rest.looked = 1;
+				rest.carries.addAll(running.carries);
+				rest.carries.remove(set.id());
+			} else if (change.drop() && set.id().equals(running.set)) {
 				Train[] halves = Coupling.drop(network, train, set, change.away(), settings());
 				if (halves == null) {
 					RailMod.LOGGER.warn("{} cannot leave {} here", train.formation().name(), set.name());

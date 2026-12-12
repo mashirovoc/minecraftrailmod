@@ -35,7 +35,11 @@ public final class Train {
 	 * minWait overrides the minimum stop of a timetabled call (used for turnarounds).
 	 */
 	/** At a call: the front cars (a set) are left (with the calls they go on to), or a set has been picked up. */
-	public record Change(boolean drop, UUID set, List<Call> away) {
+	public record Change(boolean drop, UUID set, List<Call> away, boolean rear) {
+		/** The set is picked up or left at the front; "rear" is for one left at the back, after the train has gone. */
+		public Change(boolean drop, UUID set, List<Call> away) {
+			this(drop, set, away, false);
+		}
 	}
 
 	public record Call(UUID target, List<UUID> via, double departure, double minWait, CarState state, Change change) {

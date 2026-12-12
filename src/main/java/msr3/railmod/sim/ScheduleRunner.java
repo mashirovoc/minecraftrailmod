@@ -126,10 +126,13 @@ public final class ScheduleRunner {
 					Departure mine = find(data, trip.departure());
 					Departure into = mine == null ? null : find(data, mine.with());
 					var how = into == null ? null : shared(data, into, mine);
-					if (how == null || how.split() || into.formation().equals(formation.id())) {
+					var middle = into == null || how != null ? null : middle(data, into, mine);
+					if (how == null && middle == null || how != null && how.split() || into.formation().equals(formation.id())) {
 						continue;
 					}
-					int at = Coupling.callAt(data.network(), calls, how.station(), how.platform(),
+					String station = how != null ? how.station() : middle.joinStation();
+					String platform = how != null ? how.platform() : middle.joinPlatform();
+					int at = Coupling.callAt(data.network(), calls, station, platform,
 							clock.epochSeconds(now.date(), trip.time()) - 1);
 					if (at < 0) {
 						continue;
@@ -137,7 +140,7 @@ public final class ScheduleRunner {
 					List<Train.Call> shortened = new ArrayList<>(calls.subList(0, at + 1));
 					shortened.add(calls.get(calls.size() - 1));
 					calls = shortened;
-					join = new TrainManager.Join(into.formation(), how.station(), how.platform(), at);
+					join = new TrainManager.Join(into.formation(), station, platform, at);
 					break;
 				}
 			} else if (own != null && find(data, own.with()) != null) {
@@ -150,7 +153,8 @@ public final class ScheduleRunner {
 			boolean has = false;
 			boolean any = false;
 			for (Train.Call call : calls) {
-				if (call.change() == null || data.formations().get(call.change().set()) == null) {
+				// (one left at the back was picked up on the way: the train does not have it from the start)
+				if (call.change() == null || call.change().rear() || data.formations().get(call.change().set()) == null) {
 					continue;
 				}
 				if (!any) {
@@ -251,6 +255,13 @@ public final class ScheduleRunner {
 	}
 
 	/** How 'second' runs coupled with 'first'; null if their routes do not allow it. */
+	/** The middle stretch the second departure's route shares with the first's, if that is how they run. */
+	private static Coupling.Middle middle(NetworkData data, Departure first, Departure second) {
+		Service a = serviceOf(data, first);
+		Service b = serviceOf(data, second);
+		return a == null || b == null ? null : Coupling.middle(data.network(), a.stops(), b.stops());
+	}
+
 	private static Coupling.Shared shared(NetworkData data, Departure first, Departure second) {
 		Service a = null;
 		Service b = null;
@@ -328,6 +339,22 @@ public final class ScheduleRunner {
 			for (Departure other : departures(data)) {
 				Formation set = mine == null || !other.with().equals(mine.id()) ? null : data.formations().get(other.formation());
 				var how = set == null ? null : shared(data, mine, other);
+				var middle = set == null || how != null ? null : middle(data, mine, other);
+				if (middle != null) {
+					// joins on the way and is left again from the back, further on: its own way from there
+					int split = Coupling.callAt(data.network(), calls, middle.splitStation(), middle.splitPlatform(),
+							legs.get(i).departure() - 1);
+					var theirs = calls(data, level, set, clock, date, List.of(new Duty.Trip(other.id(),
+							serviceOf(data, other).id(), clock.normalize(other.time()), 0)));
+					int from = Coupling.callAt(data.network(), theirs, middle.splitStation(), middle.splitPlatform(),
+							Double.NEGATIVE_INFINITY);
+					if (split >= 0 && from >= 0 && from + 1 < theirs.size()) {
+						// it ends where its route does, and is taken off there rather than run back to its depot
+						calls.set(split, calls.get(split).with(new Train.Change(true, set.id(),
+								List.copyOf(theirs.subList(from, theirs.size() - 1)), true)));
+					}
+					continue;
+				}
 				int at = how == null ? -1 : Coupling.callAt(data.network(), calls, how.station(), how.platform(),
 						legs.get(i).departure() - 1);
 				if (at < 0) {

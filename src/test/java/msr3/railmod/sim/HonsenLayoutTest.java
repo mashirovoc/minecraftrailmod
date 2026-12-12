@@ -127,6 +127,24 @@ class HonsenLayoutTest {
 		}
 	}
 
+	/** The four cars of the limited express join at Shinagawa and leave at Kamata, and the other way round. */
+	@Test
+	void theFourCarsShareTheMiddleOfTheRoute() {
+		var down = Coupling.middle(network, at("泉岳寺/2", "品川/1", "京急蒲田/2", "京急川崎/2"),
+				at("品川留置線/1", "品川/1", "京急蒲田/2", "羽田空港/1"));
+		org.junit.jupiter.api.Assertions.assertEquals(new Coupling.Middle("品川", "1", "京急蒲田", "2"), down);
+		var up = Coupling.middle(network, at("京急川崎/3", "京急蒲田/3", "品川/2", "泉岳寺/2"),
+				at("羽田空港/2", "京急蒲田/3", "品川/2", "品川留置線/2"));
+		org.junit.jupiter.api.Assertions.assertEquals(new Coupling.Middle("京急蒲田", "3", "品川", "2"), up);
+		// a route shared at an end is not a middle stretch
+		org.junit.jupiter.api.Assertions.assertNull(Coupling.middle(network, at("泉岳寺/1", "品川/1", "京急蒲田/2"),
+				at("泉岳寺/1", "品川/1", "青物横丁/1")));
+	}
+
+	private List<Stop> at(String... names) {
+		return java.util.Arrays.stream(names).map(n -> new Stop(marks.get(n), false, -1, -1)).toList();
+	}
+
 	@Test
 	void theDepotsFeedSengakuji() {
 		for (String[] way : new String[][] {{"depot", "泉岳寺/1"}, {"depot2", "泉岳寺/2"}}) {

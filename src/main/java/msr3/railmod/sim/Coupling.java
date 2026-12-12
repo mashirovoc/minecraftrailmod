@@ -53,6 +53,34 @@ public final class Coupling {
 		return new Shared(split, split ? head : tail, marker.station(), marker.platform());
 	}
 
+	/** A stretch in the middle of a set's route run coupled: it joins the train at one end of it and leaves at the other. */
+	public record Middle(String joinStation, String joinPlatform, String splitStation, String splitPlatform) {
+	}
+
+	/**
+	 * Where a set whose route only shares a middle stretch with a train's (coming from somewhere else and going on to
+	 * somewhere else) couples onto it and leaves it; null if the routes do not run like that.
+	 */
+	public static Middle middle(TrackNetwork network, List<Stop> train, List<Stop> set) {
+		List<Stop> a = train.stream().filter(s -> !s.pass()).toList();
+		List<Stop> b = set.stream().filter(s -> !s.pass()).toList();
+		for (int from = 1; from < b.size(); from++) {
+			for (int at = 0; at < a.size(); at++) {
+				int same = 0;
+				while (from + same < b.size() && at + same < a.size()
+						&& samePlatform(network, a.get(at + same).platform(), b.get(from + same).platform())) {
+					same++;
+				}
+				if (same >= 2 && from + same < b.size()) {
+					var join = (StationMarker) network.marker(b.get(from).platform());
+					var split = (StationMarker) network.marker(b.get(from + same - 1).platform());
+					return new Middle(join.station(), join.platform(), split.station(), split.platform());
+				}
+			}
+		}
+		return null;
+	}
+
 	/** The first call at the platform, not earlier than 'after' (epoch seconds); -1 if there is none. */
 	public static int callAt(TrackNetwork network, List<Train.Call> calls, String station, String platform, double after) {
 		for (int i = 0; i < calls.size(); i++) {
