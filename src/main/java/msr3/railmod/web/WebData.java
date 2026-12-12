@@ -264,6 +264,7 @@ final class WebData {
 					object.addProperty("station", m.station());
 					object.addProperty("platform", m.platform());
 					object.addProperty("length", m.length());
+					object.addProperty("doors", m.doors().name());
 				}
 				case DepotMarker m -> {
 					object.addProperty("kind", "depot");
@@ -478,7 +479,7 @@ final class WebData {
 	}
 
 	static Role needed(String op) {
-		return op.equals("deleteMarker") || op.equals("renameStation") ? Role.BUILDER : Role.ADMIN;
+		return op.equals("deleteMarker") || op.equals("renameStation") || op.equals("setMarker") ? Role.BUILDER : Role.ADMIN;
 	}
 
 	/** Returns null, or the key of what went wrong. */
@@ -499,6 +500,7 @@ final class WebData {
 				case "signalBlock" -> signalBlock(level, edit);
 				case "deleteMarker" -> deleteMarker(level, data, uuid(edit, "id"));
 				case "renameStation" -> renameStation(level, data, uuid(edit, "id"), edit);
+				case "setMarker" -> setMarker(level, data, uuid(edit, "id"), edit);
 				case "setRole" -> {
 					Roles.setBuilder(server, uuid(edit, "player"), edit.get("builder").getAsBoolean());
 					yield null;
@@ -645,6 +647,31 @@ final class WebData {
 		return null;
 	}
 
+	/** What the game's marker editor changes of the other markers: a speed limit, a depot's or a spot's name, a depot's length. */
+	private static String setMarker(ServerLevel level, NetworkData data, UUID id, JsonObject edit) {
+		Marker marker = data.network().marker(id);
+		String name = edit.has("name") ? edit.get("name").getAsString().strip() : "";
+		int length = edit.has("length") ? edit.get("length").getAsInt() : 0;
+		Marker changed = switch (marker) {
+			case msr3.railmod.track.SpeedMarker m when edit.has("kmh") && msr3.railmod.track.SpeedMarker.isValidSpeed(edit.get("kmh").getAsInt()) ->
+					new msr3.railmod.track.SpeedMarker(m.id(), m.segment(), m.s(), m.direction(), edit.get("kmh").getAsInt(), m.creator(),
+							m.createdAt(), m.label());
+			case DepotMarker m when !name.isEmpty() && name.length() <= 32 && length >= 20 && length <= 400
+					&& data.formations().values().stream().filter(f -> f.depot().equals(m.id())).allMatch(f -> f.length() <= length + 0.5) ->
+					new DepotMarker(m.id(), m.segment(), m.s(), m.direction(), name, m.capacity(), m.creator(), m.createdAt(), length);
+			case msr3.railmod.track.SpotMarker m when !name.isEmpty() && name.length() <= 32 ->
+					new msr3.railmod.track.SpotMarker(m.id(), m.segment(), m.s(), m.direction(), name, m.creator(), m.createdAt());
+			case null, default -> null;
+		};
+		if (changed == null) {
+			return "invalid";
+		}
+		data.network().putMarker(changed);
+		data.setDirty();
+		RailNetworking.syncAll(level);
+		return null;
+	}
+
 	private static String renameStation(ServerLevel level, NetworkData data, UUID id, JsonObject edit) {
 		if (!(data.network().marker(id) instanceof StationMarker s)) {
 			return "not_found";
@@ -655,8 +682,16 @@ final class WebData {
 		if (station.isEmpty() || station.length() > 32 || platform.length() > 8 || length < 20 || length > 400) {
 			return "invalid";
 		}
+		msr3.railmod.track.DoorSide doors = s.doors();
+		if (edit.has("doors")) {
+			try {
+				doors = msr3.railmod.track.DoorSide.valueOf(edit.get("doors").getAsString());
+			} catch (IllegalArgumentException e) {
+				return "invalid";
+			}
+		}
 		data.network().putMarker(new StationMarker(s.id(), s.segment(), s.s(), s.direction(), station, platform, length,
-				s.doors(), s.creator(), s.createdAt(), s.stabling()));
+				doors, s.creator(), s.createdAt(), s.stabling()));
 		data.setDirty();
 		RailNetworking.syncAll(level);
 		return null;

@@ -70,6 +70,7 @@ public final class WebClientTest implements FabricClientGameTest {
 			expect("visitor editor", 403, send(request("api/editor").header("Cookie", visitor)));
 			expect("visitor coupling", 403, send(post("api/edit", "{\"op\":\"coupleDeparture\",\"id\":\"" + depot + "\",\"departure\":\"" + depot
 					+ "\",\"with\":\"" + depot + "\"}", visitor)));
+			expect("visitor marker setting", 403, send(post("api/edit", "{\"op\":\"setMarker\",\"id\":\"" + depot + "\",\"kmh\":5}", visitor)));
 			expect("visitor edit", 403, send(post("api/edit", "{\"op\":\"deleteMarker\",\"id\":\"" + depot + "\"}", visitor)));
 
 			var response = send(post("api/login", login(codes[0], codes[1]), null));
@@ -82,6 +83,7 @@ public final class WebClientTest implements FabricClientGameTest {
 					+ "\",\"name\":\"" + "n".repeat(200) + "\",\"units\":[{\"model\":\"\",\"reversed\":false}]}", admin)));
 			expect("nonsense coupling", 400, send(post("api/edit", "{\"op\":\"coupleDeparture\",\"id\":\"" + depot
 					+ "\",\"departure\":\"zzz\",\"with\":\"zzz\"}", admin)));
+			expect("nonsense marker setting", 400, send(post("api/edit", "{\"op\":\"setMarker\",\"id\":\"zzz\",\"kmh\":5}", admin)));
 			expect("nonsense id", 400, send(post("api/edit", "{\"op\":\"deleteMarker\",\"id\":\"zzz\"}", admin)));
 
 			server.runCommand("rail web revoke " + codes[0]);

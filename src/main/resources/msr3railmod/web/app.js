@@ -843,11 +843,16 @@ function equipmentPage(root) {
   page.append(h('h2', {}, 'マーカー'), h('table', { class: 'board' }, state.ed.markers.map(m => {
     const station = m.kind === 'station' || m.kind === 'stabling';
     const name = station ? h('input', { value: m.station, size: 14 }) : null, platform = station ? h('input', { value: m.platform, size: 4 }) : null;
-    const length = station ? h('input', { value: m.length, size: 4 }) : null;
+    const length = station || m.kind === 'depot' ? h('input', { value: m.length, size: 4 }) : null;
+    const doors = station ? h('select', { title: 'ドアが開く側' }, [['LEFT', '左側'], ['RIGHT', '右側'], ['BOTH', '両側']].map(([v, t]) => h('option', { value: v, selected: v === m.doors }, t))) : null;
+    const kmh = m.kind === 'speed' ? h('input', { value: m.kmh, size: 4 }) : null;
+    const label = m.kind === 'depot' || m.kind === 'spot' ? h('input', { value: m.name, size: 14 }) : null;
     return h('tr', {}, h('td', {}, h('span', { class: 'badge' }, kinds[m.kind])),
       h('td', {}, station ? h('span', { class: 'row' }, name, platform, '番線', length, 'm',
-        h('button', { class: 'small', onclick: () => edit({ op: 'renameStation', id: m.id, station: name.value, platform: platform.value, length: +length.value || 0 }) }, '変更'))
-        : m.kind === 'depot' || m.kind === 'spot' ? m.name : m.kind === 'speed' ? m.kmh + ' km/h' : ''),
+        doors, h('button', { class: 'small', onclick: () => edit({ op: 'renameStation', id: m.id, station: name.value, platform: platform.value, length: +length.value || 0, doors: doors.value }, '変更しました') }, '変更'))
+        : m.kind === 'speed' ? h('span', { class: 'row' }, kmh, 'km/h', h('button', { class: 'small', onclick: () => edit({ op: 'setMarker', id: m.id, kmh: +kmh.value || 0 }, '変更しました') }, '変更'))
+        : m.kind === 'depot' ? h('span', { class: 'row' }, label, length, 'm', h('button', { class: 'small', onclick: () => edit({ op: 'setMarker', id: m.id, name: label.value, length: +length.value || 0 }, '変更しました') }, '変更'))
+        : m.kind === 'spot' ? h('span', { class: 'row' }, label, h('button', { class: 'small', onclick: () => edit({ op: 'setMarker', id: m.id, name: label.value }, '変更しました') }, '変更')) : ''),
       h('td', { class: 'dim' }, Math.round(m.x) + ', ' + Math.round(m.z)),
       h('td', {}, h('button', { class: 'small danger', onclick: () => { if (confirm('このマーカーを削除しますか?')) edit({ op: 'deleteMarker', id: m.id }, '削除しました'); } }, '削除')));
   })));
