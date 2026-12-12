@@ -71,7 +71,7 @@ public final class NetworkNbt {
 			var units = t.contains("units") ? Formation.decode(t.getString("units"))
 					: Formation.arrange(t.getInt("cars"), t.getString("head"), t.getString("middle"));
 			Formation formation = new Formation(t.getUUID("id"), t.getString("name"), units, t.getUUID("depot"),
-					t.getInt("sign"));
+					t.getInt("sign"), t.getInt("limit"));
 			formations.put(formation.id(), formation);
 		}
 	}
@@ -162,6 +162,7 @@ public final class NetworkNbt {
 			t.putString("name", formation.name());
 			t.putUUID("depot", formation.depot());
 			t.putInt("sign", formation.sign());
+			t.putInt("limit", formation.limit());
 			t.putString("units", Formation.encode(formation.units()));
 			list.add(t);
 		}

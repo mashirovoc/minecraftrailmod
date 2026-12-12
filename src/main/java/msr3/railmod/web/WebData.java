@@ -374,6 +374,8 @@ final class WebData {
 			object.addProperty("name", formation.name());
 			object.addProperty("depot", formation.depot().toString());
 			object.addProperty("sign", formation.sign());
+			object.addProperty("limit", formation.limit());
+			object.addProperty("top", formation.packTop());
 			object.addProperty("out", TrainManager.isOut(level, formation.id()));
 			object.addProperty("length", formation.length());
 			JsonArray units = new JsonArray();
@@ -615,7 +617,7 @@ final class WebData {
 				edit.has("name") ? edit.get("name").getAsString() : "",
 				edit.has("sign") ? edit.get("sign").getAsInt() : 0,
 				uuid(edit, "from"), uuid(edit, "to"), edit.has("trips") ? edit.get("trips").getAsInt() : 1,
-				units.toString()));
+				units.toString(), edit.has("limit") ? edit.get("limit").getAsInt() : 0));
 	}
 
 	private static String deleteMarker(ServerLevel level, NetworkData data, UUID id) {

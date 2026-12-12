@@ -162,7 +162,9 @@ public final class ScheduleRunner {
 			if (has && set != null && join == null) {
 				var cars = new ArrayList<>(set.units());
 				cars.addAll(formation.units());
-				running = new Formation(formation.id(), formation.name(), cars, formation.depot(), formation.sign());
+				// the slower of the two limits goes
+				int limit = set.limit() == 0 ? formation.limit() : formation.limit() == 0 ? set.limit() : Math.min(set.limit(), formation.limit());
+				running = new Formation(formation.id(), formation.name(), cars, formation.depot(), formation.sign(), limit);
 			}
 			Train train = Train.dispatch(data.network(), running, calls, TrainManager.settings());
 			if (train == null) {

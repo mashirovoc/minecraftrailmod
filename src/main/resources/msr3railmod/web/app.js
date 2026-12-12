@@ -800,13 +800,16 @@ function vehiclesPage(root) {
   const editing = state.editing && state.ed.formations.find(f => f.id === state.editing);
   if (state.editing && !editing) state.editing = null;
   const name = h('input', { placeholder: '編成名', maxLength: 32, value: editing ? state.editName : '', oninput: () => { state.editName = name.value; } });
+  const top = state.build.length ? Math.round(Math.min(...state.build.map(c => vehicle(c.model).maxSpeed))) : 0;
+  const limit = h('input', { type: 'number', min: 0, max: top || 400, size: 4, style: 'width:5em', placeholder: top ? '最高' + top : '最高速度', title: '編成の最高速度(km/h)。空欄は車両の値(' + top + ')。車両の値より上にはできません',
+    value: editing && editing.limit ? String(editing.limit) : '' });
   const stations = platforms().filter(p => p.kind === 'station');
   const pick = (selected) => h('select', {}, stations.map((p, i) => h('option', { value: p.id, selected: i === selected }, platformName(p))));
   const rows = state.ed.formations.map(f => {
     const from = pick(0), to = pick(Math.min(1, stations.length - 1)), trips = h('input', { value: '1', size: 2 });
     const signs = vehicle(f.units[0].model).signs;
     return h('div', { class: 'item', style: 'cursor:default;flex-wrap:wrap' },
-      h('div', { class: 'grow' }, h('b', {}, f.name), ' ', h('span', { class: 'dim' }, f.units.length + '両 ' + Math.round(f.length) + 'm'), ' ',
+      h('div', { class: 'grow' }, h('b', {}, f.name), ' ', h('span', { class: 'dim' }, f.units.length + '両 ' + Math.round(f.length) + 'm ・最高 ' + (f.limit || f.top) + 'km/h'), ' ',
         h('span', { class: 'badge' }, f.out ? '運行中' : '車庫内')),
       signs.length ? h('select', { title: '行先表示', onchange: e => edit({ op: 'sign', formation: f.id, sign: +e.target.value }) },
         signs.map((s, i) => h('option', { value: i, selected: i === f.sign % signs.length }, s))) : null,
@@ -825,16 +828,16 @@ function vehiclesPage(root) {
   page.append(h('div', { class: 'viewer' }, canvas, info), h('h3', {}, editing ? '編集中: ' + editing.name : '組み立て中の編成'), strip, summary,
     h('div', { class: 'row' }, h('span', { class: 'dim' }, '車庫'),
       h('select', { onchange: e => state.depot = e.target.value }, depots.map(d => h('option', { value: d.id, selected: d.id === state.depot }, d.name + '(' + d.length + 'm)'))),
-      name, h('button', { class: 'primary', onclick: () => {
+      name, limit, h('span', { class: 'dim' }, 'km/h'), h('button', { class: 'primary', onclick: () => {
         if (!state.depot) { toast('先にゲーム内で車庫マーカーを置いてください', true); return; }
         if (!state.build.length) { toast('車両を追加してください', true); return; }
         if (editing) {
           const id = state.editing;
           state.editing = null;
-          edit({ op: 'editFormation', formation: id, depot: editing.depot, name: name.value, units: state.build }, '編成を変更しました');
+          edit({ op: 'editFormation', formation: id, depot: editing.depot, name: name.value, units: state.build, limit: +limit.value || 0 }, '編成を変更しました');
           return;
         }
-        edit({ op: 'register', depot: state.depot, name: name.value, units: state.build }, '編成を登録しました');
+        edit({ op: 'register', depot: state.depot, name: name.value, units: state.build, limit: +limit.value || 0 }, '編成を登録しました');
       } }, editing ? 'この内容で保存' : 'この編成を登録'),
       editing ? h('button', { onclick: () => { state.editing = null; state.build = []; show(); } }, '編集をやめる') : null),
     h('h3', {}, '登録済みの編成'), ...rows);

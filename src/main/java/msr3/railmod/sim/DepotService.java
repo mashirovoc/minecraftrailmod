@@ -93,7 +93,7 @@ public final class DepotService {
 			return "full";
 		}
 		TrainManager.recall(level, id);
-		data.formations().put(id, new Formation(id, formation.name(), formation.units(), depot, formation.sign()));
+		data.formations().put(id, new Formation(id, formation.name(), formation.units(), depot, formation.sign(), formation.limit()));
 		data.setDirty();
 		return null;
 	}
@@ -119,7 +119,7 @@ public final class DepotService {
 		if (units.stream().anyMatch(c -> !c.model().isEmpty() && !RtmPacks.vehicles().containsKey(c.model()))) {
 			return "no_model";
 		}
-		Formation changed = new Formation(formation.id(), name, units, formation.depot(), formation.sign());
+		Formation changed = new Formation(formation.id(), name, units, formation.depot(), formation.sign()).withLimit(action.limit());
 		if (data.network().marker(formation.depot()) instanceof DepotMarker depot && changed.length() > depot.length() + 0.5) {
 			return "depot_short";
 		}
@@ -150,7 +150,7 @@ public final class DepotService {
 		if (units.stream().anyMatch(c -> !c.model().isEmpty() && !RtmPacks.vehicles().containsKey(c.model()))) {
 			return "no_model";
 		}
-		Formation formation = new Formation(UUID.randomUUID(), name, units, depot.id(), 0);
+		Formation formation = new Formation(UUID.randomUUID(), name, units, depot.id(), 0).withLimit(action.limit());
 		if (formation.length() > depot.length() + 0.5) {
 			return "depot_short";
 		}
@@ -216,7 +216,7 @@ public final class DepotService {
 		ServerLevel level = player.serverLevel();
 		List<DepotStatePayload.Entry> entries = NetworkData.get(level).formations().values().stream()
 				.map(f -> new DepotStatePayload.Entry(f.id(), f.name(), f.cars(), f.depot(), f.head(), f.sign(),
-						TrainManager.isOut(level, f.id()), Formation.encode(f.units())))
+						TrainManager.isOut(level, f.id()), Formation.encode(f.units()), f.limit(), f.packTop()))
 				.toList();
 		ServerPlayNetworking.send(player, new DepotStatePayload(open, entries));
 	}

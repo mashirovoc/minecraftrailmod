@@ -172,6 +172,8 @@
   "msr3railmod.screen.depot.select": "Depot: %s",
   "msr3railmod.screen.no_depot": "No depot marker",
   "msr3railmod.screen.formation_name": "Train name",
+  "msr3railmod.screen.formation_speed": "Top speed",
+  "msr3railmod.screen.formation_speed.tip": "Top speed of the train in km/h; empty for what the cars can do (%s km/h); it cannot be higher",
   "msr3railmod.screen.register": "Register",
   "msr3railmod.screen.no_formation": "No formation",
   "msr3railmod.screen.formation_in": "Train: %s (%s cars, in depot)",

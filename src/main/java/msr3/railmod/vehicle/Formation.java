@@ -10,7 +10,7 @@ import java.util.UUID;
  * A registered train set; it belongs to a depot (SPEC §9). Every car is chosen freely:
  * a vehicle from a pack (or "" for the built-in car), which can be turned round.
  */
-public record Formation(UUID id, String name, List<Car> units, UUID depot, int sign) {
+public record Formation(UUID id, String name, List<Car> units, UUID depot, int sign, int limit) {
 	public static final int MAX_CARS = 16;
 
 	public record Car(String model, boolean reversed) {
@@ -22,6 +22,12 @@ public record Formation(UUID id, String name, List<Car> units, UUID depot, int s
 
 	public Formation {
 		units = List.copyOf(units);
+		limit = Math.max(0, limit);
+	}
+
+	/** Without a speed limit of its own. */
+	public Formation(UUID id, String name, List<Car> units, UUID depot, int sign) {
+		this(id, name, units, depot, sign, 0);
 	}
 
 	public Formation(UUID id, String name, int cars, UUID depot) {
@@ -62,16 +68,32 @@ public record Formation(UUID id, String name, List<Car> units, UUID depot, int s
 	}
 
 	public Formation withSign(int next) {
-		return new Formation(id, name, units, depot, next);
+		return new Formation(id, name, units, depot, next, limit);
 	}
 
 	public int cars() {
 		return units.size();
 	}
 
-	/** Performance of the first car. */
+	/** The speed the slowest car can go, km/h. */
+	public int packTop() {
+		return (int) Math.floor(units.stream().mapToDouble(c -> c.spec().maxSpeed()).min().orElse(0) * 3.6 + 0.5);
+	}
+
+	/** The same set with its own top speed (km/h, 0 for what the cars can do); never above the cars' own. */
+	public Formation withLimit(int kmh) {
+		return new Formation(id, name, units, depot, sign, kmh <= 0 ? 0 : Math.min(kmh, packTop()));
+	}
+
+	/** Performance of the first car, at the top speed of the set: the slowest car's, or this set's limit if that is lower. */
 	public VehicleSpec spec() {
-		return units.get(0).spec();
+		VehicleSpec first = units.get(0).spec();
+		double top = units.stream().mapToDouble(c -> c.spec().maxSpeed()).min().orElse(first.maxSpeed());
+		if (limit > 0) {
+			top = Math.min(top, limit / 3.6);
+		}
+		return top == first.maxSpeed() ? first
+				: new VehicleSpec(first.carLength(), top, first.acceleration(), first.deceleration(), first.seats());
 	}
 
 	public double length() {

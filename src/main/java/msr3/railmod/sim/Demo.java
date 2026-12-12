@@ -223,7 +223,7 @@ public final class Demo {
 				ShinmachiLayout.build(data.network(), data.formations(), data.lines(), data.services(),
 						new Vec(x, y, z + 0.5), player.getUUID(),
 						RtmPacks.rails().containsKey("baru1435mm") ? "baru1435mm" : RailStyle.STANDARD,
-						ShinmachiLayout.GROUPS.stream().allMatch(g -> RtmPacks.vehicles().containsKey(g.head())));
+						ShinmachiLayout.GROUPS.stream().allMatch(g -> RtmPacks.vehicles().keySet().containsAll(g.models())));
 			} catch (TrackException e) {
 				RailMod.LOGGER.error("Shinmachi demo track could not be laid", e);
 				return;
@@ -247,6 +247,7 @@ public final class Demo {
 		// the present time (40 minutes ago, for 10 hours), so that the trains are running at once. In ordinary use a
 		// timetable is made once and kept: it runs by the real clock, every day.
 		data.formations().keySet().forEach(id -> TrainManager.recall(level, id));
+		ShinmachiLayout.refitCars(data.formations(), ShinmachiLayout.GROUPS.stream().allMatch(g -> RtmPacks.vehicles().keySet().containsAll(g.models())));
 		int first = (int) clock.at(Instant.now()).seconds() - 2400;
 		ShinmachiLayout.timetable(data.network(), data.formations(), data.services(), first, first + 10 * 3600,
 				ScheduleRunner.calculation());

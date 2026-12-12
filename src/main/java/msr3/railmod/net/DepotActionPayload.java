@@ -10,13 +10,19 @@ import java.util.UUID;
 
 /** Client to server: a depot screen button. Unused ids are NONE. */
 public record DepotActionPayload(Action action, UUID depot, UUID formation, String name, int cars,
-		UUID from, UUID to, int trips, String units) implements CustomPacketPayload {
+		UUID from, UUID to, int trips, String units, int limit) implements CustomPacketPayload {
 	public enum Action {
 		/** SIGN sets the destination sign; its index travels in 'cars'. SET_DEPOT moves the formation to 'depot'. EDIT changes its name and cars. */
 		REGISTER, DELETE, DISPATCH, RECALL, SIGN, SET_DEPOT, EDIT
 	}
 
 	public static final UUID NONE = new UUID(0, 0);
+
+	/** Without a top speed of its own (REGISTER and EDIT carry one in 'limit', km/h, 0 for the cars' own). */
+	public DepotActionPayload(Action action, UUID depot, UUID formation, String name, int cars,
+			UUID from, UUID to, int trips, String units) {
+		this(action, depot, formation, name, cars, from, to, trips, units, 0);
+	}
 
 	/** Head cars at both ends and middle cars between, as in Formation.arrange. */
 	public DepotActionPayload(Action action, UUID depot, UUID formation, String name, int cars, UUID from, UUID to,
@@ -38,7 +44,7 @@ public record DepotActionPayload(Action action, UUID depot, UUID formation, Stri
 
 	private DepotActionPayload(RegistryFriendlyByteBuf buf) {
 		this(buf.readEnum(Action.class), buf.readUUID(), buf.readUUID(), buf.readUtf(32), buf.readVarInt(),
-				buf.readUUID(), buf.readUUID(), buf.readVarInt(), buf.readUtf(2000));
+				buf.readUUID(), buf.readUUID(), buf.readVarInt(), buf.readUtf(2000), buf.readVarInt());
 	}
 
 	private void write(RegistryFriendlyByteBuf buf) {
@@ -51,6 +57,7 @@ public record DepotActionPayload(Action action, UUID depot, UUID formation, Stri
 		buf.writeUUID(to);
 		buf.writeVarInt(trips);
 		buf.writeUtf(units, 2000);
+		buf.writeVarInt(limit);
 	}
 
 	@Override

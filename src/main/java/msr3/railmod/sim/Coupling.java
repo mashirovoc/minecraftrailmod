@@ -66,7 +66,7 @@ public final class Coupling {
 	}
 
 	private static Formation part(Formation formation, List<Formation.Car> units) {
-		return new Formation(formation.id(), formation.name(), units, formation.depot(), formation.sign());
+		return new Formation(formation.id(), formation.name(), units, formation.depot(), formation.sign(), formation.limit());
 	}
 
 	/** The cars of a train from its front to its rear, as it now runs. */
@@ -96,7 +96,7 @@ public final class Coupling {
 		if (count >= cars.size()) {
 			return null;
 		}
-		Formation front = new Formation(set.id(), set.name(), cars.subList(0, count), set.depot(), set.sign());
+		Formation front = new Formation(set.id(), set.name(), cars.subList(0, count), set.depot(), set.sign(), set.limit());
 		Formation rest = part(whole.formation(), cars.subList(count, cars.size()));
 		double length = whole.formation().length();
 		// the route runs the way the train goes: further along it is further forward

@@ -312,7 +312,7 @@ public final class KeiseiLayout {
 				Formation formation = formations.values().stream().filter(f -> f.name().equals(name)).findFirst()
 						.orElse(null);
 				if (formation == null) {
-					formation = new Formation(UUID.randomUUID(), group.key() + n, proto.units(), proto.depot(), proto.sign());
+					formation = new Formation(UUID.randomUUID(), group.key() + n, proto.units(), proto.depot(), proto.sign(), proto.limit());
 					formations.put(formation.id(), formation);
 				}
 				fleet.add(formation);

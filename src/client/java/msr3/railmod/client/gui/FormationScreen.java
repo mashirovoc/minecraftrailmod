@@ -26,6 +26,9 @@ public final class FormationScreen extends Screen {
 	// the train being put together is kept while the game runs
 	private static final List<Formation.Car> CARS = new ArrayList<>();
 	private static String name = "";
+	/** Top speed typed in, km/h; empty for what the cars can do. */
+	private static String limit = "";
+	private static String savedLimit = "";
 	private static int scroll;
 	private static String chosen = "";
 
@@ -50,9 +53,11 @@ public final class FormationScreen extends Screen {
 		if (editing != null) {
 			savedCars = List.copyOf(CARS);
 			savedName = name;
+			savedLimit = limit;
 			CARS.clear();
 			CARS.addAll(Formation.decode(editing.units()));
 			name = editing.name();
+			limit = editing.limit() > 0 ? String.valueOf(editing.limit()) : "";
 		}
 	}
 
@@ -62,6 +67,7 @@ public final class FormationScreen extends Screen {
 			CARS.clear();
 			CARS.addAll(savedCars);
 			name = savedName;
+			limit = savedLimit;
 		}
 		minecraft.setScreen(parent);
 	}
@@ -101,6 +107,14 @@ public final class FormationScreen extends Screen {
 			}
 		});
 
+		EditBox speed = new EditBox(font, width - 292, y + 24, 58, 20, Component.translatable("msr3railmod.screen.formation_speed"));
+		speed.setMaxLength(3);
+		speed.setFilter(v -> v.matches("\\d*"));
+		speed.setHint(Component.translatable("msr3railmod.screen.formation_speed"));
+		speed.setTooltip(net.minecraft.client.gui.components.Tooltip.create(Component.translatable("msr3railmod.screen.formation_speed.tip", top())));
+		speed.setValue(limit);
+		speed.setResponder(v -> limit = v);
+		addRenderableWidget(speed);
 		EditBox box = new EditBox(font, width - 230, y + 24, 110, 20,
 				Component.translatable("msr3railmod.screen.formation_name"));
 		box.setMaxLength(32);
@@ -113,7 +127,7 @@ public final class FormationScreen extends Screen {
 				UUID none = DepotActionPayload.NONE;
 				ClientPlayNetworking.send(new DepotActionPayload(editing == null ? DepotActionPayload.Action.REGISTER
 						: DepotActionPayload.Action.EDIT, depot, editing == null ? none : editing.id(), name,
-						CARS.size(), none, none, 1, Formation.encode(CARS)));
+						CARS.size(), none, none, 1, Formation.encode(CARS), limit.isEmpty() ? 0 : Integer.parseInt(limit)));
 				if (editing == null) {
 					minecraft.setScreen(parent);
 				} else {
@@ -122,6 +136,11 @@ public final class FormationScreen extends Screen {
 			}
 		});
 		button(width - 52, y + 24, 48, "msr3railmod.screen.back", this::leave);
+	}
+
+	/** The speed the slowest car of what is built can go, km/h. */
+	private static int top() {
+		return CARS.isEmpty() ? 0 : new Formation(java.util.UUID.randomUUID(), "", CARS, java.util.UUID.randomUUID(), 0).packTop();
 	}
 
 	private void move(int by) {

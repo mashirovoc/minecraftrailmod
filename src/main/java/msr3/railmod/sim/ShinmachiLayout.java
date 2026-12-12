@@ -72,25 +72,89 @@ public final class ShinmachiLayout {
 		return List.copyOf(list);
 	}
 
-	/** A service group: its cars as head and middle models, in one or two sets coupled. */
-	public record Group(String key, String type, int color, int[] sets, String head, String middle) {
+	/** The top speed of every train of the demo, km/h (a car's own is lower if the pack says so). */
+	public static final int TOP_SPEED = 120;
+
+	/**
+	 * A service group: the cars of each train it runs, one after the other in turn (the last car turned round), in one
+	 * or two sets coupled. Cars follow the number order of the real trains, so that pantographs sit where they do on
+	 * the real one.
+	 */
+	public record Group(String key, String type, int color, int[] sets, List<List<String>> fleets) {
 		public int cars() {
 			return java.util.Arrays.stream(sets).sum();
 		}
 
-		public List<Formation.Car> units(boolean models) {
+		/** The cars of the n-th train, or built-in cars. */
+		public List<Formation.Car> units(int n, boolean models) {
+			if (!models) {
+				return Formation.arrange(cars(), "", "");
+			}
+			List<String> names = fleets.get(n % fleets.size());
 			List<Formation.Car> units = new ArrayList<>();
-			for (int set : sets) {
-				units.addAll(Formation.arrange(set, models ? head : "", models ? middle : ""));
+			for (int i = 0; i < names.size(); i++) {
+				units.add(new Formation.Car(names.get(i), i > 0 && i == names.size() - 1));
 			}
 			return units;
 		}
+
+		public List<Formation.Car> units(boolean models) {
+			return units(0, models);
+		}
+
+		/** Every model the group uses. */
+		public java.util.Set<String> models() {
+			java.util.Set<String> all = new java.util.LinkedHashSet<>();
+			fleets.forEach(all::addAll);
+			return all;
+		}
 	}
 
+	/** Keikyu 1000 (stainless): the cab car at both ends, the cars with a pantograph (p1) among the others (p0). */
+	private static List<String> keikyu1000(int cars) {
+		String mc = "baru_keikyu_1000s_mc";
+		List<String> list = new ArrayList<>();
+		for (int i = 1; i <= cars; i++) {
+			list.add(i == 1 || i == cars ? mc : i % 2 == 0 && (cars == 4 ? i == 2 : i <= 6) ? "baru_keikyu_1000s_p1" : "baru_keikyu_1000s_p0");
+		}
+		return list;
+	}
+
+	private static List<String> numbered(String prefix, int... numbers) {
+		List<String> list = new ArrayList<>();
+		for (int n : numbers) {
+			list.add(prefix + n);
+		}
+		return list;
+	}
+
+	/** Gives the demo trains of an existing world the cars and top speed that are in force now. */
+	public static void refitCars(Map<UUID, Formation> formations, boolean models) {
+		formations.replaceAll((id, f) -> {
+			for (Group group : GROUPS) {
+				if (f.name().matches(java.util.regex.Pattern.quote(group.key()) + "\\d+")) {
+					int n = Integer.parseInt(f.name().substring(group.key().length())) - 1;
+					return new Formation(id, f.name(), group.units(n, models), f.depot(), f.sign()).withLimit(TOP_SPEED);
+				}
+			}
+			if (f.name().equals("増結4両")) {
+				return new Formation(id, f.name(), models ? Formation.decode(String.join(",", SET_CARS.subList(0, 3)) + "," + SET_CARS.get(3) + "~")
+						: Formation.arrange(4, "", ""), f.depot(), f.sign()).withLimit(TOP_SPEED);
+			}
+			return f;
+		});
+	}
+
+	/** The four cars the limited express leaves at Shinmachi and takes on again. */
+	public static final List<String> SET_CARS = keikyu1000(4);
+
 	public static final List<Group> GROUPS = List.of(
-			new Group("普通", "普通", 0x3A3F45, new int[] {6}, "baru_keikyu_0600_mcp0", "baru_keikyu_0600_p1"),
-			new Group("特急", "特急", 0xD7000F, new int[] {8, 4}, "baru_keikyu_1000a_mc", "baru_keikyu_1000a_p0"),
-			new Group("快特", "快特", 0x008C3A, new int[] {8}, "baru_keikyu_2100_mc", "baru_keikyu_2100_p0"));
+			// the locals are Keisei N800 and 80000 in turn (the Keisei Matsudo line pack)
+			new Group("普通", "普通", 0x3A3F45, new int[] {6}, List.of(numbered("skeisei_N81", 1, 2, 3, 6, 7, 8),
+					numbered("skeisei_8002", 1, 2, 3, 4, 5, 6))),
+			new Group("特急", "特急", 0xD7000F, new int[] {8, 4}, List.of(keikyu1000(8))),
+			// the rapid limited express is Keisei 3100 (3151 to 3158 of the Hokuso pack)
+			new Group("快特", "快特", 0x008C3A, new int[] {8}, List.of(numbered("keisei3151-", 1, 2, 3, 4, 5, 6, 7, 8))));
 
 	private final TrackNetwork network;
 	private final Vec origin;
@@ -127,15 +191,15 @@ public final class ShinmachiLayout {
 		for (int g = 0; g < GROUPS.size(); g++) {
 			Group group = GROUPS.get(g);
 			// the limited express itself is eight cars; its other four are a set of their own
-			List<Formation.Car> units = g == 1 ? Formation.arrange(8, models ? group.head() : "", models ? group.middle() : "")
-					: group.units(models);
+			List<Formation.Car> units = group.units(models);
 			Formation formation = new Formation(UUID.randomUUID(), group.key() + 1, units,
-					g == 0 ? l.depotNorth : l.depotSouth, 0);
+					g == 0 ? l.depotNorth : l.depotSouth, 0).withLimit(TOP_SPEED);
 			formations.put(formation.id(), formation);
 		}
 		Group limited = GROUPS.get(1);
 		formations.put(l.set, new Formation(l.set, "増結4両",
-				Formation.arrange(4, models ? limited.head() : "", models ? limited.middle() : ""), l.stabling, 0));
+				models ? Formation.decode(String.join(",", SET_CARS.subList(0, 3)) + "," + SET_CARS.get(3) + "~") : Formation.arrange(4, "", ""),
+				l.stabling, 0).withLimit(TOP_SPEED));
 		Line line = new Line(UUID.randomUUID(), 1, "京急本線", "KK", 0xD7000F, List.of(NAMES));
 		lines.put(line.id(), line);
 		for (Group group : GROUPS) {
@@ -267,7 +331,8 @@ public final class ShinmachiLayout {
 				String name = GROUPS.get(g).key() + n;
 				Formation formation = formations.values().stream().filter(f -> f.name().equals(name)).findFirst().orElse(null);
 				if (formation == null) {
-					formation = new Formation(UUID.randomUUID(), name, proto[g].units(), proto[g].depot(), proto[g].sign());
+					formation = new Formation(UUID.randomUUID(), name,
+							GROUPS.get(g).units(n - 1, !proto[g].head().isEmpty()), proto[g].depot(), proto[g].sign(), proto[g].limit());
 					formations.put(formation.id(), formation);
 				}
 				fleet.add(formation);

@@ -172,6 +172,8 @@
   "msr3railmod.screen.depot.select": "車庫: %s",
   "msr3railmod.screen.no_depot": "車庫マーカーがありません",
   "msr3railmod.screen.formation_name": "編成名",
+  "msr3railmod.screen.formation_speed": "最高速度(km/h)",
+  "msr3railmod.screen.formation_speed.tip": "編成の最高速度(km/h)。空欄は車両の値(%s km/h)。それより上にはできません",
   "msr3railmod.screen.register": "登録",
   "msr3railmod.screen.no_formation": "編成がありません",
   "msr3railmod.screen.formation_in": "編成: %s(%s両・車庫内)",
