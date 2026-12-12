@@ -123,6 +123,9 @@ public final class ShinmachiLayout {
 	private static final List<String> KEIKYU_600 = List.of("baru_keikyu_0600_mcp0", "baru_keikyu_0600_p1", "baru_keikyu_0600_p0",
 			"baru_keikyu_0600_p0", "baru_keikyu_0600_p2", "baru_keikyu_0600_mcp0");
 
+	private static final List<String> KEIKYU_1500 = List.of("baru_keikyu_1500_mcp0", "baru_keikyu_1500_p2", "baru_keikyu_1500_p0",
+			"baru_keikyu_1500_p0", "baru_keikyu_1500_p2", "baru_keikyu_1500_mcp0");
+
 	private static List<String> numbered(String prefix, int... numbers) {
 		List<String> list = new ArrayList<>();
 		for (int n : numbers) {
@@ -152,10 +155,10 @@ public final class ShinmachiLayout {
 	public static final List<String> SET_CARS = keikyu1000(4);
 
 	public static final List<Group> GROUPS = List.of(
-			// the locals come in turn: two Keikyu 600 (pantographs on the 2nd and 5th car) and two Keisei, N800 and 80000
+			// the locals come in turn: Keikyu 600 and Keikyu 1500 (pantographs on the 2nd and 5th car) and two Keisei, N800 and 80000
 			// (the Keisei Matsudo line pack)
 			new Group("普通", "普通", 0x3A3F45, new int[] {6}, List.of(KEIKYU_600, numbered("skeisei_N81", 1, 2, 3, 6, 7, 8),
-					KEIKYU_600, numbered("skeisei_8002", 1, 2, 3, 4, 5, 6))),
+					KEIKYU_1500, numbered("skeisei_8002", 1, 2, 3, 4, 5, 6))),
 			new Group("特急", "特急", 0xD7000F, new int[] {8, 4}, List.of(keikyu1000(8))),
 			// the rapid limited express is Keisei 3100 (3151 to 3158 of the Hokuso pack)
 			new Group("快特", "快特", 0x008C3A, new int[] {8}, List.of(numbered("keisei3151-", 1, 2, 3, 4, 5, 6, 7, 8))));
