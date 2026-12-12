@@ -217,11 +217,11 @@ public final class ScheduleScreen extends Screen {
 		}
 		button(right - 92, y + 24, 44, "msr3railmod.screen.remove", () -> delete("deleteService", service.id()));
 		button(right - 44, y + 24, 44, saveLabel(), this::saveService);
-		field(left, y + 48, 170, service.name(), "msr3railmod.screen.service_name", v -> edit(
+		field(left, y + 48, 150, service.name(), "msr3railmod.screen.service_name", v -> edit(
 				copy(v, service.type(), service.typeColor(), service.stops())));
-		field(left + 174, y + 48, 92, service.type(), "msr3railmod.screen.type_name", v -> edit(
+		field(left + 154, y + 48, 80, service.type(), "msr3railmod.screen.type_name", v -> edit(
 				copy(service.name(), v, service.typeColor(), service.stops())));
-		button(left + 270, y + 48, 52, colored("msr3railmod.screen.color", service.typeColor()), () -> {
+		button(left + 238, y + 48, 48, colored("msr3railmod.screen.color", service.typeColor()), () -> {
 			edit(copy(service.name(), service.type(), next(service.typeColor()), service.stops()));
 			rebuildWidgets();
 		});
@@ -234,7 +234,14 @@ public final class ScheduleScreen extends Screen {
 			tag.putUUID("id", service.id());
 			tag.putUUID("line", at + 1 < lines.size() ? lines.get(at + 1).id() : Service.NO_LINE);
 			ClientPlayNetworking.send(new ScheduleEditPayload(tag));
-		}).bounds(left + 326, y + 48, right - left - 326, 20).build()).active = service.version() > 0 && !data.lines().isEmpty();
+		}).bounds(left + 290, y + 48, 70, 20).build()).active = service.version() > 0 && !data.lines().isEmpty();
+		// a deadhead route carries no passengers: not on maps, guides or boards, and its lights are off
+		button(left + 364, y + 48, right - left - 364, Component.translatable(service.deadhead()
+				? "msr3railmod.screen.deadhead_on" : "msr3railmod.screen.deadhead_off"), () -> {
+			edit(new Service(service.id(), service.version(), service.name(), service.type(), service.typeColor(), service.stops(),
+					service.departures(), service.line(), service.state(), !service.deadhead()));
+			rebuildWidgets();
+		});
 
 		// controls for the selected stop
 		int controls = height - 33;
@@ -686,7 +693,8 @@ public final class ScheduleScreen extends Screen {
 	}
 
 	private Service copy(String name, String type, int color, List<Stop> stops) {
-		return new Service(service.id(), service.version(), name, type, color, stops, service.departures());
+		return new Service(service.id(), service.version(), name, type, color, stops, service.departures(), service.line(),
+				service.state(), service.deadhead());
 	}
 
 	private void replace(int index, Stop stop) {

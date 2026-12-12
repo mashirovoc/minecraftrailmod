@@ -241,6 +241,8 @@ public final class Demo {
 			return;
 		}
 		ShinmachiLayout.mergeTerminalMarkers(data.network(), data.services());
+		ShinmachiLayout.addMiddleMarkers(data.network(), data.services());
+		ShinmachiLayout.markSetsDeadhead(data.services());
 		// this is the debugging world, opened by "gradlew runShinmachi": its timetable is made again at every start, from
 		// the present time (40 minutes ago, for 10 hours), so that the trains are running at once. In ordinary use a
 		// timetable is made once and kept: it runs by the real clock, every day.

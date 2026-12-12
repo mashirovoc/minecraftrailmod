@@ -20,6 +20,8 @@ public final class RailConfig {
 	public String serviceDayStart = "04:00:00";
 	/** The overworld sky follows real time (turns off the daylight cycle rule). */
 	public boolean realTimeDaylight = true;
+	/** The /time command is removed: the trains run by the real clock, which it cannot change. */
+	public boolean disableTimeCommand = true;
 	public Track track = new Track();
 	public Sim sim = new Sim();
 	public Schedule schedule = new Schedule();

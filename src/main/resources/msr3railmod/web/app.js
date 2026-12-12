@@ -427,9 +427,9 @@ function renderRoutes() {
   else if (!d.dirty && !d.times) routeSide.append(h('div', { class: 'bad' }, '経路がつながっていないため、所要時間を計算できません'));
   routeSide.append(h('div', { class: 'row' },
     h('button', { class: 'primary grow', onclick: () => {
-      const { id, version, name, type, color, stops, vias, state: cab } = d;
+      const { id, version, name, type, color, stops, vias, state: cab, deadhead } = d;
       state.draft = null;
-      edit({ op: 'putService', service: { id, version, name, type, color, stops, state: cab }, vias: vias.filter(v => stops.some(s => s.platform === v.id)) });
+      edit({ op: 'putService', service: { id, version, name, type, color, stops, state: cab, deadhead: !!deadhead }, vias: vias.filter(v => stops.some(s => s.platform === v.id)) });
     } }, d.dirty ? '保存する' : '保存'),
     d.version > 0 ? h('button', { class: 'danger', onclick: () => { if (confirm(d.name + ' を削除しますか?')) { state.draft = null; edit({ op: 'deleteService', id: d.id }, '削除しました'); } } }, '削除') : null));
   routeView.render();

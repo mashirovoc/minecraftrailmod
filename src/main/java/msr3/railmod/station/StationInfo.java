@@ -162,10 +162,11 @@ public final class StationInfo {
 		var towards = new java.util.LinkedHashSet<String>();
 		for (Service service : data.services().values()) {
 			List<Stop> stops = service.stops().stream().filter(s -> !s.pass()).toList();
-			for (int i = 0; i + 1 < stops.size(); i++) {
+			for (int i = 0; i + 1 < stops.size() && !service.deadhead(); i++) {
+				// a siding or depot is not a place to go to
 				if (samePlatform(data, stops.get(i).platform(), platform)
 						&& data.network().marker(stops.get(stops.size() - 1).platform()) instanceof StationMarker last
-						&& !last.station().equals(platform.station())) {
+						&& !last.stabling() && !last.station().equals(platform.station())) {
 					towards.add(last.station());
 				}
 			}
@@ -221,6 +222,9 @@ public final class StationInfo {
 		List<Row> rows = new ArrayList<>();
 		for (StationMarker platform : platforms.values()) {
 			for (Service service : data.services().values()) {
+				if (service.deadhead()) {
+					continue;
+				}
 				List<Stop> stops = service.stops().stream().filter(s -> !s.pass()).toList();
 				int at = -1;
 				for (int i = 0; i < stops.size(); i++) {

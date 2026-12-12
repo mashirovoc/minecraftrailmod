@@ -70,6 +70,9 @@ public final class ScheduleNbt {
 		tag.put("departures", departures);
 		tag.putUUID("line", service.line());
 		tag.putIntArray("state", service.state().toArray());
+		if (service.deadhead()) {
+			tag.putBoolean("deadhead", true);
+		}
 		return tag;
 	}
 
@@ -88,6 +91,7 @@ public final class ScheduleNbt {
 		}
 		return new Service(tag.getUUID("id"), tag.getInt("version"), tag.getString("name"), tag.getString("type"),
 				tag.getInt("typeColor"), List.copyOf(stops), List.copyOf(departures),
-				tag.hasUUID("line") ? tag.getUUID("line") : Service.NO_LINE, CarState.of(tag.getIntArray("state")));
+				tag.hasUUID("line") ? tag.getUUID("line") : Service.NO_LINE, CarState.of(tag.getIntArray("state")),
+				tag.getBoolean("deadhead"));
 	}
 }

@@ -109,7 +109,9 @@ public final class ScheduleEditor {
 						service.type(), service.typeColor(), service.stops(),
 						old == null ? List.of() : old.departures(), old == null ? Service.NO_LINE : old.line(),
 						// the in-game screen does not send these: they stay as they were
-						old != null && !edit.getCompound("service").contains("state") ? old.state() : service.state()));
+						old != null && !edit.getCompound("service").contains("state") ? old.state() : service.state(),
+						old != null && !edit.getCompound("service").contains("deadhead") && !edit.getCompound("service").contains("state")
+								? old.deadhead() : service.deadhead()));
 				if (old != null) {
 					// a changed route must not leave a train unable to get home
 					String broken = check(data, old, data.services().get(service.id()));

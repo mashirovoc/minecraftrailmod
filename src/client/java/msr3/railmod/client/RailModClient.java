@@ -125,6 +125,8 @@ public final class RailModClient implements ClientModInitializer {
 			msr3.railmod.client.render.StationRenderer.clear();
 		});
 		HudRenderCallback.EVENT.register((graphics, tick) -> DriveHud.render(graphics));
+		ClockHud.register();
+		HudRenderCallback.EVENT.register((graphics, tick) -> ClockHud.render(graphics));
 		ClientPlayNetworking.registerGlobalReceiver(DriveStatePayload.TYPE,
 				(payload, context) -> DriveHud.update(payload));
 		ClientPlayNetworking.registerGlobalReceiver(SignalPayload.TYPE,

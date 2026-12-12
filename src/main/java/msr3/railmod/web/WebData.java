@@ -73,7 +73,8 @@ final class WebData {
 		Map<String, List<JsonObject>> boards = new LinkedHashMap<>();
 		JsonArray lines = new JsonArray();
 		for (Service service : data.services().values()) {
-			var entries = TimetableCalculator.calculate(network, service.stops(), 20, settings());
+			// passengers are not told of a deadhead run
+			var entries = service.deadhead() ? null : TimetableCalculator.calculate(network, service.stops(), 20, settings());
 			if (entries == null) {
 				continue;
 			}
@@ -336,6 +337,7 @@ final class WebData {
 			}
 			object.add("departures", departures);
 			object.addProperty("line", service.line().toString());
+			object.addProperty("deadhead", service.deadhead());
 			object.add("state", state(service.state()));
 			Formation reference = data.formations().values().stream()
 					.min(Comparator.comparingDouble(Formation::length)).orElse(null);
@@ -701,6 +703,9 @@ final class WebData {
 			t.putInt("version", service.get("version").getAsInt());
 			t.putString("name", service.get("name").getAsString());
 			t.putString("type", service.get("type").getAsString());
+			if (service.has("deadhead")) {
+				t.putBoolean("deadhead", service.get("deadhead").getAsBoolean());
+			}
 			t.putInt("typeColor", Integer.parseInt(service.get("color").getAsString().substring(1), 16));
 			ListTag stops = new ListTag();
 			for (JsonElement element : service.getAsJsonArray("stops")) {

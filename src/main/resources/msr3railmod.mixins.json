@@ -3,7 +3,8 @@
   "package": "msr3.railmod.mixin",
   "compatibilityLevel": "JAVA_21",
   "mixins": [
-    "PlayerMixin"
+    "PlayerMixin",
+    "TimeCommandMixin"
   ],
   "injectors": {
     "defaultRequire": 1

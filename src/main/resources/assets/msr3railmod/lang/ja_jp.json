@@ -360,5 +360,8 @@
   "msr3railmod.lift.too_wide": "エスカレーターは2列までです",
   "msr3railmod.screen.service_line": "路線: %s",
   "msr3railmod.screen.depot.move": "→%s",
-  "msr3railmod.screen.edit_formation": "編集"
+  "msr3railmod.screen.edit_formation": "編集",
+  "msr3railmod.screen.deadhead_on": "回送",
+  "msr3railmod.screen.deadhead_off": "通常",
+  "key.msr3railmod.clock": "時計の表示を切り替え"
 }

@@ -42,6 +42,8 @@ public final class ShinmachiLayout {
 	private static final int THROAT = 230;
 	/** The length of a loop's turnout: about a number 12, good for 45 km/h. */
 	private static final int TURNOUT = 86;
+	/** Where the front of a six-car train stops to stand in the middle of a platform. */
+	private static final int MIDDLE = 54;
 	/** Half a platform: long enough for twelve cars. */
 	private static final int HALF = 120;
 	public static final String[] NAMES = {"品川", "青物横丁", "神奈川新町", "横浜"};
@@ -149,7 +151,7 @@ public final class ShinmachiLayout {
 			List<Stop> stops = away ? List.of(l.stop("p2品川"), l.stop("main0神奈川新町"), l.stop("yard"))
 					: List.of(l.stop("yard"), l.stop("main16神奈川新町"), l.stop("p2品川"));
 			Service service = new Service(UUID.randomUUID(), 1, SET_AWAY.equals(name(away)) ? SET_AWAY : SET_BACK, "回送",
-					0x808080, stops, List.of());
+					0x808080, stops, List.of(), Service.NO_LINE, msr3.railmod.schedule.CarState.UNSET, true);
 			services.put(service.id(), service);
 		}
 	}
@@ -185,8 +187,8 @@ public final class ShinmachiLayout {
 	private List<Stop> stops(Group kind, boolean down) {
 		return switch (kind.key()) {
 			case "普通" -> down
-					? List.of(stop("p1品川"), wait("side-8青物横丁"), wait("side-8神奈川新町"), stop("p1横浜"))
-					: List.of(stop("p1横浜"), wait("side24神奈川新町"), wait("side24青物横丁"), stop("p1品川"));
+					? List.of(stop("p1品川"), wait("mid-8青物横丁"), wait("mid-8神奈川新町"), stop("p1横浜"))
+					: List.of(stop("p1横浜"), wait("mid24神奈川新町"), wait("mid24青物横丁"), stop("p1品川"));
 			case "特急" -> down
 					? List.of(stop("p2品川"), pass("pass0青物横丁"), long_("main0神奈川新町"), stop("p2横浜"))
 					: List.of(stop("p2横浜"), long_("main16神奈川新町"), pass("pass16青物横丁"), stop("p2品川"));
@@ -399,7 +401,7 @@ public final class ShinmachiLayout {
 		stops.set(1, new Stop(stops.get(1).platform(), false, first, -1));
 		stops.set(2, new Stop(stops.get(2).platform(), false, second, -1));
 		return new Service(service.id(), service.version(), service.name(), service.type(), service.typeColor(),
-				List.copyOf(stops), service.departures(), service.line(), service.state());
+				List.copyOf(stops), service.departures(), service.line(), service.state(), service.deadhead());
 	}
 
 	/** When an express would come to where the local waits, stopping where it does on the way: less the braking. */
@@ -477,6 +479,50 @@ public final class ShinmachiLayout {
 		}
 	}
 
+	/**
+	 * Worlds made before the six-car local had a stopping place of its own in the middle of the side platforms: puts
+	 * one there (a platform may have several markers) and leads the locals to it.
+	 */
+	static void addMiddleMarkers(TrackNetwork network, Map<UUID, Service> services) {
+		Map<UUID, UUID> replaced = new LinkedHashMap<>();
+		for (int station : new int[] {AOMONO, SHINMACHI}) {
+			for (String number : new String[] {"1", "4"}) {
+				List<StationMarker> there = network.markers().stream().filter(StationMarker.class::isInstance)
+						.map(StationMarker.class::cast).filter(m -> m.station().equals(NAMES[station]) && m.platform().equals(number))
+						.toList();
+				if (there.size() != 1) {
+					continue;
+				}
+				StationMarker end = there.get(0);
+				double s = end.s() + (end.direction() == MarkerDirection.FORWARD ? -1 : 1) * (HALF - MIDDLE);
+				StationMarker middle = new StationMarker(UUID.randomUUID(), end.segment(), s, end.direction(), end.station(),
+						number, end.length(), end.doors(), end.creator(), end.createdAt());
+				network.putMarker(middle);
+				replaced.put(end.id(), middle.id());
+			}
+		}
+		lead(services, replaced);
+	}
+
+	/** The four cars' routes carry no passengers. */
+	static void markSetsDeadhead(Map<UUID, Service> services) {
+		services.replaceAll((id, service) -> service.name().equals(SET_AWAY) || service.name().equals(SET_BACK)
+				? new Service(service.id(), service.version(), service.name(), service.type(), service.typeColor(), service.stops(),
+						service.departures(), service.line(), service.state(), true) : service);
+	}
+
+	private static void lead(Map<UUID, Service> services, Map<UUID, UUID> replaced) {
+		if (replaced.isEmpty()) {
+			return;
+		}
+		services.replaceAll((id, service) -> new Service(service.id(), service.version() + 1, service.name(),
+				service.type(), service.typeColor(),
+				service.stops().stream().map(stop -> replaced.containsKey(stop.platform())
+						? new Stop(replaced.get(stop.platform()), stop.pass(), stop.dwellSec(), stop.runSec())
+						: stop).toList(),
+				service.departures(), service.line(), service.state(), service.deadhead()));
+	}
+
 	/** A terminal platform: one two-way marker where the middle of any train stops, to change ends there. */
 	private void terminal(int station, double z, String number, DoorSide doors) {
 		platform("p" + number + NAMES[station], z, CENTRE[station], MarkerDirection.BOTH, station, number, doors);
@@ -515,7 +561,7 @@ public final class ShinmachiLayout {
 				service.stops().stream().map(stop -> replaced.containsKey(stop.platform())
 						? new Stop(replaced.get(stop.platform()), stop.pass(), stop.dwellSec(), stop.runSec())
 						: stop).toList(),
-				service.departures(), service.line(), service.state()));
+				service.departures(), service.line(), service.state(), service.deadhead()));
 	}
 
 	private void fourTracks(int station) throws TrackException {
@@ -534,6 +580,9 @@ public final class ShinmachiLayout {
 		lay(w + TURNOUT, 24, e - TURNOUT, 24);
 		lay(e - TURNOUT, 24, e, 16);
 		platform("side-8" + name, -8, c + HALF, east, station, "1", DoorSide.RIGHT);
+		// a six-car local stops in the middle of its platform: its front is this far along
+		platform("mid-8" + name, -8, c + MIDDLE, east, station, "1", DoorSide.RIGHT);
+		platform("mid24" + name, 24, c - MIDDLE, west, station, "4", DoorSide.LEFT);
 		platform("main0" + name, 0, c + HALF, east, station, "2", DoorSide.LEFT);
 		platform("main16" + name, 16, c - HALF, west, station, "3", DoorSide.RIGHT);
 		platform("side24" + name, 24, c - HALF, west, station, "4", DoorSide.LEFT);

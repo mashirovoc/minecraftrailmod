@@ -360,5 +360,8 @@
   "msr3railmod.lift.too_wide": "An escalator is at most two wide",
   "msr3railmod.screen.service_line": "Line: %s",
   "msr3railmod.screen.depot.move": "-> %s",
-  "msr3railmod.screen.edit_formation": "Edit"
+  "msr3railmod.screen.edit_formation": "Edit",
+  "msr3railmod.screen.deadhead_on": "Empty",
+  "msr3railmod.screen.deadhead_off": "Normal",
+  "key.msr3railmod.clock": "Toggle the clock"
 }
