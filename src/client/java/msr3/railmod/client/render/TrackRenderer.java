@@ -267,9 +267,15 @@ public final class TrackRenderer {
 				continue;
 			}
 			int light = LevelRenderer.getLightColor(context.world(), BlockPos.containing(base.x(), base.y() + 1, base.z()));
-			cuboid(buffer, matrices, base, 0.08, 0, 3.0, 0xFF505050, light);
-			cuboid(buffer, matrices, base, 0.28, 3.0, 3.7, 0xFF202020, light);
-			cuboid(buffer, matrices, base, 0.3, 3.15, 3.55, ASPECT_COLORS[ClientTrack.aspect(marker.id())], 0xF000F0);
+			cuboid(buffer, matrices, base, 0.06, 0, 2.6, 0xFF505050, light);
+			cuboid(buffer, matrices, base, 0.17, 2.6, 3.5, 0xFF181818, light);
+			// three lamps, one above another: green, yellow, red from the top; the aspect lights one
+			int aspect = ClientTrack.aspect(marker.id());
+			int lit = aspect <= 0 ? 0 : aspect >= 4 ? 2 : 1;
+			for (int lamp = 0; lamp < 3; lamp++) {
+				cuboid(buffer, matrices, base, 0.18, 2.7 + lamp * 0.27, 2.86 + lamp * 0.27,
+						lamp == lit ? ASPECT_COLORS[aspect] : 0xFF303030, lamp == lit ? 0xF000F0 : light);
+			}
 		}
 	}
 

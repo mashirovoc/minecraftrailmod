@@ -80,7 +80,7 @@ public final class RailItems {
 							output.accept(msr3.railmod.people.People.ENTRANCE_MARKER);
 							output.accept(msr3.railmod.people.People.WAIT_MARKER);
 							output.accept(msr3.railmod.station.StationBlocks.SIGN_A);
-							output.accept(msr3.railmod.station.StationBlocks.SIGN_B);
+							
 							output.accept(msr3.railmod.station.StationBlocks.ROUTE_MAP);
 							output.accept(msr3.railmod.station.StationBlocks.LINE_SIGN);
 							output.accept(msr3.railmod.station.StationBlocks.WAY_SIGN);

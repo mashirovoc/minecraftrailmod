@@ -467,7 +467,7 @@ public final class Demo {
 			for (KeikyuLayout.Platform p : HonsenLayout.PLATFORMS) {
 				platform(level, p, x, y, z);
 			}
-			placeHeads(level, data, x, y, z, HonsenLayout.PLATFORMS);
+			placeEveryHead(level, data, y);
 			data.setDirty();
 			RailNetworking.sync(player);
 		}
@@ -502,6 +502,59 @@ public final class Demo {
 		}
 		player.sendSystemMessage(links);
 		player.sendSystemMessage(Component.literal("線路と駅だけの段階です。列車はまだ走りません"));
+	}
+
+	/**
+	 * A head at every signal of the line, at the side of its track away from the other tracks, standing on whatever is
+	 * there (a platform, say) rather than sunk into it.
+	 */
+	private static void placeEveryHead(ServerLevel level, NetworkData data, int y) {
+		var network = data.network();
+		List<Vec> tracks = new java.util.ArrayList<>();
+		for (var segment : network.segments()) {
+			var curve = network.curve(segment.id());
+			for (double s = 0; s <= curve.length(); s += 1) {
+				tracks.add(curve.position(s));
+			}
+		}
+		for (var marker : network.markers()) {
+			if (!(marker instanceof SignalMarker)) {
+				continue;
+			}
+			var curve = network.curve(marker.segment());
+			Vec at = curve.position(marker.s());
+			int way = marker.direction() == MarkerDirection.BACKWARD ? -1 : 1;
+			Vec tangent = curve.tangent(marker.s()).scale(way);
+			Vec side = curve.tangent(marker.s()).side().scale(way);
+			// the left of the way the train goes, unless another track is there
+			Vec place = null;
+			for (double off : new double[] {-2.4, 2.4, -3.4, 3.4}) {
+				Vec candidate = at.add(side.scale(off));
+				Vec centre = new Vec(Math.floor(candidate.x()) + 0.5, candidate.y(), Math.floor(candidate.z()) + 0.5);
+				if (tracks.stream().noneMatch(p -> Math.abs(p.y() - centre.y()) < 3 && Math.hypot(p.x() - centre.x(), p.z() - centre.z()) < 1.7)) {
+					place = candidate;
+					break;
+				}
+			}
+			if (place == null) {
+				continue;
+			}
+			BlockPos pos = BlockPos.containing(place.x(), Math.max(y, at.y()), place.z());
+			for (int up = 0; up < 3 && !level.getBlockState(pos).isAir(); up++) {
+				pos = pos.above();
+			}
+			if (!level.getBlockState(pos).isAir()) {
+				continue;
+			}
+			Direction facing = Direction.getApproximateNearest(-tangent.x(), 0, -tangent.z());
+			level.setBlock(pos, StationBlocks.SIGNAL_HEAD.defaultBlockState()
+					.setValue(BlockStateProperties.HORIZONTAL_FACING, facing)
+					.setValue(msr3.railmod.fare.Looks.CUSTOM, true), Block.UPDATE_ALL);
+			if (level.getBlockEntity(pos) instanceof MachineEntity entity) {
+				entity.setModel("builtin:3");
+				entity.setLink(marker.id());
+			}
+		}
 	}
 
 	private static void placeHeads(ServerLevel level, NetworkData data, int x, int y, int z, List<KeikyuLayout.Platform> platforms) {

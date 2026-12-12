@@ -105,6 +105,18 @@ class HonsenLayoutTest {
 	}
 
 	@Test
+	void shinagawaTurnsBackAndStables() {
+		runs("in from the south and out again", "京急川崎/4", "品川/3", "北品川/1/mid");
+		runs("into the siding", "品川/3", "品川留置線/1");
+		runs("out of the other", "品川留置線/2", "品川/3");
+		// neither the third platform nor the sidings reach Sengakuji
+		for (String from : new String[] {"品川/3", "品川留置線/1", "品川留置線/2"}) {
+			org.junit.jupiter.api.Assertions.assertNull(TimetableCalculator.calculate(network,
+					List.of(new Stop(marks.get(from), false, -1, -1), new Stop(marks.get("泉岳寺/2"), false, -1, -1)), 72, SETTINGS), from);
+		}
+	}
+
+	@Test
 	void theDepotsFeedSengakuji() {
 		for (String[] way : new String[][] {{"depot", "泉岳寺/1"}, {"depot2", "泉岳寺/2"}}) {
 			var train = Train.dispatch(network, new msr3.railmod.vehicle.Formation(UUID.randomUUID(), "t", 12, marks.get(way[0])),

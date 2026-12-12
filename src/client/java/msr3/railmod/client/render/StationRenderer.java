@@ -65,11 +65,8 @@ public final class StationRenderer implements BlockEntityRenderer<MachineEntity>
 		switch (block.type()) {
 			case SIGN_A, SIGN_B -> {
 				matrices.translate(0, 0, 0.35);
-				if (block.type() == StationBlock.Type.SIGN_A) {
-					Displays.signA(matrices, consumers, font, full, 1.62, entity.info(), entity.kana(), entity.romaji());
-				} else {
-					Displays.signB(matrices, consumers, font, full, 1.62, entity.info(), entity.kana(), entity.romaji());
-				}
+				// (boards placed as the former second kind, with a red band, show as this one)
+				Displays.signA(matrices, consumers, font, full, 1.62, entity.info(), entity.kana(), entity.romaji());
 			}
 			case BOARD_A, BOARD_B -> {
 				matrices.translate(0, 0, 0.35);
