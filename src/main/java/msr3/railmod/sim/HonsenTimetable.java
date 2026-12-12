@@ -266,6 +266,11 @@ public final class HonsenTimetable {
 	private record Way(List<Stop> stops, int takes) {
 	}
 
+	/** Whether a train that ends at Shinagawa turns back in its bay (3 in place of a siding). */
+	private static boolean bay(Slot slot) {
+		return (slot.kind() == 0 || slot.kind() == 2) && slot.homeSiding() == 3;
+	}
+
 	private static Way way(TrackNetwork network, Map<String, UUID> marks, TimetableCalculator.Settings settings, Slot slot,
 			boolean down) {
 		Kind kind = kinds().get(slot.kind());
@@ -273,6 +278,11 @@ public final class HonsenTimetable {
 		int from = down ? 0 : 3;
 		String[] route = slot.kind() != 0 ? down ? kind.down() : kind.up()
 				: down ? localDown(waits[1] > 0, waits[2] > 0) : localUp(waits[4] > 0, waits[5] > 0);
+		if (bay(slot)) {
+			// in and out of the third platform, a bay, instead of round by a siding
+			route = route.clone();
+			route[down ? 0 : route.length - 1] = NAMES[HonsenLayout.SHINAGAWA] + "/3";
+		}
 		List<Stop> stops = stops(route, marks);
 		if (slot.kind() == 0) {
 			int[] at = {HonsenLayout.SAMEZU, 8, HonsenLayout.KAMATA};
@@ -402,7 +412,7 @@ public final class HonsenTimetable {
 			Kind kind = kinds.get(slot.kind());
 			Way down = way(network, marks, settings, slot, true);
 			Way up = way(network, marks, settings, slot, false);
-			Turn home = turn(network, marks, settings, slot.kind(), true, slot.homeSiding());
+			Turn home = bay(slot) ? null : turn(network, marks, settings, slot.kind(), true, slot.homeSiding());
 			Turn far = turn(network, marks, settings, slot.kind(), false, slot.farSiding());
 			// how long it stays at each end: the time till the next setting out the other way, and a whole cycle more if
 			// that is too short for what has to be done there
@@ -422,7 +432,7 @@ public final class HonsenTimetable {
 				String called = kind.key() + (made[slot.kind()] + 1);
 				Formation old = formations.values().stream().filter(x -> x.name().equals(called)).findFirst().orElse(null);
 				Formation formation = new Formation(old == null ? UUID.randomUUID() : old.id(), called,
-						cars(kind, made[slot.kind()]++, models), marks.get(kind.depot()), 0).withLimit(ShinmachiLayout.TOP_SPEED);
+						cars(kind, made[slot.kind()]++, models), marks.get(bay(slot) ? "depot/bay" : kind.depot()), 0).withLimit(ShinmachiLayout.TOP_SPEED);
 				formations.put(formation.id(), formation);
 				fleet.add(formation);
 			}

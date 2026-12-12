@@ -105,7 +105,7 @@ class HonsenTuneTest {
 				waits[i] = WAITS[random.nextInt(WAITS.length)];
 			}
 		}
-		return new HonsenTimetable.Slot(kind, time(random, every), time(random, every), waits, 1 + random.nextInt(2),
+		return new HonsenTimetable.Slot(kind, time(random, every), time(random, every), waits, 1 + random.nextInt(3),
 				1 + random.nextInt(2), new int[0]);
 	}
 
@@ -167,7 +167,7 @@ class HonsenTuneTest {
 					down = Math.floorMod(down + nudge, every);
 					up = Math.floorMod(up + nudge, every);
 				}
-				case 3 -> home = 3 - home;
+				case 3 -> home = 1 + random.nextInt(3);
 				case 4 -> far = 3 - far;
 				case 5, 6 -> waits[random.nextInt(6)] = WAITS[random.nextInt(WAITS.length)];
 				default -> holds = held(random, s);
