@@ -48,7 +48,7 @@ public final class HonsenLayout {
 	private static final int UP_SENGAKUJI = 16;
 
 	/** Extra room between Sengakuji and Shinagawa, for Shinagawa's two sidings. */
-	private static final int SIDINGS_GAP = 300;
+	private static final int SIDINGS_GAP = 500;
 	public static final String SHINAGAWA_SIDING = "品川留置線";
 
 	/** From one station's middle to the next. */
@@ -57,7 +57,9 @@ public final class HonsenLayout {
 	static final int SHINAGAWA = 1;
 	static final int KAMATA = 11;
 	static final int KAWASAKI = 14;
-	private static final int[] FOUR = {5, 8, KAMATA, KAWASAKI};
+	/** One island in the middle, the passing tracks outside. */
+	static final int SAMEZU = 5;
+	private static final int[] FOUR = {8, KAMATA, KAWASAKI};
 
 	private static final int THROAT = 230;
 	private static final int TURNOUT = 86;
@@ -116,6 +118,8 @@ public final class HonsenLayout {
 			int h = half(i);
 			if (i == SENGAKUJI) {
 				list.add(new KeikyuLayout.Platform(NAMES[i], c - h, c + h, 2, 14));
+			} else if (i == SAMEZU) {
+				list.add(new KeikyuLayout.Platform(NAMES[i], c - h, c + h, -8, -2));
 			} else {
 				list.add(new KeikyuLayout.Platform(NAMES[i], c - h, c + h, -6, -2));
 				list.add(new KeikyuLayout.Platform(NAMES[i], c - h, c + h, 6, 10));
@@ -204,6 +208,12 @@ public final class HonsenLayout {
 				lay(before, z, BRANCH, z);
 				lay(BRANCH, z, w, z);
 			}
+		} else if (i == SHINAGAWA) {
+			// the down line swings out to pass the sidings, which lie between the two lines
+			lay(before, 0, before + 70, -12);
+			lay(before + 70, -12, c - 320, -12);
+			lay(c - 320, -12, w, 0);
+			lay(before, UP, w, UP);
 		} else if (i - 1 == SHINAGAWA) {
 			// a crossover south of Shinagawa: trains turned back in its third platform leave by it
 			for (int z : new int[] {0, UP}) {
@@ -215,6 +225,10 @@ public final class HonsenLayout {
 		} else {
 			lay(before, 0, w, 0);
 			lay(before, UP, w, UP);
+		}
+		if (i == SAMEZU) {
+			samezu(c);
+			return;
 		}
 		lay(w, 0, e, 0);
 		lay(w, UP, e, UP);
@@ -244,8 +258,7 @@ public final class HonsenLayout {
 		} else if (i == SHINAGAWA) {
 			stops(i, "1", 0, east, DoorSide.LEFT);
 			stops(i, "2", UP, west, DoorSide.RIGHT);
-			// the third platform is open to the south only: trains turn back in it, and its track runs on northward into
-			// the sidings, which do not reach Sengakuji
+			// the third platform is a bay, open to the south only: trains turn back in it
 			platform(name + "/3", UP_LOOP, c, MarkerDirection.BOTH, name, "3", HALF * 2, DoorSide.LEFT);
 			marks.put(name + "/3/mid", marks.get(name + "/3"));
 			signal(UP_LOOP, c + HALF + 6, east);
@@ -263,23 +276,64 @@ public final class HonsenLayout {
 		through(name + "/up", UP, c, west);
 	}
 
-	/** Two sidings north of Shinagawa, off its third platform: stabling for sets, dead-ended short of Sengakuji. */
+	/**
+	 * Two sidings between the lines north of Shinagawa, joined to each other: one leads out to the down line, one to
+	 * the up line, both at Shinagawa; towards Sengakuji they end.
+	 */
 	private void sidings(int c) throws TrackException {
 		int w = c - THROAT;
-		int north = c - 480;
-		lay(w, UP_LOOP, c - THROAT + TURNOUT, UP_LOOP);
-		lay(north, UP_LOOP, w, UP_LOOP);
-		lay(north, UP_LOOP + UP, w, UP_LOOP + UP);
-		lay(w, UP_LOOP + UP, w + TURNOUT, UP_LOOP);
+		int end = 460;
+		int x0 = c - 390;
+		int x1 = c - 310;
+		for (int z : new int[] {-4, 0}) {
+			lay(end, z, x0, z);
+			lay(x0, z, x1, z);
+		}
+		lay(x1, -4, w, 0);
+		lay(x1, 0, w, UP);
+		lay(x0, -4, x1, 0);
+		lay(x0, 0, x1, -4);
 		for (int n = 1; n <= 2; n++) {
-			int z = UP_LOOP + (n - 1) * UP;
-			Straight s = at(z, c - 360);
+			int z = n == 1 ? -4 : 0;
+			Straight s = at(z, c - 500);
 			UUID id = UUID.randomUUID();
-			network.putMarker(new StationMarker(id, s.segment().id(), c - 360 - s.x0(), MarkerDirection.BOTH, SHINAGAWA_SIDING,
+			network.putMarker(new StationMarker(id, s.segment().id(), c - 500 - s.x0(), MarkerDirection.BOTH, SHINAGAWA_SIDING,
 					Integer.toString(n), HALF, DoorSide.RIGHT, creator, 0, true));
 			marks.put(SHINAGAWA_SIDING + "/" + n, id);
-			signal(z, c - 240, MarkerDirection.FORWARD);
+			signal(z, c - 400, MarkerDirection.FORWARD);
 		}
+	}
+
+	/**
+	 * Samezu: the locals stop either side of one island, on tracks that leave the lines; the lines themselves pass
+	 * outside them, the down one swinging well out to make the room.
+	 */
+	private void samezu(int c) throws TrackException {
+		MarkerDirection east = MarkerDirection.FORWARD;
+		MarkerDirection west = MarkerDirection.BACKWARD;
+		String name = NAMES[SAMEZU];
+		int w = c - THROAT;
+		int e = c + THROAT;
+		lay(w, 0, w + 80, -16);
+		lay(w + 80, -16, e - 80, -16);
+		lay(e - 80, -16, e, 0);
+		lay(w + 80, -16, w + 150, -10);
+		lay(w + 150, -10, e - 150, -10);
+		lay(e - 150, -10, e - 80, -16);
+		lay(w, UP, w + 40, UP);
+		lay(w + 40, UP, e - 40, UP);
+		lay(e - 40, UP, e, UP);
+		lay(w + 40, UP, w + 150, 0);
+		lay(w + 150, 0, e - 150, 0);
+		lay(e - 150, 0, e - 40, UP);
+		stops(SAMEZU, "1", -10, east, DoorSide.RIGHT);
+		stops(SAMEZU, "2", 0, west, DoorSide.LEFT);
+		signal(-10, c + SHORT_HALF + 6, east);
+		signal(0, c - SHORT_HALF - 6, west);
+		signal(-16, c + HALF + 6, east);
+		signal(UP, c - HALF - 6, west);
+		through(name + "/down", -16, c, east);
+		through(name + "/up", UP, c, west);
 	}
 
 	/**

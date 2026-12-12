@@ -52,7 +52,7 @@ class HonsenLayoutTest {
 		List<String> up = new ArrayList<>();
 		for (int i = 1; i < HonsenLayout.NAMES.length; i++) {
 			down.add(HonsenLayout.NAMES[i] + "/1/mid");
-			up.add(0, HonsenLayout.NAMES[i] + (i == 5 || i == 8 || i == 11 || i == 14 ? "/4/mid" : "/2/mid"));
+			up.add(0, HonsenLayout.NAMES[i] + (i == 8 || i == 11 || i == 14 ? "/4/mid" : "/2/mid"));
 		}
 		runs("local down", down.toArray(String[]::new));
 		runs("local up", up.toArray(String[]::new));
@@ -107,8 +107,10 @@ class HonsenLayoutTest {
 	@Test
 	void shinagawaTurnsBackAndStables() {
 		runs("in from the south and out again", "京急川崎/4", "品川/3", "北品川/1/mid");
-		runs("into the siding", "品川/3", "品川留置線/1");
-		runs("out of the other", "品川留置線/2", "品川/3");
+		for (String siding : new String[] {"品川留置線/1", "品川留置線/2"}) {
+			runs("into " + siding, "品川/2", siding);
+			runs("out of " + siding, siding, "品川/1");
+		}
 		// neither the third platform nor the sidings reach Sengakuji
 		for (String from : new String[] {"品川/3", "品川留置線/1", "品川留置線/2"}) {
 			org.junit.jupiter.api.Assertions.assertNull(TimetableCalculator.calculate(network,
