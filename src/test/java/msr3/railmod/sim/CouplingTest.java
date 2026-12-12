@@ -122,15 +122,19 @@ class CouplingTest {
 		Train rear = Train.dispatch(network, second, calls(a, b, depot), SETTINGS);
 		assertTrue(Coupling.closeUp(rear, front));
 		double[] fastestAtTheEnd = {0};
+		int[] stoodShort = {0};
 		until(rear, () -> {
 			double gap = front.route().position(front.position()).x() - rear.route().position(rear.position()).x()
 					- (first.length() + second.length()) / 2;
-			if (gap < 10) {
+			if (gap < 1.8) {
 				fastestAtTheEnd[0] = Math.max(fastestAtTheEnd[0], rear.speed());
 			}
+			// two metres short (and the 0.3 m the coupled cars keep), standing
+			stoodShort[0] += rear.speed() == 0 && Math.abs(gap - 2.3) < 0.4 ? 1 : 0;
 			return rear.phase() == Train.Phase.DOORS_OPEN;
 		});
-		assertTrue(fastestAtTheEnd[0] <= 1.3, "came up at " + fastestAtTheEnd[0]);
+		assertTrue(fastestAtTheEnd[0] <= 0.75, "came up at " + fastestAtTheEnd[0]);
+		assertTrue(stoodShort[0] >= 20 * 3, "stood for " + stoodShort[0] / 20.0 + " s");
 		Train whole = Coupling.merge(network, front, rear, SETTINGS);
 		assertEquals(400, whole.route().position(whole.position()).x(), 1);
 	}

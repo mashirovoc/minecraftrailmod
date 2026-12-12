@@ -283,6 +283,12 @@ public final class Train {
 	private boolean awaiting;
 	private UUID partner;
 	private static final double MOST_AWAITED = 600;
+	/** Coupling: the stop made this far short (m), how long it lasts (s), and the speeds before and after it. */
+	private static final double SHORT_OF = 2;
+	private static final double STAND_SECONDS = 4;
+	private static final double APPROACH_BRAKING = 0.8;
+	private static final double COUPLING_SPEED = 0.7;
+	private double stoodShort;
 
 	/**
 	 * Stops 'metres' before the planned place. With arrive, that is the stop; without, the train only waits there.
@@ -313,6 +319,10 @@ public final class Train {
 
 	/** The train whose track this one may enter, being about to couple with it. */
 	public void coupleWith(UUID formation) {
+		// told again every tick while closing up: only a new partner starts the approach over
+		if (!formation.equals(partner)) {
+			stoodShort = 0;
+		}
 		partner = formation;
 	}
 
@@ -481,8 +491,20 @@ public final class Train {
 						+ 2 * vehicle.deceleration() * Math.max(0, authority.distance() - 3)));
 		target = Math.min(target, signalled);
 		if (partner != null && !holding) {
-			// eases off all the way in, to a crawl for the last metres
-			target = Math.min(target, Math.sqrt(1.44 + Math.max(0, goal() - u - 12)));
+			// comes up briskly to a stop a little short of the other half, stands a moment, then eases onto it
+			if (stoodShort < STAND_SECONDS) {
+				double rest = goal() - u - SHORT_OF;
+				target = Math.min(target, Math.sqrt(0.09 + 2 * APPROACH_BRAKING * Math.max(0, rest)));
+				if (rest <= 0.05) {
+					speed = 0;
+					released = false;
+					release = -1;
+					stoodShort += dt;
+					return;
+				}
+			} else {
+				target = Math.min(target, COUPLING_SPEED);
+			}
 		}
 		if (speed < 0.01 && target > 0.001) {
 			if (!released) {
