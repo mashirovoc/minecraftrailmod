@@ -319,8 +319,10 @@ public final class TrainManager {
 				if (running.plannedLeave != running.plannedLeave) {
 					running.plannedLeave = train.plannedHere();
 				}
-				if (out && onto.train.delay() > 0 && !Double.isNaN(running.plannedLeave)) {
-					train.holdDepartureUntil(running.plannedLeave + onto.train.delay());
+				// (how late it was on leaving its last stop: its delay as it stands grows while it waits for this set,
+				// which must not push the set back in turn)
+				if (out && onto.train.leftLate() > 0 && !Double.isNaN(running.plannedLeave)) {
+					train.holdDepartureUntil(running.plannedLeave + onto.train.leftLate());
 				}
 				if (!there) {
 					train.holdDepartureUntil(now() + 30);

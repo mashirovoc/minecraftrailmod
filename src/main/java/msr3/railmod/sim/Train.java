@@ -100,6 +100,8 @@ public final class Train {
 	}
 	private boolean flipped;
 	private double delay;
+	/** How late it was when it last left a stop: unlike delay, this does not grow while it stands. */
+	private double leftLate;
 	private Phase phase = Phase.RUNNING;
 	private Route lookahead;
 
@@ -424,6 +426,7 @@ public final class Train {
 					double planned = index == 0 ? Double.NaN : calls.get(index - 1).departure();
 					if (!Double.isNaN(planned)) {
 						delay = Math.max(0, now - planned);
+						leftLate = delay;
 					}
 					if (planNext(network)) {
 						return;
@@ -619,6 +622,7 @@ public final class Train {
 			double planned = calls.get(index - 1).departure();
 			if (!Double.isNaN(planned)) {
 				delay = Math.max(0, now - planned);
+				leftLate = delay;
 			}
 			if (!planNext(network)) {
 				phase = Phase.HALTED;
@@ -984,6 +988,10 @@ public final class Train {
 	}
 
 	/** How late the last timetabled departure was, in seconds (SPEC §8.4). */
+	public double leftLate() {
+		return leftLate;
+	}
+
 	public double delay() {
 		return delay;
 	}

@@ -111,12 +111,15 @@ public final class ScheduleRunner {
 			}
 			boolean late = level.waiting.remove(key);
 			// after a restart, or once the first departure has passed, go to the planned position
-			boolean catchUp = !late && (startup || now.seconds() >= first.time());
+			Departure own = find(data, first.departure());
+			// (a set that is to join a train and whose time is still to come is not late: at a restart it goes to its
+			// siding as usual, and couples; it is only put aside once its time has gone by)
+			boolean joins = own != null && find(data, own.with()) != null;
+			boolean catchUp = !late && (startup && !joins || now.seconds() >= first.time());
 
 			List<Train.Call> calls = calls(data, level, formation, clock, now.date(), block);
 			Formation running = formation;
 			TrainManager.Join join = null;
-			Departure own = find(data, first.departure());
 			// this duty ends a trip by coupling onto another train
 			if (!catchUp) {
 				for (Duty.Trip trip : block) {
