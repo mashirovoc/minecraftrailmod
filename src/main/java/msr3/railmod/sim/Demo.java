@@ -471,6 +471,17 @@ public final class Demo {
 			data.setDirty();
 			RailNetworking.sync(player);
 		}
+		if (data.lines().isEmpty()) {
+			// station signs take their neighbours and numbers from these
+			for (var line : java.util.List.of(
+					new msr3.railmod.schedule.Line(java.util.UUID.randomUUID(), 1, "京急本線", "KK", 0xD7000F,
+							java.util.List.of(HonsenLayout.NAMES)),
+					new msr3.railmod.schedule.Line(java.util.UUID.randomUUID(), 1, "京急空港線", "KK", 0x1E78C8,
+							java.util.List.of(HonsenLayout.NAMES[HonsenLayout.KAMATA], HonsenLayout.AIRPORT)))) {
+				data.lines().put(line.id(), line);
+			}
+			data.setDirty();
+		}
 		// the origin of the line is the middle of Sengakuji: find it again from its first platform
 		var home = data.network().markers().stream().filter(StationMarker.class::isInstance).map(StationMarker.class::cast)
 				.filter(s -> s.station().equals(HonsenLayout.NAMES[0]) && s.platform().equals("1")).findFirst().orElse(null);
