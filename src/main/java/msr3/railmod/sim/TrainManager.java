@@ -321,6 +321,9 @@ public final class TrainManager {
 				}
 				if (!there) {
 					train.holdDepartureUntil(now() + 30);
+				} else {
+					// the train it joins is standing here: it waits for this set, which is now on its way
+					onto.train.await(true);
 				}
 				continue;
 			}
