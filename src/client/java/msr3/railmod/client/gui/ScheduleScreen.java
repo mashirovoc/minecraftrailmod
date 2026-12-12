@@ -248,19 +248,19 @@ public final class ScheduleScreen extends Screen {
 		});
 		button(left + 94, controls, 40, Component.translatable(
 				stop.pass() ? "msr3railmod.screen.pass" : "msr3railmod.screen.stop"),
-				() -> stop(selected, new Stop(stop.platform(), !stop.pass(), stop.dwellSec(), stop.runSec(), stop.change())));
+				() -> stop(selected, new Stop(stop.platform(), !stop.pass(), stop.dwellSec(), stop.runSec())));
 		button(left + 136, controls, 40, stop.dwellSec() < 0 ? Component.translatable("msr3railmod.screen.auto")
 				: Component.literal(stop.dwellSec() + "s"), () -> {
 			int at = 0;
 			while (at < DWELLS.length - 1 && DWELLS[at] != stop.dwellSec()) {
 				at++;
 			}
-			stop(selected, new Stop(stop.platform(), stop.pass(), DWELLS[(at + 1) % DWELLS.length], stop.runSec(), stop.change()));
+			stop(selected, new Stop(stop.platform(), stop.pass(), DWELLS[(at + 1) % DWELLS.length], stop.runSec()));
 		});
 		field(left + 178, controls, 56, stop.runSec() < 0 ? "" : Integer.toString(stop.runSec()),
 				"msr3railmod.screen.run_seconds", v -> {
 					Stop current = service.stops().get(selected);
-					replace(selected, new Stop(current.platform(), current.pass(), current.dwellSec(), seconds(v), current.change()));
+					replace(selected, new Stop(current.platform(), current.pass(), current.dwellSec(), seconds(v)));
 				});
 	}
 

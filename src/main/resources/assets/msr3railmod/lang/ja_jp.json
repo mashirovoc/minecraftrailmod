@@ -87,6 +87,7 @@
   "msr3railmod.web.off": "Webサーバーは動いていません(config の web.enabled を確認してください)",
   "msr3railmod.web.code": "Webログイン:ユーザー名 %s、コード %s(5分間、1回だけ有効)",
   "msr3railmod.web.open": "ここをクリックしてログイン:%s",
+  "msr3railmod.web.view": "Webマップはこちら(ログイン不要):%s",
   "msr3railmod.screen.build": "編成を組み立てる",
   "msr3railmod.screen.car_add": "+ 追加",
   "msr3railmod.screen.car_left": "←",

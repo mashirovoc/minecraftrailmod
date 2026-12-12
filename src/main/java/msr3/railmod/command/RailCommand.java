@@ -144,13 +144,22 @@ public final class RailCommand {
 		return 1;
 	}
 
-	/** Gives the player their own one-time web login code, with a link that logs in directly. */
+	/**
+	 * An administrator gets their own one-time login code and a link that logs in directly; anyone else gets the
+	 * plain address, which shows what is public and needs no login.
+	 */
 	private static int webCode(CommandSourceStack source) throws CommandSyntaxException {
 		var player = source.getPlayerOrException();
 		String url = WebServer.url();
 		if (url == null) {
 			source.sendFailure(Component.translatable("msr3railmod.web.off"));
 			return 0;
+		}
+		if (!RailPermissions.can(player, RailPermissions.ADMIN)) {
+			source.sendSuccess(() -> Component.translatable("msr3railmod.web.view", url)
+					.withStyle(style -> style.withClickEvent(new ClickEvent(ClickEvent.Action.OPEN_URL, url))
+							.withUnderlined(true).withColor(0x55CCFF)), false);
+			return 1;
 		}
 		String name = player.getGameProfile().getName();
 		String code = WebServer.AUTH.issue(player.getUUID(), name);

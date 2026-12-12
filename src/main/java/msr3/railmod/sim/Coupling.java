@@ -85,53 +85,12 @@ public final class Coupling {
 	}
 
 	/**
-	 * Divides a train standing at a platform into the part with its first 'count' cars (named 'a') and the rest
-	 * (named 'b'), each with its own calls from here on. The part behind leaves after the part in front.
-	 * Returns {a, b}, or null if there is no room.
-	 */
-	public static Train[] split(TrackNetwork network, Train whole, int count, Formation a, List<Train.Call> aCalls,
-			Formation b, List<Train.Call> bCalls, Train.Settings settings) {
-		var cars = whole.formation().units();
-		Formation front = part(a, cars.subList(0, count));
-		Formation rear = part(b, cars.subList(count, cars.size()));
-		boolean aInFront = whole.frontIsFirstCar();
-		// both turned to face the way the whole train does
-		if (!aInFront) {
-			front = part(a, turned(front.units()));
-			rear = part(b, turned(rear.units()));
-		}
-		double centre = whole.position();
-		double length = whole.formation().length();
-		double side = aInFront ? 1 : -1;
-		RoutePoint aAt = whole.route().point(centre + side * (length - front.length()) / 2);
-		RoutePoint bAt = whole.route().point(centre - side * (length - rear.length()) / 2);
-		List<Train.Call> ahead = aInFront ? aCalls : bCalls;
-		List<Train.Call> behind = aInFront ? bCalls : aCalls;
-		Train.Call first = behind.get(0);
-		double after = ahead.get(0).departure() + 40;
-		if (!Double.isNaN(after) && !(first.departure() >= after)) {
-			behind = new ArrayList<>(behind);
-			behind.set(0, new Train.Call(first.target(), first.via(), after, first.minWait(), first.state()));
-		}
-		Train aTrain = Train.standing(network, front, aInFront ? ahead : behind, aAt, settings);
-		Train bTrain = Train.standing(network, rear, aInFront ? behind : ahead, bAt, settings);
-		return aTrain == null || bTrain == null ? null : new Train[] {aTrain, bTrain};
-	}
-
-	private static List<Formation.Car> turned(List<Formation.Car> units) {
-		List<Formation.Car> turned = new ArrayList<>();
-		for (int i = units.size() - 1; i >= 0; i--) {
-			turned.add(new Formation.Car(units.get(i).model(), !units.get(i).reversed()));
-		}
-		return turned;
-	}
-
-	/**
 	 * Takes the front 'count' cars off a train standing at a platform. They become the train of formation 'set',
 	 * which goes straight on to its yard; the rest keeps the calls from here. Returns {set, rest}, or null if
 	 * there is no room.
 	 */
-	public static Train[] drop(TrackNetwork network, Train whole, Formation set, Train.Settings settings) {
+	public static Train[] drop(TrackNetwork network, Train whole, Formation set, List<Train.Call> onward,
+			Train.Settings settings) {
 		List<Formation.Car> cars = units(whole);
 		int count = set.cars();
 		if (count >= cars.size()) {
@@ -144,9 +103,10 @@ public final class Coupling {
 		RoutePoint frontAt = whole.route().point(whole.position() + (length - front.length()) / 2);
 		RoutePoint restAt = whole.route().point(whole.position() - (length - rest.length()) / 2);
 		Train.Call here = whole.calls().get(whole.reached() - 1);
-		Train away = Train.standing(network, front,
-				List.of(new Train.Call(here.target(), List.of(), Double.NaN, Double.NaN, here.state()), Train.Call.at(set.depot())),
-				frontAt, settings);
+		// the set goes on by its own route; without one, straight to its yard
+		List<Train.Call> goes = onward != null && !onward.isEmpty() ? onward
+				: List.of(new Train.Call(here.target(), List.of(), Double.NaN, Double.NaN, here.state()), Train.Call.at(set.depot()));
+		Train away = Train.standing(network, front, goes, frontAt, settings);
 		List<Train.Call> calls = new ArrayList<>(whole.calls().subList(whole.reached() - 1, whole.calls().size()));
 		calls.set(0, calls.get(0).with(null));
 		Train stays = Train.standing(network, rest, calls, restAt, settings);

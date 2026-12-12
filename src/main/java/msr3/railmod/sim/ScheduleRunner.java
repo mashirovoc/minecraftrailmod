@@ -98,7 +98,7 @@ public final class ScheduleRunner {
 		var schedule = RailMod.config().schedule;
 		var trips = trips(data, level, formation, clock,
 				departure -> !level.done.contains(new Key(departure, now.date())));
-		for (List<Duty.Trip> block : Duty.blocks(trips, schedule.stayOutMin * 60)) {
+		for (List<Duty.Trip> block : blocksOf(data, trips)) {
 			Duty.Trip first = block.get(0);
 			double start = first.time() - schedule.depotLeadMin * 60.0;
 			if (now.seconds() < start) {
@@ -115,52 +115,10 @@ public final class ScheduleRunner {
 
 			List<Train.Call> calls = calls(data, level, formation, clock, now.date(), block);
 			Formation running = formation;
-			TrainManager.Split split = null;
 			TrainManager.Join join = null;
-			// the other half's duty, taken as done only once the coupled train is really out
-			List<Duty.Trip> taken = List.of();
 			Departure own = find(data, first.departure());
-			Departure primary = own == null ? null : find(data, own.with());
-			var shared = primary == null ? null : shared(data, primary, own);
-			// the half that is carried from the start waits for the other's depot, unless that never comes
-			if (!catchUp && shared != null && shared.split() && now.seconds() < clock.normalize(primary.time())
-					&& data.formations().containsKey(primary.formation())) {
-				break;
-			}
+			// this duty ends a trip by coupling onto another train
 			if (!catchUp) {
-				// another departure that is carried from here and divides further on
-				for (Departure other : departures(data)) {
-					var how = other.with().equals(first.departure()) ? shared(data, own, other) : null;
-					Formation second = data.formations().get(other.formation());
-					if (how == null || !how.split() || second == null || second.id().equals(formation.id())
-							|| TrainManager.isOut(world, second.id())) {
-						continue;
-					}
-					var theirs = trips(data, level, second, clock, d -> !level.done.contains(new Key(d, now.date())));
-					var block2 = Duty.blocks(theirs, schedule.stayOutMin * 60).stream()
-							.filter(b -> b.get(0).departure().equals(other.id())).findFirst().orElse(null);
-					if (block2 == null) {
-						RailMod.LOGGER.warn("{} does not couple with {}: that departure is not a first one that can be run",
-								second.name(), formation.name());
-						continue;
-					}
-					List<Train.Call> behind = calls(data, level, second, clock, now.date(), block2);
-					int at = Coupling.callAt(data.network(), calls, how.station(), how.platform(), Double.NEGATIVE_INFINITY);
-					int from = Coupling.callAt(data.network(), behind, how.station(), how.platform(), Double.NEGATIVE_INFINITY);
-					if (at < 0 || from < 0) {
-						RailMod.LOGGER.warn("{} does not couple with {}: they do not both call at {}", second.name(), formation.name(),
-								how.station());
-						continue;
-					}
-					var cars = new ArrayList<>(formation.units());
-					cars.addAll(second.units());
-					running = new Formation(formation.id(), formation.name(), cars, formation.depot(), formation.sign());
-					split = new TrainManager.Split(how.station(), how.platform(), formation, second,
-							List.copyOf(calls.subList(at, calls.size())), List.copyOf(behind.subList(from, behind.size())));
-					taken = block2;
-					break;
-				}
-				// this duty ends a trip by coupling onto another train
 				for (Duty.Trip trip : block) {
 					Departure mine = find(data, trip.departure());
 					Departure into = mine == null ? null : find(data, mine.with());
@@ -179,6 +137,10 @@ public final class ScheduleRunner {
 					join = new TrainManager.Join(into.formation(), how.station(), how.platform(), at);
 					break;
 				}
+			} else if (own != null && find(data, own.with()) != null) {
+				// a set that was to join a train which is already on its way: that train goes without it
+				block.forEach(t -> level.done.add(new Key(t.departure(), now.date())));
+				continue;
 			}
 			// a set that is left and picked up on the way: whether the train has it with it now
 			Formation set = null;
@@ -197,19 +159,12 @@ public final class ScheduleRunner {
 					has = !call.change().drop();
 				}
 			}
-			if (has && set != null && split == null && join == null) {
+			if (has && set != null && join == null) {
 				var cars = new ArrayList<>(set.units());
 				cars.addAll(formation.units());
 				running = new Formation(formation.id(), formation.name(), cars, formation.depot(), formation.sign());
 			}
 			Train train = Train.dispatch(data.network(), running, calls, TrainManager.settings());
-			if (train == null && split != null) {
-				// too long for the depot track, say: better two trains than none
-				RailMod.LOGGER.warn("{} cannot leave coupled; running it alone", formation.name());
-				split = null;
-				taken = List.of();
-				train = Train.dispatch(data.network(), formation, calls, TrainManager.settings());
-			}
 			if (train == null) {
 				block.forEach(t -> level.done.add(new Key(t.departure(), now.date())));
 				RailMod.LOGGER.warn("Cannot run {} from {}: no route from the depot", formation.name(),
@@ -222,12 +177,11 @@ public final class ScheduleRunner {
 				break;
 			}
 			block.forEach(t -> level.done.add(new Key(t.departure(), now.date())));
-			taken.forEach(t -> level.done.add(new Key(t.departure(), now.date())));
 			if (catchUp) {
 				train.fastForward(data.network(), clock.epochSeconds(now.date(), start), TrainManager.now());
 			}
 			if (train.phase() != Train.Phase.DONE) {
-				TrainManager.add(world, train, split, join);
+				TrainManager.add(world, train, join);
 				if (has && set != null && running.cars() > formation.cars()) {
 					TrainManager.carry(world, formation.id(), set.id());
 				}
@@ -241,8 +195,50 @@ public final class ScheduleRunner {
 		}
 	}
 
+	/**
+	 * Whether this departure is of a set carried by another train to where their routes part: it runs as part of
+	 * that train, and is divided off by it (see TrainManager), so it is not sent out on its own.
+	 */
+	private static boolean carriedAlong(NetworkData data, Service service, Departure departure) {
+		Departure primary = find(data, departure.with());
+		if (primary == null) {
+			return false;
+		}
+		for (Service other : data.services().values()) {
+			if (other.departures().contains(primary)) {
+				var how = Coupling.shared(data.network(), other.stops(), service.stops());
+				return how != null && how.split();
+			}
+		}
+		return false;
+	}
+
 	private static List<Departure> departures(NetworkData data) {
 		return data.services().values().stream().flatMap(s -> s.departures().stream()).toList();
+	}
+
+	/**
+	 * The duties of a formation: runs of trips with little time between them, except that a trip paired with another
+	 * train (a set joining it) is a duty of its own, so that one of them being skipped or cut short takes no other with it.
+	 */
+	private static List<List<Duty.Trip>> blocksOf(NetworkData data, List<Duty.Trip> trips) {
+		List<List<Duty.Trip>> blocks = new ArrayList<>();
+		List<Duty.Trip> plain = new ArrayList<>();
+		for (Duty.Trip trip : trips) {
+			Departure d = find(data, trip.departure());
+			if (d != null && find(data, d.with()) != null) {
+				blocks.add(List.of(trip));
+			} else {
+				plain.add(trip);
+			}
+		}
+		blocks.addAll(Duty.blocks(plain, RailMod.config().schedule.stayOutMin * 60));
+		blocks.sort(java.util.Comparator.comparingInt(b -> b.get(0).time()));
+		return blocks;
+	}
+
+	private static Service serviceOf(NetworkData data, Departure departure) {
+		return data.services().values().stream().filter(s -> s.departures().contains(departure)).findFirst().orElseThrow();
 	}
 
 	private static Departure find(NetworkData data, UUID id) {
@@ -271,7 +267,7 @@ public final class ScheduleRunner {
 		}
 		var trips = trips(data, level, formation, clock, departure -> active.departures().contains(departure)
 				|| !level.done.contains(new Key(departure, active.date())));
-		for (List<Duty.Trip> block : Duty.blocks(trips, RailMod.config().schedule.stayOutMin * 60)) {
+		for (List<Duty.Trip> block : blocksOf(data, trips)) {
 			if (!block.get(0).departure().equals(active.departures().get(0))) {
 				continue;
 			}
@@ -288,7 +284,8 @@ public final class ScheduleRunner {
 		List<Duty.Trip> trips = new ArrayList<>();
 		for (Service service : data.services().values()) {
 			for (Departure departure : service.departures()) {
-				if (!departure.formation().equals(formation.id()) || !wanted.test(departure.id())) {
+				if (!departure.formation().equals(formation.id()) || !wanted.test(departure.id())
+						|| carriedAlong(data, service, departure)) {
 					continue;
 				}
 				var entries = plan(data, level, service, formation);
@@ -316,17 +313,30 @@ public final class ScheduleRunner {
 					destination(data, formation, service, entries.get(entries.size() - 1).platform(), state));
 		}).toList();
 		List<Train.Call> calls = new ArrayList<>(DutyPlanner.calls(legs, formation.depot(), RailMod.config().schedule.minTurnaroundSec));
+		// a set paired with a trip is left where their routes part, or has been picked up where they meet
 		for (int i = 0; i < block.size(); i++) {
-			for (var stop : data.services().get(block.get(i).service()).stops()) {
-				if (stop.change() == null) {
+			Departure mine = departure(data, block.get(i)).orElse(null);
+			for (Departure other : departures(data)) {
+				Formation set = mine == null || !other.with().equals(mine.id()) ? null : data.formations().get(other.formation());
+				var how = set == null ? null : shared(data, mine, other);
+				int at = how == null ? -1 : Coupling.callAt(data.network(), calls, how.station(), how.platform(),
+						legs.get(i).departure() - 1);
+				if (at < 0) {
 					continue;
 				}
-				for (int c = 0; c < calls.size(); c++) {
-					if (calls.get(c).target().equals(stop.platform()) && !(calls.get(c).departure() < legs.get(i).departure())) {
-						calls.set(c, calls.get(c).with(stop.change()));
-						break;
+				List<Train.Call> away = null;
+				if (how.split()) {
+					// the set's own way on from there
+					Service its = serviceOf(data, other);
+					var theirs = calls(data, level, set, clock, date, List.of(new Duty.Trip(other.id(), its.id(),
+							clock.normalize(other.time()), 0)));
+					int from = Coupling.callAt(data.network(), theirs, how.station(), how.platform(), Double.NEGATIVE_INFINITY);
+					if (from < 0) {
+						continue;
 					}
+					away = List.copyOf(theirs.subList(from, theirs.size()));
 				}
+				calls.set(at, calls.get(at).with(new Train.Change(how.split(), set.id(), away)));
 			}
 		}
 		return calls;

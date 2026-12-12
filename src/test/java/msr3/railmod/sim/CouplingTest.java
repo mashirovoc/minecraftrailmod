@@ -87,27 +87,6 @@ class CouplingTest {
 	}
 
 	@Test
-	void aTrainDividesIntoTwoStandingEndToEnd() {
-		Formation first = formation("A", 4);
-		Formation second = formation("B", 2);
-		var cars = new java.util.ArrayList<>(first.units());
-		cars.addAll(second.units());
-		Formation whole = new Formation(first.id(), "A", cars, depot, 0);
-		Train train = Train.dispatch(network, whole, calls(a, b, depot), SETTINGS);
-		until(train, () -> train.phase() == Train.Phase.DOORS_OPEN);
-		Train[] halves = Coupling.split(network, train, 4, first, calls(a, b, depot), second, calls(a, c, depot), SETTINGS);
-		assertNotNull(halves);
-		assertEquals(4, halves[0].formation().cars());
-		assertEquals(second.id(), halves[1].formation().id());
-		double apart = halves[0].carPose(0)[0].x() - halves[1].carPose(0)[0].x();
-		// first car to first car: the length of the front half
-		assertEquals(first.length(), apart, 0.5);
-		for (Train half : halves) {
-			until(half, () -> half.phase() == Train.Phase.RUNNING);
-		}
-	}
-
-	@Test
 	void aTrainClosesUpAndCouples() {
 		Formation first = formation("A", 4);
 		Formation second = formation("B", 2);

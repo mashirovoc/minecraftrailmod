@@ -419,8 +419,7 @@ function renderRoutes() {
       h('button', { class: 'small', disabled: !s.pass && (i === 0 || i === d.stops.length - 1), title: i === 0 || i === d.stops.length - 1 ? '始点と終点は停車です' : '', onclick: () => { s.pass = !s.pass; d.dirty = true; renderRoutes(); } }, s.pass ? '通過' : '停車'),
       h('input', { style: 'width:52px;padding:2px 6px', placeholder: '秒', title: '停車秒数(空欄は自動)', value: s.dwell < 0 ? '' : s.dwell,
         onchange: e => { s.dwell = /^\d+$/.test(e.target.value) ? +e.target.value : -1; d.dirty = true; renderRoutes(); } }),
-      h('button', { class: 'small danger', onclick: () => { d.stops.splice(i, 1); d.dirty = true; renderRoutes(); } }, '×'),
-      s.pass ? null : setSelect(s)));
+      h('button', { class: 'small danger', onclick: () => { d.stops.splice(i, 1); d.dirty = true; renderRoutes(); } }, '×')));
   });
   routeSide.append(list);
   [d.stops[0], d.stops[d.stops.length - 1]].forEach(s => { if (s && s.pass && marker(s.platform) && marker(s.platform).kind !== 'route' && !marker(s.platform).segment) s.pass = false; });
@@ -437,19 +436,6 @@ function renderRoutes() {
 }
 
 // ---- how the cars are set up: lights, pantograph, destination sign ----
-/** At a stop: nothing, or a set of cars that is split off (the front ones) or coupled on at the back there. */
-function setSelect(stop) {
-  const value = stop.set ? (stop.drop ? 'd:' : 'p:') + stop.set : '';
-  const options = [['', '分割・併結なし'], ...state.ed.formations.flatMap(f => [['d:' + f.id, '分割: 前の' + f.name + 'を切り離す'], ['p:' + f.id, '併結: ' + f.name + 'を後ろに連結']])];
-  return h('select', { style: 'flex-basis:100%', title: 'この駅で車両を切り離す・連結する', onchange: e => {
-    const v = e.target.value;
-    stop.set = v ? v.slice(2) : null;
-    stop.drop = v.startsWith('d:');
-    state.draft.dirty = true;
-    renderRoutes();
-  } }, options.map(([id, name]) => h('option', { value: id, selected: id === value }, name)));
-}
-
 /** The sign names of the vehicle at the head of a formation (or of any formation). */
 function signNames(formationId) {
   const forms = state.ed.formations;
@@ -756,9 +742,6 @@ class Viewer {
 }
 
 // ---- vehicles and formations ----
-/** Where a set of cars is left or picked up by the routes: it has no route of its own, but follows them. */
-const setUses = f => state.ed.services.flatMap(sv => sv.stops.filter(st => st.set === f.id)
-  .map(st => sv.name + ' の ' + ((marker(st.platform) || {}).station || '?') + (st.drop ? ' で切り離され、車庫へ入ります' : ' で車庫から出て、連結されます')));
 let viewer;
 const vehicle = id => state.ed.vehicles.find(v => v.id === id) || { id: '', length: 20, maxSpeed: 100, seats: 16, signs: [] };
 const vehicleName = id => id || '内蔵の車両';
@@ -803,10 +786,12 @@ function vehiclesPage(root) {
     const signs = vehicle(f.units[0].model).signs;
     return h('div', { class: 'item', style: 'cursor:default;flex-wrap:wrap' },
       h('div', { class: 'grow' }, h('b', {}, f.name), ' ', h('span', { class: 'dim' }, f.units.length + '両 ' + Math.round(f.length) + 'm'), ' ',
-        h('span', { class: 'badge' }, f.out ? '運行中' : '車庫内'), setUses(f).length ? h('span', { class: 'badge' }, '増結用') : null,
-        setUses(f).map(t => h('div', { class: 'dim' }, t))),
+        h('span', { class: 'badge' }, f.out ? '運行中' : '車庫内')),
       signs.length ? h('select', { title: '行先表示', onchange: e => edit({ op: 'sign', formation: f.id, sign: +e.target.value }) },
         signs.map((s, i) => h('option', { value: i, selected: i === f.sign % signs.length }, s))) : null,
+      h('select', { title: 'この編成の車庫(出庫するところ、入庫して帰るところ)', disabled: f.out,
+        onchange: e => edit({ op: 'setDepot', formation: f.id, depot: e.target.value }, '車庫を変えました') },
+        depots.map(d => h('option', { value: d.id, selected: d.id === f.depot }, d.name + '(' + d.length + 'm)'))),
       f.out ? h('button', { onclick: () => edit({ op: 'recall', formation: f.id }, '車庫に戻しました') }, '車庫に戻す')
         : h('span', { class: 'row' }, '試運転:', from, '⇔', to, trips, '往復',
           h('button', { onclick: () => edit({ op: 'dispatch', formation: f.id, from: from.value, to: to.value, trips: +trips.value || 1 }, '出庫しました') }, '出庫')),

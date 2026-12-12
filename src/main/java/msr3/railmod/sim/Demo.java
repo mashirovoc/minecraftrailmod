@@ -202,7 +202,7 @@ public final class Demo {
 		}
 		player.sendSystemMessage(links);
 		player.sendSystemMessage(Component.literal("Webマップ: http://127.0.0.1:" + RailMod.config().web.port
-				+ "  編集画面のログインは /rail web  /  ダイヤは起動のたびに今の時刻から作り直されます"));
+				+ "  編集画面のログインは /rail web  /  ダイヤは起動のたびに今の時刻から作り直されます(デバッグ用)"));
 		RailMod.LOGGER.info("Keikyu demo ready");
 	}
 
@@ -236,9 +236,15 @@ public final class Demo {
 			player.sendSystemMessage(Component.literal("このワールドには別の線路があります。新しいワールドで使ってください"));
 			return;
 		}
+		if (data.services().values().stream().noneMatch(sv -> sv.name().equals(ShinmachiLayout.SET_BACK))) {
+			player.sendSystemMessage(Component.literal("このワールドは古い京急デモです(増結編成のルートがありません)。ワールドを作り直してください"));
+			return;
+		}
 		ShinmachiLayout.mergeTerminalMarkers(data.network(), data.services());
+		// this is the debugging world, opened by "gradlew runShinmachi": its timetable is made again at every start, from
+		// the present time (40 minutes ago, for 10 hours), so that the trains are running at once. In ordinary use a
+		// timetable is made once and kept: it runs by the real clock, every day.
 		data.formations().keySet().forEach(id -> TrainManager.recall(level, id));
-		// started 40 minutes ago: the schedule runner puts every train where it would be now
 		int first = (int) clock.at(Instant.now()).seconds() - 2400;
 		ShinmachiLayout.timetable(data.network(), data.formations(), data.services(), first, first + 10 * 3600,
 				ScheduleRunner.calculation());

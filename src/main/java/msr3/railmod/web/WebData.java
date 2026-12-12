@@ -317,10 +317,6 @@ final class WebData {
 				s.addProperty("pass", stop.pass());
 				s.addProperty("dwell", stop.dwellSec());
 				s.addProperty("run", stop.runSec());
-				if (stop.change() != null) {
-					s.addProperty("drop", stop.change().drop());
-					s.addProperty("set", stop.change().set().toString());
-				}
 				stops.add(s);
 			}
 			object.add("stops", stops);
@@ -495,6 +491,7 @@ final class WebData {
 				case "putService", "deleteService", "addDepartures", "copyDepartures", "deleteDeparture",
 						"assignDeparture", "coupleDeparture" -> ScheduleEditor.execute(level, tag(edit), user);
 				case "register", "deleteFormation", "dispatch", "recall", "sign" -> depot(level, edit);
+				case "setDepot" -> setDepot(level, data, uuid(edit, "formation"), uuid(edit, "depot"));
 				case "putLine" -> putLine(data, edit);
 				case "deleteLine" -> deleteLine(data, uuid(edit, "id"));
 				case "assignLine" -> assignLine(data, uuid(edit, "id"), uuid(edit, "line"));
@@ -588,6 +585,28 @@ final class WebData {
 				: DepotActionPayload.NONE;
 	}
 
+	/** Gives a formation that is not out another depot, one that is long enough for it. */
+	private static String setDepot(ServerLevel level, NetworkData data, UUID id, UUID depot) {
+		Formation formation = data.formations().get(id);
+		if (formation == null || !(data.network().marker(depot) instanceof DepotMarker marker)) {
+			return "not_found";
+		}
+		if (msr3.railmod.sim.TrainManager.isOut(level, id)) {
+			return "train_out";
+		}
+		if (formation.length() > marker.length() + 0.5) {
+			return "depot_short";
+		}
+		if (!formation.depot().equals(depot) && data.formations().values().stream()
+				.filter(f -> f.depot().equals(depot)).count() >= marker.capacity()) {
+			return "full";
+		}
+		msr3.railmod.sim.TrainManager.recall(level, id);
+		data.formations().put(id, new Formation(id, formation.name(), formation.units(), depot, formation.sign()));
+		data.setDirty();
+		return null;
+	}
+
 	private static String depot(ServerLevel level, JsonObject edit) {
 		var action = switch (edit.get("op").getAsString()) {
 			case "register" -> DepotActionPayload.Action.REGISTER;
@@ -673,10 +692,6 @@ final class WebData {
 				s.putBoolean("pass", stop.get("pass").getAsBoolean());
 				s.putInt("dwell", stop.get("dwell").getAsInt());
 				s.putInt("run", stop.get("run").getAsInt());
-				if (stop.has("set") && !stop.get("set").isJsonNull() && stop.has("drop")) {
-					s.putBoolean("drop", stop.get("drop").getAsBoolean());
-					s.putUUID("set", UUID.fromString(stop.get("set").getAsString()));
-				}
 				stops.add(s);
 			}
 			t.put("stops", stops);

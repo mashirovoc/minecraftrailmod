@@ -106,6 +106,8 @@ public final class ShinmachiLayout {
 	private UUID stabling;
 	/** The four cars the limited express leaves at Shinmachi and picks up again. */
 	private UUID set;
+	/** Where they stand in the siding as a stop of their own routes. */
+	private UUID yardStop;
 
 	private ShinmachiLayout(TrackNetwork network, Vec origin, UUID creator, String rail) {
 		this.network = network;
@@ -141,6 +143,22 @@ public final class ShinmachiLayout {
 				services.put(service.id(), service);
 			}
 		}
+		// the four cars have routes of their own like any train: with the limited express from Shinagawa until
+		// Shinmachi, where they part for the siding; and from the siding to Shinmachi, where they join it
+		for (boolean away : new boolean[] {true, false}) {
+			List<Stop> stops = away ? List.of(l.stop("p2品川"), l.stop("main0神奈川新町"), l.stop("yard"))
+					: List.of(l.stop("yard"), l.stop("main16神奈川新町"), l.stop("p2品川"));
+			Service service = new Service(UUID.randomUUID(), 1, SET_AWAY.equals(name(away)) ? SET_AWAY : SET_BACK, "回送",
+					0x808080, stops, List.of());
+			services.put(service.id(), service);
+		}
+	}
+
+	static final String SET_AWAY = "増結4両 切り離し(留置線ゆき)";
+	static final String SET_BACK = "増結4両 連結(品川ゆき)";
+
+	private static String name(boolean away) {
+		return away ? SET_AWAY : SET_BACK;
 	}
 
 	private static String name(Group group, boolean down) {
@@ -155,8 +173,9 @@ public final class ShinmachiLayout {
 		return new Stop(marks.get(key), false, WAIT, -1);
 	}
 
-	private Stop change(String key, boolean drop) {
-		return new Stop(marks.get(key), false, 60, -1, new Stop.Change(drop, set));
+	/** The limited express stands long at Shinmachi: its four cars are left or joined there. */
+	private Stop long_(String key) {
+		return new Stop(marks.get(key), false, 60, -1);
 	}
 
 	private Stop pass(String key) {
@@ -169,8 +188,8 @@ public final class ShinmachiLayout {
 					? List.of(stop("p1品川"), wait("side-8青物横丁"), wait("side-8神奈川新町"), stop("p1横浜"))
 					: List.of(stop("p1横浜"), wait("side24神奈川新町"), wait("side24青物横丁"), stop("p1品川"));
 			case "特急" -> down
-					? List.of(stop("p2品川"), pass("pass0青物横丁"), change("main0神奈川新町", true), stop("p2横浜"))
-					: List.of(stop("p2横浜"), change("main16神奈川新町", false), pass("pass16青物横丁"), stop("p2品川"));
+					? List.of(stop("p2品川"), pass("pass0青物横丁"), long_("main0神奈川新町"), stop("p2横浜"))
+					: List.of(stop("p2横浜"), long_("main16神奈川新町"), pass("pass16青物横丁"), stop("p2品川"));
 			default -> down
 					? List.of(stop("p2品川"), pass("pass0青物横丁"), pass("pass0神奈川新町"), stop("p2横浜"))
 					: List.of(stop("p2横浜"), pass("pass16神奈川新町"), pass("pass16青物横丁"), stop("p2品川"));
@@ -197,6 +216,8 @@ public final class ShinmachiLayout {
 	 */
 	public static void timetable(TrackNetwork network, Map<UUID, Formation> formations, Map<UUID, Service> services,
 			int first, int end, TimetableCalculator.Settings settings) {
+		List<Departure> limitedDowns = List.of();
+		List<Departure> limitedUps = List.of();
 		Service[] down = new Service[3];
 		Service[] up = new Service[3];
 		Formation[] proto = new Formation[3];
@@ -259,7 +280,43 @@ public final class ShinmachiLayout {
 			}
 			services.put(down[g].id(), down[g].withDepartures(downs));
 			services.put(up[g].id(), up[g].withDepartures(ups));
+			if (g == 1) {
+				limitedDowns = downs;
+				limitedUps = ups;
+			}
 		}
+		setTrips(network, formations, services, settings, d.get(1), u.get(1), limitedDowns, limitedUps, end);
+	}
+
+	/**
+	 * The four cars' trips: each is paired with a trip of the limited express. Going down they are part of it up to
+	 * Shinmachi, and leave there a little before it; going up they come from the siding to be at Shinmachi just
+	 * after it has arrived.
+	 */
+	private static void setTrips(TrackNetwork network, Map<UUID, Formation> formations, Map<UUID, Service> services,
+			TimetableCalculator.Settings settings, List<TimetableCalculator.Entry> down, List<TimetableCalculator.Entry> up,
+			List<Departure> downs, List<Departure> ups, int end) {
+		Formation set = formations.values().stream().filter(f -> f.name().equals("増結4両")).findFirst().orElseThrow();
+		Service away = service(services, SET_AWAY);
+		Service back = service(services, SET_BACK);
+		var leaving = times(network, away.stops(), set, settings);
+		var coming = times(network, back.stops(), set, settings);
+		int leave = Math.max(down.get(1).depart() - 45, leaving.get(1).arrive() + 20);
+		List<Departure> aways = new ArrayList<>();
+		for (Departure main : downs) {
+			aways.add(new Departure(UUID.randomUUID(), main.time(), set.id(), List.of(-1, leave, -1),
+					msr3.railmod.schedule.CarState.UNSET, main.id()));
+		}
+		List<Departure> backs = new ArrayList<>();
+		for (Departure main : ups) {
+			int time = main.time() + up.get(1).arrive() + 60 - coming.get(1).arrive();
+			if (time < end) {
+				backs.add(new Departure(UUID.randomUUID(), time, set.id(), List.of(), msr3.railmod.schedule.CarState.UNSET,
+						main.id()));
+			}
+		}
+		services.put(away.id(), away.withDepartures(aways));
+		services.put(back.id(), back.withDepartures(backs));
 	}
 
 	private record Plan(int downShinmachi, int upShinmachi, int upAomono, int offsetLimited, int offsetRapid,
@@ -456,7 +513,7 @@ public final class ShinmachiLayout {
 		services.replaceAll((id, service) -> new Service(service.id(), service.version() + 1, service.name(),
 				service.type(), service.typeColor(),
 				service.stops().stream().map(stop -> replaced.containsKey(stop.platform())
-						? new Stop(replaced.get(stop.platform()), stop.pass(), stop.dwellSec(), stop.runSec(), stop.change())
+						? new Stop(replaced.get(stop.platform()), stop.pass(), stop.dwellSec(), stop.runSec())
 						: stop).toList(),
 				service.departures(), service.line(), service.state()));
 	}
@@ -534,8 +591,13 @@ public final class ShinmachiLayout {
 		// the siding lies between the mains: in from the down line, out again onto the up line
 		lay(yard, 0, yard + 44, 8);
 		lay(yard, 16, yard + 44, 8);
-		lay(yard + 44, 8, yard + 150, 8);
-		stabling = depot(8, yard + 130, "神奈川新町留置線");
+		lay(yard + 44, 8, yard + 160, 8);
+		stabling = depot(8, yard + 150, "神奈川新町留置線");
+		Straight siding = at(8, yard + 100);
+		yardStop = UUID.randomUUID();
+		network.putMarker(new StationMarker(yardStop, siding.segment().id(), yard + 100 - siding.x0(), MarkerDirection.BOTH,
+				"留置線", "1", 120, DoorSide.RIGHT, creator, 0, true));
+		marks.put("yard", yardStop);
 		lay(yard, 0, CENTRE[YOKOHAMA] - 340, 0);
 		lay(yard, 16, CENTRE[YOKOHAMA] - 340, 16);
 		signal(0, CENTRE[SHINMACHI] + THROAT + 60, east);

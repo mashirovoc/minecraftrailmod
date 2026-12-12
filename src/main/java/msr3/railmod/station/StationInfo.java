@@ -249,13 +249,15 @@ public final class StationInfo {
 						int extra = 0;
 						for (Service other : data.services().values()) {
 							for (var half : other.departures()) {
-								if (half.with().equals(departure.id()) && inside(data, other, half, at(data, other, platform))) {
-									var second = data.formations().get(half.formation());
-									extra += second == null ? 0 : second.cars();
-									var last = other.stops().get(other.stops().size() - 1).platform();
-									if (data.network().marker(last) instanceof StationMarker end && !end.station().equals(destination)) {
-										to += "・" + end.station();
-									}
+								if (!half.with().equals(departure.id()) || !rides(data, service, other, at)) {
+									continue;
+								}
+								var second = data.formations().get(half.formation());
+								extra += second == null ? 0 : second.cars();
+								var last = other.stops().get(other.stops().size() - 1).platform();
+								if (data.network().marker(last) instanceof StationMarker end && !end.stabling()
+										&& !end.station().equals(destination)) {
+									to += "・" + end.station();
 								}
 							}
 						}
@@ -263,7 +265,7 @@ public final class StationInfo {
 						var out = TrainManager.train(level, departure.formation());
 						int delay = out == null ? 0 : (int) Math.round(out.delay() / 60);
 						rows.add(new Row(time, platform.platform(), service, to,
-								(formation == null ? 0 : formation.cars()) + extra + picked(data, stops, at), delay));
+								(formation == null ? 0 : formation.cars()) + extra, delay));
 					}
 				}
 			}
@@ -299,20 +301,14 @@ public final class StationInfo {
 		return tag;
 	}
 
-	/**
-	 * Cars of a set the train has with it as it leaves stop 'at' of these: one left further on is with it until
-	 * then, one picked up is with it from there.
-	 */
-	private static int picked(NetworkData data, List<Stop> stops, int at) {
-		int cars = 0;
-		for (int i = 0; i < stops.size(); i++) {
-			var change = stops.get(i).change();
-			var set = change == null ? null : data.formations().get(change.set());
-			if (set != null && (change.drop() ? at < i : at >= i)) {
-				cars += set.cars();
-			}
+	/** Whether a set paired with this route's train is with it as it leaves its stop 'at': before it parts, or after it joins. */
+	private static boolean rides(NetworkData data, Service primary, Service set, int at) {
+		var shared = msr3.railmod.sim.Coupling.shared(data.network(), primary.stops(), set.stops());
+		if (shared == null) {
+			return false;
 		}
-		return cars;
+		long stops = primary.stops().stream().filter(s -> !s.pass()).count();
+		return shared.split() ? at < shared.count() - 1 : at >= stops - shared.count();
 	}
 
 	/** The place of the platform among the service's stops, or -1. */

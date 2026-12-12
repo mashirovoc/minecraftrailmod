@@ -49,10 +49,6 @@ public final class ScheduleNbt {
 			t.putBoolean("pass", stop.pass());
 			t.putInt("dwell", stop.dwellSec());
 			t.putInt("run", stop.runSec());
-			if (stop.change() != null) {
-				t.putBoolean("drop", stop.change().drop());
-				t.putUUID("set", stop.change().set());
-			}
 			stops.add(t);
 		}
 		tag.put("stops", stops);
@@ -81,8 +77,7 @@ public final class ScheduleNbt {
 		List<Stop> stops = new ArrayList<>();
 		for (Tag entry : tag.getList("stops", Tag.TAG_COMPOUND)) {
 			CompoundTag t = (CompoundTag) entry;
-			stops.add(new Stop(t.getUUID("platform"), t.getBoolean("pass"), t.getInt("dwell"), t.getInt("run"),
-					t.hasUUID("set") ? new Stop.Change(t.getBoolean("drop"), t.getUUID("set")) : null));
+			stops.add(new Stop(t.getUUID("platform"), t.getBoolean("pass"), t.getInt("dwell"), t.getInt("run")));
 		}
 		List<Departure> departures = new ArrayList<>();
 		for (Tag entry : tag.getList("departures", Tag.TAG_COMPOUND)) {
