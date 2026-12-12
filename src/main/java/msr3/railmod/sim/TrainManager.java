@@ -219,6 +219,9 @@ public final class TrainManager {
 					continue;
 				}
 				List<CarEntity> cars = Coupling.frontFirst(train, java.util.Arrays.asList(running.cars));
+				// out of the list first: or the second half, taking its place, would discard the cars just given to the
+				// first, and put whoever rides in them off the train
+				of(level).remove(train.formation().id());
 				Running away = take(level, halves[0], cars.subList(0, set.cars()));
 				away.looked = 0;
 				Running rest = take(level, halves[1], cars.subList(set.cars(), cars.size()));

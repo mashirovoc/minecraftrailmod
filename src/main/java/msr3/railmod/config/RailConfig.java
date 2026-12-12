@@ -47,7 +47,7 @@ public final class RailConfig {
 	public static final class Schedule {
 		public int defaultDwellSec = 20;
 		public int minDwellSec = 10;
-		public int minTurnaroundSec = 120;
+		public int minTurnaroundSec = 30;
 		public double margin = 0.05;
 		public int depotLeadMin = 5;
 		/** A train idle for longer than this goes back to its depot between trips. */

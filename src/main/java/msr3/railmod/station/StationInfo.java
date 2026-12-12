@@ -244,7 +244,12 @@ public final class StationInfo {
 				int offset = entries.get(at).depart();
 				for (var departure : service.departures()) {
 					int time = departure.time() + offset;
-					if (time >= now - 20 && time < now + 6 * 3600) {
+					var out = TrainManager.train(level, departure.formation());
+					// a late train stays on the board until it has left, however long ago its time was
+					boolean awaited = time < now - 20 && time > now - 3600 && out != null
+							&& out.yetToLeave(id -> data.network().marker(id) instanceof StationMarker m
+									&& samePlatform(data, id, platform), TrainManager.now() + (time - now));
+					if ((time >= now - 20 || awaited) && time < now + 6 * 3600) {
 						// where it runs coupled, it is shown with the train it is part of
 						if (inside(data, service, departure, at)) {
 							continue;
@@ -266,8 +271,10 @@ public final class StationInfo {
 							}
 						}
 						var formation = data.formations().get(departure.formation());
-						var out = TrainManager.train(level, departure.formation());
 						int delay = out == null ? 0 : (int) Math.round(out.delay() / 60);
+						if (awaited) {
+							delay = Math.max(delay, (int) Math.max(1, Math.round((now - time) / 60)));
+						}
 						rows.add(new Row(time, platform.platform(), service, to,
 								(formation == null ? 0 : formation.cars()) + extra, delay));
 					}

@@ -379,6 +379,11 @@ public final class Train {
 				}
 				timer -= dt;
 				waited += dt;
+				// how late it will leave, as things stand: nothing, once there is time enough to make up what it lost
+				double planned = index == 0 ? Double.NaN : calls.get(index - 1).departure();
+				if (!Double.isNaN(planned)) {
+					delay = Math.max(0, now + Math.max(0, timer) - planned);
+				}
 				if (awaiting && waited < MOST_AWAITED) {
 					return;
 				}
@@ -792,6 +797,19 @@ public final class Train {
 			next.set(index - 1, new Call(call.target(), call.via(), epoch, call.minWait(), call.state(), call.change()));
 			calls = List.copyOf(next);
 		}
+	}
+
+	/**
+	 * Whether it has still to leave one of these stops, on the visit planned for about this time (epoch seconds):
+	 * it stands there, or has yet to come.
+	 */
+	public boolean yetToLeave(java.util.function.Predicate<UUID> stop, double planned) {
+		for (int i = Math.max(0, phase == Phase.RUNNING ? index : index - 1); i < calls.size(); i++) {
+			if (stop.test(calls.get(i).target()) && Math.abs(calls.get(i).departure() - planned) < 600) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/** Number of calls already reached. */

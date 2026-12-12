@@ -460,7 +460,7 @@ RTMのモデルパックを**パックの置き場に入れれば**、そのま�
   "serviceDayStart": "04:00:00",
   "track": { "gaugeMm": 1067, "minRadius": 20.0, "maxGradePermille": 60, "free": true },
   "sim":   { "nearTickHz": 20, "farStepSeconds": 1.0, "materializeMarginChunks": 2 },
-  "schedule": { "defaultDwellSec": 20, "minDwellSec": 10, "minTurnaroundSec": 120, "margin": 0.05, "depotLeadMin": 5 },
+  "schedule": { "defaultDwellSec": 20, "minDwellSec": 10, "minTurnaroundSec": 30, "margin": 0.05, "depotLeadMin": 5 },
   "signal": { "speedsKmh": [0, 25, 45, 75], "atsWarnSec": 5, "allowNoProtection": false },
   "fare": { "objective": "<modid>_balance", "base": 150, "perKm": 20, "blocksPerKm": 1000, "defaultOnTrain": "none" },
   "web": { "enabled": false, "port": 8123, "bind": "127.0.0.1" }
