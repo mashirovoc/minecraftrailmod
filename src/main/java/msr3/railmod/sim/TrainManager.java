@@ -282,6 +282,15 @@ public final class TrainManager {
 			}
 			boolean there = out && standsAt(network, onto.train, join.station(), join.platform());
 			boolean arrived = train.reached() == join.call() + 1 && standsAt(network, train, join.station(), join.platform());
+			// a set stays in its siding until the train it joins is standing at the station: when that train is late, the
+			// set leaves late by as much (and when it is early, the set is not left behind)
+			if (train.reached() == join.call() && train.phase() == Train.Phase.DOORS_OPEN
+					&& !standsAt(network, train, join.station(), join.platform())) {
+				if (!there) {
+					train.holdDepartureUntil(now() + 5);
+				}
+				continue;
+			}
 			if (arrived) {
 				train.await(true);
 				if (there && train.openFor() >= DOORS_FIRST) {

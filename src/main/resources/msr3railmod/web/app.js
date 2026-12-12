@@ -15,7 +15,7 @@ const ERRORS = {
 };
 const state = { me: { role: 'VISITOR', name: null }, map: null, ed: null, tab: 'map', station: null, service: 0,
   draft: null, formation: null, depot: null, build: [], buildPick: '', buildSel: -1, timer: null,
-  pick: null, grid: null, sig: { sel: null, dirty: false, draft: null, key: '' } };
+  pick: null, grid: null };
 
 function h(tag, props, ...children) {
   const node = document.createElement(tag);
@@ -507,6 +507,23 @@ function withSelect(s, d) {
     [[NONE, 'なし'], ...found.map(x => [x.id, x.text])].map(([id, name]) => h('option', { value: id, selected: id === (stored.with || NONE) }, name)));
 }
 
+/**
+ * The rows of a paired set trip that are its train's, not its own: going down with it, the rows up to where they part;
+ * coming to join it, the rows from where they join. Null for a trip that is not paired.
+ */
+function lockedRows(s, d) {
+  if (!d.with || d.with === NONE) return null;
+  const main = state.ed.services.find(o => o.departures.some(x => x.id === d.with));
+  if (!main) return null;
+  const a = calling(main), b = calling(s), most = Math.min(a.length, b.length);
+  let head = 0, tail = 0;
+  while (head < most && a[head] === b[head]) head++;
+  while (tail < most && a[a.length - 1 - tail] === b[b.length - 1 - tail]) tail++;
+  if (head > 0 && head < a.length && head < b.length) return i => i < head - 1;
+  if (tail > 0 && tail < a.length && tail < b.length) return i => i >= b.length - tail;
+  return null;
+}
+
 /** The route's trains side by side: a row per stop, a column per train, edited like a spreadsheet. */
 function timeGrid(page, s) {
   const stops = s.stops.filter(x => !x.pass);
@@ -529,8 +546,9 @@ function timeGrid(page, s) {
       const row = h('tr', {}, h('th', {}, platformName(marker(stop.platform)) + (i === n - 1 ? ' 着' : ' 発')));
       [...grid.deps, null].forEach((d, c) => {
         const value = !d ? '' : clockText(d.time + (i === n - 1 ? arrives(d) : leaves(d, i)));
-        const input = h('input', { value, size: 7, readOnly: i === n - 1 || (!d && i > 0),
-          class: (d && i > 0 && i < n - 1 && d.times[i] >= 0 ? 'hand ' : '') + (d && grid.dirty.has(d.id) ? 'changed' : '') });
+        const locked = d && lockedRows(s, d) && lockedRows(s, d)(i);
+        const input = h('input', { value: locked ? '本体と同じ' : value, size: 7, readOnly: locked || i === n - 1 || (!d && i > 0),
+          class: (locked ? 'locked ' : '') + (d && i > 0 && i < n - 1 && d.times[i] >= 0 ? 'hand ' : '') + (d && grid.dirty.has(d.id) ? 'changed' : '') });
         input.dataset.r = i; input.dataset.c = c;
         input.onchange = () => { put(i, c, input.value); draw(); focus(i, c); };
         input.onkeydown = e => {
@@ -569,6 +587,7 @@ function timeGrid(page, s) {
   const put = (i, c, text) => {
     let d = grid.deps[c];
     const raw = text.trim();
+    if (d && lockedRows(s, d) && lockedRows(s, d)(i)) return;
     if (!d) {
       const time = i === 0 ? readTime(raw, null) : null;
       if (time === null || c > grid.deps.length) { if (raw) toast(ERRORS.time, true); return; }
@@ -834,218 +853,15 @@ function equipmentPage(root) {
   })));
 }
 
-// ---- signals: a CTC board of the line, signal blocks and their rules ----
-const ASPECT = ['#ff4d4d', '#ffb020', '#ffd84d', '#a6e22e', '#3ddc84', '#20ffc8'];
-const ASPECT_NAME = ['停止', '警戒', '注意', '減速', '進行', '高速進行'];
-const CAPS = ['制限なし', '停止(赤)', '警戒(YY)', '注意(Y)', '減速(YG)'];
-let sigView, sigList, sigSide, sigLive = {};
-const blockKey = b => b.x + ',' + b.y + ',' + b.z;
-const sigBlocks = () => (state.ed && state.ed.signalBlocks) || [];
-const sigMarkers = kind => (state.ed ? state.ed.markers.filter(m => m.kind === kind) : []);
-const sigSelected = () => sigBlocks().find(b => blockKey(b) === state.sig.sel) || null;
-function signalsPage(root) {
-  const canvas = h('canvas');
-  sigList = h('aside', { class: 'left' });
-  sigSide = h('aside', { class: 'right wide' });
-  root.append(sigList, h('div', { class: 'stage' }, canvas, h('div', { class: 'hint' }, 'シグナルブロック(□)や信号(●)をクリックして選択')), sigSide);
-  sigView = new MapView(canvas, drawCtc, (x, y) => {
-    let best = null, bestD = 16;
-    sigBlocks().forEach(b => { const p = sigView.screen(b.x + 0.5, b.z + 0.5), d = Math.hypot(p[0] - x, p[1] - y); if (d < bestD) { bestD = d; best = blockKey(b); } });
-    if (best) { state.sig.sel = best; state.sig.dirty = false; sigPanels(); sigView.render(); }
-  });
-  requestAnimationFrame(() => { sigView.fit(state.ed.track); sigView.render(); sigPanels(); });
-}
-function drawCtc(g, v) {
-  const ed = state.ed;
-  if (!ed) return;
-  ed.track.forEach(t => v.line(g, t.points, '#364250', 3));
-  const seen = {};
-  ed.markers.forEach(m => {
-    if ((m.kind === 'station') && !seen[m.station + m.platform]) { seen[m.station + m.platform] = 1; v.dot(g, m.x, m.z, 5, '#fff', '#18202b'); v.label(g, m.x, m.z, m.station + ' ' + m.platform, '#9fb4cc', -11); }
-    if (m.kind === 'spot') {
-      const [sx, sy] = v.screen(m.x, m.z);
-      g.fillStyle = '#ffa040'; g.beginPath(); g.moveTo(sx, sy - 7); g.lineTo(sx + 7, sy); g.lineTo(sx, sy + 7); g.lineTo(sx - 7, sy); g.closePath(); g.fill();
-      v.label(g, m.x, m.z, m.name, '#ffb866', 20);
-    }
-    if (m.kind === 'signal') {
-      const color = ASPECT[Math.max(0, Math.min(5, m.aspect))];
-      v.dot(g, m.x, m.z, 7, color, '#0f141b');
-    }
-  });
-  const sel = sigSelected();
-  sigBlocks().forEach(b => {
-    const [sx, sy] = v.screen(b.x + 0.5, b.z + 0.5);
-    g.fillStyle = b.power > 0 ? '#ff6b6b' : '#3fd0f0';
-    g.fillRect(sx - 7, sy - 7, 14, 14);
-    g.lineWidth = 2; g.strokeStyle = sel && blockKey(sel) === blockKey(b) ? '#fff' : '#0f141b'; g.strokeRect(sx - 7, sy - 7, 14, 14);
-  });
-  (ed.trains || []).forEach(t => {
-    v.dot(g, t.x, t.z, 8, t.delay >= 30 ? '#ff6b6b' : '#ffd866', '#0f141b');
-    v.label(g, t.x, t.z, t.name, '#ffd866', 22);
-  });
-}
-const readingChips = l => !('aspect' in l) ? [h('span', { class: 'live' }, '-')] : [
-  h('span', { class: 'badge' + (l.occupied ? ' on' : '') }, l.occupied ? '在線' : 'なし'),
-  h('span', { class: 'live' }, l.passes >= 9999 ? '-' : l.passes + 's'),
-  h('span', { class: 'live' }, l.departs >= 9999 ? '-' : l.departs + 's')];
-function sigPanels() {
-  if (!sigList) return;
-  const blocks = sigBlocks(), signals = sigMarkers('signal');
-  sigList.replaceChildren(h('h2', {}, 'シグナルブロック (' + blocks.length + ')'));
-  if (!blocks.length) sigList.append(h('div', { class: 'dim' }, 'まだありません。ゲーム内でシグナルブロックを置くと、ここに出ます'));
-  blocks.forEach(b => sigList.append(h('div', { class: 'item' + (blockKey(b) === state.sig.sel ? ' sel' : ''),
-    onclick: () => { state.sig.sel = blockKey(b); state.sig.dirty = false; if (sigView) { sigView.cx = b.x; sigView.cz = b.z; sigView.render(); } sigPanels(); } },
-    h('span', { class: 'lamp', style: 'color:' + (b.power > 0 ? '#ff6b6b' : '#3fd0f0') }),
-    h('div', { class: 'grow' }, h('div', { class: 'mono' }, b.x + ', ' + b.y + ', ' + b.z), h('div', { class: 'dim' }, '接続 ' + b.links.length + ' ・ ルール ' + b.rules.length)),
-    b.power > 0 ? h('span', { class: 'badge on' }, '赤石 ' + b.power) : null)));
-  sigList.append(h('h3', {}, '信号 (' + signals.length + ')'));
-  signals.forEach(m => sigList.append(h('div', { class: 'item', onclick: () => { if (sigView) { sigView.cx = m.x; sigView.cz = m.z; sigView.render(); } } },
-    h('span', { class: 'lamp', style: 'color:' + ASPECT[Math.max(0, Math.min(5, m.aspect))] }),
-    h('div', { class: 'grow mono' }, Math.round(m.x) + ', ' + Math.round(m.z)), h('span', { class: 'dim' }, ASPECT_NAME[Math.max(0, Math.min(5, m.aspect))]))));
-  sigDetail();
-}
-function sigDetail() {
-  if (!sigSide) return;
-  const block = sigSelected();
-  sigLive = {};
-  if (!block) { sigSide.replaceChildren(h('h2', {}, 'シグナルブロック'), h('div', { class: 'dim' }, '左の一覧か地図で選んでください。'),
-    h('h3', {}, '使い方'), h('div', { class: 'dim' }, '1. シグナルリンクでブロックを選び、マーカー・信号機をクリックして接続'),
-    h('div', { class: 'dim' }, '2. ここで条件式を書く  例: cross.passes < 30'), h('div', { class: 'dim' }, '3. 条件が成り立つ間、信号を制限し、赤石を出す')); return; }
-  const admin = state.me.role === 'ADMIN';
-  const key = blockKey(block);
-  if (state.sig.key !== key || !state.sig.draft || !state.sig.dirty) {
-    state.sig.key = key;
-    state.sig.draft = { aliases: block.links.map(l => l.alias), rules: block.rules.map(r => ({ expr: r.expr, cap: r.cap, power: r.power })) };
-    state.sig.dirty = false;
-  }
-  const d = state.sig.draft;
-  const dirty = () => { state.sig.dirty = true; };
-  sigSide.replaceChildren(h('div', { class: 'row' }, h('h2', { class: 'grow mono' }, block.x + ', ' + block.y + ', ' + block.z),
-    h('span', { id: 'sig-power', class: 'badge' + (block.power > 0 ? ' on' : '') }, '赤石 ' + block.power)));
-  sigSide.append(h('h3', {}, '接続(読み取るもの)'));
-  if (!block.links.length) sigSide.append(h('div', { class: 'dim' }, 'つながっていません'));
-  const grid = h('div', { class: 'sig-grid' });
-  if (block.links.length) grid.append(h('span', { class: 'dim' }, '名前'), h('span', { class: 'dim' }, '対象'), h('span', { class: 'dim' }, '在線'), h('span', { class: 'dim' }, '通過まで'), h('span', { class: 'dim' }, '出発まで'), h('span', {}));
-  block.links.forEach((l, i) => {
-    const alias = h('input', { class: 'mono', value: d.aliases[i], size: 9, maxLength: 16, disabled: !admin, oninput: e => { d.aliases[i] = e.target.value; dirty(); } });
-    const cells = h('span', { class: 'row' }), pass = h('span', { class: 'live' }), dep = h('span', { class: 'live' });
-    sigLive[l.alias] = { cells, pass, dep };
-    grid.append(alias, h('span', {}, l.label), cells, pass, dep,
-      admin ? h('button', { class: 'small danger', title: '接続を外す', onclick: () => { d.aliases[i] = ''; dirty(); saveSignalBlock(block); } }, '×') : h('span', {}));
-    liveFill(l);
-  });
-  sigSide.append(grid);
-  sigSide.append(h('h3', {}, 'ルール(条件を選ぶ)'));
-  const names = d.aliases.filter(Boolean);
-  d.rules.forEach((r, i) => {
-    const err = block.rules[i] && block.rules[i].error && !state.sig.dirty ? block.rules[i].error : '';
-    const card = h('div', { class: 'item', style: 'flex-direction:column;align-items:stretch;gap:8px' });
-    const parsed = parseCond(r.expr);
-    const update = () => { r.expr = condText(parsed); dirty(); sigDetail(); };
-    if (!parsed) {
-      card.append(h('div', { class: 'row' }, h('input', { class: 'expr', value: r.expr, disabled: !admin, oninput: e => { r.expr = e.target.value; dirty(); } }),
-        admin ? h('button', { class: 'small', onclick: () => { r.expr = ''; dirty(); sigDetail(); } }, 'ボタンで作り直す') : null));
-    } else {
-      parsed.clauses.forEach((c, n) => {
-        const pick = (opts, value, change) => h('select', { disabled: !admin, onchange: e => change(e.target.value) }, opts.map(([v, label]) => h('option', { value: v, selected: String(v) === String(value) }, label)));
-        const row = h('div', { class: 'row' },
-          pick((names.length ? names : [c.alias]).map(x => [x, x]), c.alias, v => { c.alias = v; update(); }),
-          pick(COND_FIELDS.map((f, k) => [k, f[1]]), c.field, v => { Object.assign(c, condField(c, +v)); update(); }));
-        if (c.field === 0) row.append(pick([[0, 'いる'], [1, 'いない']], c.negate ? 1 : 0, v => { c.negate = v === '1'; update(); }));
-        else row.append(pick(COND_OPS.map((o, k) => [k, o[1]]), c.op, v => { c.op = +v; update(); }),
-          c.field === 3 ? pick(ASPECT_NAME.map((x, k) => [k, x]), c.value, v => { c.value = +v; update(); })
-            : pick(COND_SECONDS.map(s => [s, s + '秒']), c.value, v => { c.value = +v; update(); }));
-        if (admin) row.append(h('button', { class: 'small danger', onclick: () => { parsed.clauses.splice(n, 1); update(); } }, '×'));
-        card.append(row);
-      });
-      if (admin) {
-        const bar = h('div', { class: 'row' });
-        if (parsed.clauses.length < 4 && names.length) bar.append(h('button', { class: 'small', onclick: () => { parsed.clauses.push({ alias: names[0], field: 1, op: 0, value: 30, negate: false }); update(); } }, '+ 条件'));
-        if (parsed.clauses.length > 1) bar.append(h('select', { onchange: e => { parsed.all = e.target.value === 'all'; update(); } },
-          h('option', { value: 'all', selected: parsed.all }, 'すべて満たす'), h('option', { value: 'any', selected: !parsed.all }, 'どれか満たす')));
-        card.append(bar);
-      }
-      if (!parsed.clauses.length) card.append(h('div', { class: 'dim' }, '条件がありません。「+ 条件」で追加(' + (names.length ? '' : '先にゲーム内でシグナルリンクをつなぐ') + ')'));
-    }
-    card.append(h('div', { class: 'row' }, h('span', { class: 'dim' }, '成り立つ間 信号を'),
-      h('select', { disabled: !admin, onchange: e => { r.cap = +e.target.value; dirty(); } }, CAPS.map((c, k) => h('option', { value: k - 1, selected: k - 1 === r.cap }, c))),
-      h('span', { class: 'dim' }, '出力'),
-      h('select', { disabled: !admin, onchange: e => { r.power = +e.target.value; dirty(); } }, [0, 1, 5, 10, 15].map(p => h('option', { value: p, selected: p === r.power }, '赤石 ' + p))),
-      admin ? h('button', { class: 'small danger', onclick: () => { d.rules.splice(i, 1); dirty(); sigDetail(); } }, 'ルールを消す') : null));
-    if (err) card.append(h('div', { class: 'err', style: 'color:var(--warn);font-size:12px' }, err));
-    sigSide.append(card);
-  });
-  if (admin) sigSide.append(h('div', { class: 'row' },
-    h('button', { onclick: () => { if (d.rules.length < 12) { d.rules.push({ expr: '', cap: -1, power: 0 }); dirty(); sigDetail(); } } }, '+ ルール'),
-    h('button', { class: 'primary', onclick: () => saveSignalBlock(block) }, '保存')));
-  else sigSide.append(h('div', { class: 'dim' }, '編集はアドミンだけができます'));
-}
-// conditions as buttons: the same form the game's screen writes
-const COND_FIELDS = [['occupied', '在線'], ['passes', '通過まで'], ['departs', '出発まで'], ['aspect', '信号']];
-const COND_OPS = [['<', 'より小さい'], ['>', 'より大きい'], ['==', 'と同じ']];
-const COND_SECONDS = [0, 5, 10, 15, 20, 30, 45, 60, 90, 120, 180, 300];
-function condField(c, field) {
-  return { field, op: field === 3 ? 2 : c.op, value: field === 3 || field === 0 ? 0 : (c.field === 3 || c.field === 0 ? 30 : c.value), negate: false };
-}
-function condText(p) {
-  return p.clauses.map(c => c.field === 0 ? (c.negate ? 'not ' : '') + c.alias + '.occupied'
-    : c.alias + '.' + COND_FIELDS[c.field][0] + ' ' + COND_OPS[c.op][0] + ' ' + c.value).join(p.all ? ' and ' : ' or ');
-}
-function parseCond(expr) {
-  const text = expr.trim();
-  if (!text) return { all: true, clauses: [] };
-  const hasOr = text.includes(' or '), hasAnd = text.includes(' and ');
-  if ((hasOr && hasAnd) || text.includes('(')) return null;
-  const clauses = [];
-  for (const part of text.split(hasOr ? ' or ' : ' and ')) {
-    let m = /^(not )?([^\s.()<>=!]+)\.occupied$/.exec(part.trim());
-    if (m) { clauses.push({ alias: m[2], field: 0, op: 0, value: 0, negate: !!m[1] }); continue; }
-    m = /^([^\s.()<>=!]+)\.(passes|departs|aspect) (<|>|==) (\d{1,4})$/.exec(part.trim());
-    if (!m) return null;
-    clauses.push({ alias: m[1], field: { passes: 1, departs: 2, aspect: 3 }[m[2]], op: ['<', '>', '=='].indexOf(m[3]), value: +m[4], negate: false });
-  }
-  return { all: !hasOr, clauses };
-}
-function liveFill(l) {
-  const c = sigLive[l.alias];
-  if (!c) return;
-  const chips = readingChips(l);
-  c.cells.replaceChildren(chips[0]);
-  c.pass.textContent = chips[1] ? chips[1].textContent : '';
-  c.dep.textContent = chips[2] ? chips[2].textContent : '';
-}
-async function saveSignalBlock(block) {
-  const d = state.sig.draft;
-  state.sig.dirty = false;
-  await edit({ op: 'signalBlock', x: block.x, y: block.y, z: block.z, aliases: d.aliases, rules: d.rules }, '保存しました');
-}
-/** Every two seconds: the numbers move in place, so that what is being typed is not lost. */
-async function sigRefresh() {
-  try { state.ed = await api('editor'); } catch (e) { return; }
-  if (!sigView) return;
-  sigView.render();
-  const block = sigSelected();
-  const shape = JSON.stringify(sigBlocks().map(b => [blockKey(b), b.links.length, b.rules.length, b.power]));
-  if (shape !== state.sig.shape || (!state.sig.dirty && block && JSON.stringify(block.rules) !== state.sig.rules)) {
-    state.sig.shape = shape; state.sig.rules = block ? JSON.stringify(block.rules) : '';
-    sigPanels();
-  } else if (block) {
-    block.links.forEach(liveFill);
-    const badge = document.getElementById('sig-power');
-    if (badge) { badge.textContent = '赤石 ' + block.power; badge.className = 'badge' + (block.power > 0 ? ' on' : ''); }
-  }
-}
-
 // ---- shell ----
 
 const PAGES = { map: ['配線図', mapPage, 'VISITOR'], diagram: ['路線図', diagramPage, 'VISITOR'], routes: ['ルート', routesPage, 'ADMIN'], timetable: ['ダイヤ', timetablePage, 'ADMIN'],
-  duty: ['運用', dutyPage, 'ADMIN'], vehicles: ['車両', vehiclesPage, 'ADMIN'], signals: ['信号', signalsPage, 'BUILDER'], equipment: ['設備・メンバー', equipmentPage, 'BUILDER'] };
+  duty: ['運用', dutyPage, 'ADMIN'], vehicles: ['車両', vehiclesPage, 'ADMIN'], equipment: ['設備・メンバー', equipmentPage, 'BUILDER'] };
 const SVG = 'http://www.w3.org/2000/svg';
 // small line icons of the mod's own
 const ICONS = { diagram: ['M3 12h18', 'M6 12a1.6 1.6 0 1 0 .01 0', 'M12 12a1.6 1.6 0 1 0 .01 0', 'M18 12a1.6 1.6 0 1 0 .01 0'], map: ['M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z', 'M9 4v14', 'M15 6v14'], routes: ['M4 19c4 0 4-14 8-14s4 14 8 14', 'M4 19h.01', 'M20 19h.01'],
   timetable: ['M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z', 'M12 7v5l3 2'], duty: ['M4 6h16v14H4z', 'M4 10h16', 'M8 3v4', 'M16 3v4'],
   vehicles: ['M6 4h12a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z', 'M4 11h16', 'M8 20l2-3', 'M16 20l-2-3'],
-  signals: ['M9 3h6a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z', 'M12 7h.01', 'M12 10h.01', 'M12 13h.01', 'M12 17v4'],
   equipment: ['M14 7a4 4 0 0 0-5 5l-6 6 3 3 6-6a4 4 0 0 0 5-5l-3 2-2-2z'] };
 function icon(name) {
   const svg = document.createElementNS(SVG, 'svg');
@@ -1065,7 +881,7 @@ function show() {
     : h('button', { class: 'primary', onclick: loginDialog }, 'ログイン'));
   const view = $('view');
   view.replaceChildren();
-  passengerView = null; boardBox = null; trainBox = null; sigView = null; sigList = null; sigSide = null; state.sig.shape = '';
+  passengerView = null; boardBox = null; trainBox = null;
   PAGES[state.tab][1](view);
 }
 async function reload() {
@@ -1121,7 +937,6 @@ async function start() {
   await start();
   setInterval(async () => {
     if (state.tab === 'map') { try { await loadMap(); } catch (e) { /* the game may be closed */ } }
-    else if (state.tab === 'signals') await sigRefresh();
   }, 2000);
   const animate = () => { if (state.tab === 'map' && passengerView) passengerView.render(); requestAnimationFrame(animate); };
   animate();

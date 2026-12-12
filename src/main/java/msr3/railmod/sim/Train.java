@@ -775,6 +775,19 @@ public final class Train {
 		return phase == Phase.DOORS_OPEN ? waited : 0;
 	}
 
+	/** Puts the departure of the stop the train stands at back to no earlier than this time (epoch seconds). */
+	public void holdDepartureUntil(double epoch) {
+		if (phase != Phase.DOORS_OPEN || index < 1) {
+			return;
+		}
+		Call call = calls.get(index - 1);
+		if (Double.isNaN(call.departure()) || call.departure() < epoch) {
+			List<Call> next = new ArrayList<>(calls);
+			next.set(index - 1, new Call(call.target(), call.via(), epoch, call.minWait(), call.state(), call.change()));
+			calls = List.copyOf(next);
+		}
+	}
+
 	/** Number of calls already reached. */
 	public int reached() {
 		return index;

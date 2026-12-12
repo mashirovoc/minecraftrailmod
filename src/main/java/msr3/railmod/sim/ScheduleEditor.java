@@ -241,8 +241,58 @@ public final class ScheduleEditor {
 		String broken = check(data, old, next);
 		if (broken != null) {
 			data.services().put(old.id(), old);
+		} else {
+			follow(data);
 		}
 		return broken;
+	}
+
+	/**
+	 * A set's trip paired with a train's keeps to that train: one that runs with it from the start is at its time; one
+	 * that comes to join it leaves its siding so as to be at the joining station a minute after the train arrives.
+	 * So the times of such a trip are not set by hand: they follow whatever the train's are.
+	 */
+	public static void follow(NetworkData data) {
+		for (Service service : List.copyOf(data.services().values())) {
+			List<Departure> next = new ArrayList<>(service.departures());
+			boolean changed = false;
+			for (int i = 0; i < next.size(); i++) {
+				Departure d = next.get(i);
+				Departure primary = d.with().equals(Departure.UNASSIGNED) ? null : data.services().values().stream()
+						.flatMap(s -> s.departures().stream()).filter(x -> x.id().equals(d.with())).findFirst().orElse(null);
+				Service main = primary == null ? null : data.services().values().stream()
+						.filter(s -> s.departures().contains(primary)).findFirst().orElse(null);
+				var how = main == null ? null : Coupling.shared(data.network(), main.stops(), service.stops());
+				if (how == null) {
+					continue;
+				}
+				int time = primary.time();
+				if (!how.split()) {
+					var mine = data.formations().get(d.formation());
+					var theirs = data.formations().get(primary.formation());
+					if (mine == null || theirs == null) {
+						continue;
+					}
+					var settings = ScheduleRunner.calculation();
+					var runs = TimetableCalculator.calculate(data.network(), service.stops(), mine.length(), mine.spec(), settings);
+					var train = TimetableCalculator.calculate(data.network(), main.stops(), theirs.length(), theirs.spec(), settings);
+					long stops = main.stops().stream().filter(s -> !s.pass()).count();
+					long its = service.stops().stream().filter(s -> !s.pass()).count();
+					if (runs == null || train == null || stops - how.count() >= train.size() || its - how.count() >= runs.size()) {
+						continue;
+					}
+					time += train.get((int) (stops - how.count())).arrive() + 60 - runs.get((int) (its - how.count())).arrive();
+				}
+				if (time != d.time()) {
+					next.set(i, new Departure(d.id(), time, d.formation(), d.times(), d.state(), d.with()));
+					changed = true;
+				}
+			}
+			if (changed) {
+				next.sort(java.util.Comparator.comparingInt(Departure::time));
+				data.services().put(service.id(), service.withDepartures(next));
+			}
+		}
 	}
 
 	/**
