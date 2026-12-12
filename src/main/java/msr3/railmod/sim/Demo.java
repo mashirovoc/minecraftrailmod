@@ -468,7 +468,6 @@ public final class Demo {
 				platform(level, p, x, y, z);
 			}
 			placeEveryHead(level, data, y);
-			HonsenStations.speakers(level, y);
 			data.setDirty();
 			RailNetworking.sync(player);
 		}
@@ -502,6 +501,7 @@ public final class Demo {
 					.withClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND, command))));
 		}
 		player.sendSystemMessage(links);
+		HonsenStations.speakers(level);
 		timetable(level, data, player);
 	}
 

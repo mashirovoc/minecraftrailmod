@@ -34,8 +34,11 @@ final class HonsenStations {
 	private HonsenStations() {
 	}
 
-	/** Two speakers over every platform; 'y' is the ground the platforms stand on. */
-	static void speakers(ServerLevel level, int y) {
+	/**
+	 * Two speakers over every platform. Run at every start of the demo, so that speakers placed before take on the
+	 * settings in force now.
+	 */
+	static void speakers(ServerLevel level) {
 		var network = NetworkData.get(level).network();
 		Map<String, StationMarker> platforms = new LinkedHashMap<>();
 		network.markers().stream().filter(StationMarker.class::isInstance).map(StationMarker.class::cast)
@@ -53,7 +56,7 @@ final class HonsenStations {
 			// over the platform's edge: north of its track or south of it
 			double z = at.z() + (platform.doors() == DoorSide.LEFT ? -2.6 : 2.6);
 			for (int along : new int[] {-30, 30}) {
-				speaker(level, BlockPos.containing(middle + along, y + 3, z), platform, down);
+				speaker(level, BlockPos.containing(middle + along, at.y() + 3, z), platform, down);
 			}
 		}
 	}
@@ -75,7 +78,8 @@ final class HonsenStations {
 		}
 		put(config, "passWarn", "33");
 		config.putInt("approachSec", 30);
-		config.putInt("approachMelodySec", 20);
+		// a station's own tune is longer, and begins well ahead of the train
+		config.putInt("approachMelodySec", tunes == null ? 20 : 40);
 		config.putInt("departMelodySec", 6);
 		config.putInt("volume", 70);
 		config.putInt("range", 48);
