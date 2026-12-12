@@ -21,8 +21,9 @@ import java.util.UUID;
 
 /**
  * The Keikyu main line from Sengakuji to Kawasaki with the airport line from Kamata, after the real track plans,
- * shortened. Towards Kawasaki (down) is east (+x) on the track at z = 0; up is at z = 16. Stations with passing
- * loops have them at z = -8 and z = 24.
+ * shortened. Towards Kawasaki (down) is east (+x) on the track at z = 0; up is at z = 4, track centres 4 m apart as
+ * on the real line (3 m of track and 1 m between); they spread only about the island platforms of the two termini.
+ * Stations with passing loops have them at z = -8 and z = 12.
  *
  * <p>Sengakuji and Haneda Airport are terminals with an island between two tracks; Shinagawa has three tracks;
  * Samezu, Heiwajima, Kamata and Kawasaki have four; the others two side platforms. The depot lies behind Sengakuji,
@@ -39,6 +40,12 @@ public final class HonsenLayout {
 			"Keikyu Kawasaki"};
 	public static final String AIRPORT = "羽田空港";
 	public static final String SIDING = "留置線";
+
+	/** Where the up line, its passing loop and the down loop lie. */
+	private static final int UP = 4;
+	private static final int UP_LOOP = 12;
+	/** The up line at the island terminus of Sengakuji. */
+	private static final int UP_SENGAKUJI = 16;
 
 	/** From one station's middle to the next. */
 	public static final int SPACING = 640;
@@ -58,14 +65,17 @@ public final class HonsenLayout {
 	private static final int[] LONG = {SENGAKUJI, SHINAGAWA, 4, 8, KAMATA, KAWASAKI};
 
 	/** The middle of the airport station, and where its two tracks lie. */
-	public static final int HANEDA_X = centre(KAMATA) + 1600;
+	public static final int HANEDA_X = centre(KAMATA) + 1900;
 	/** Half the airport platforms: eight cars. */
 	private static final int HANEDA_HALF = 80;
 	public static final int HANEDA_DOWN = -48;
 	public static final int HANEDA_UP = -32;
+	/** The airport line away from its station: track centres 4 m apart. */
+	private static final int NEAR_DOWN = -42;
+	private static final int NEAR_UP = -38;
 
 	/** How high the airport line passes over the main line, m. */
-	private static final double FLYOVER = 9;
+	private static final double FLYOVER = 12;
 
 	/** Where the line to the airport leaves and joins the main line, east of Kamata. */
 	private static final int BRANCH = centre(KAMATA) + THROAT + 60;
@@ -104,7 +114,7 @@ public final class HonsenLayout {
 				list.add(new KeikyuLayout.Platform(NAMES[i], c - h, c + h, 2, 14));
 			} else {
 				list.add(new KeikyuLayout.Platform(NAMES[i], c - h, c + h, -6, -2));
-				list.add(new KeikyuLayout.Platform(NAMES[i], c - h, c + h, 18, 22));
+				list.add(new KeikyuLayout.Platform(NAMES[i], c - h, c + h, 6, 10));
 			}
 		}
 		list.add(new KeikyuLayout.Platform(AIRPORT, HANEDA_X - HANEDA_HALF, HANEDA_X + HANEDA_HALF, HANEDA_DOWN + 2, HANEDA_UP - 2));
@@ -148,24 +158,31 @@ public final class HonsenLayout {
 	private void sengakuji() throws TrackException {
 		MarkerDirection east = MarkerDirection.FORWARD;
 		MarkerDirection west = MarkerDirection.BACKWARD;
-		for (int z : new int[] {0, 16}) {
-			lay(-720, z, 160, z);
-			lay(160, z, 280, z);
-			lay(280, z, 300, z);
-		}
-		lay(160, 0, 280, 16);
-		lay(160, 16, 280, 0);
+		lay(-720, 0, 160, 0);
+		lay(160, 0, 300, 0);
+		// the depot's two tracks, spreading about the island and drawing together again beyond it
+		lay(-720, UP, -300, UP);
+		lay(-300, UP, -170, UP_SENGAKUJI);
+		lay(-170, UP_SENGAKUJI, 150, UP_SENGAKUJI);
+		lay(150, UP_SENGAKUJI, 280, UP);
+		lay(280, UP, 300, UP);
+		// a crossover, for leaving from either side
+		lay(300, 0, 380, 0);
+		lay(300, UP, 380, UP);
+		lay(300, 0, 380, UP);
+		lay(300, UP, 380, 0);
 		marks.put("depot", depot(0, -420, "泉岳寺車庫1"));
-		marks.put("depot2", depot(16, -420, "泉岳寺車庫2"));
+		marks.put("depot2", depot(UP, -420, "泉岳寺車庫2"));
 		platform(NAMES[0] + "/1", 0, 0, MarkerDirection.BOTH, NAMES[0], "1", HALF * 2, DoorSide.RIGHT);
-		platform(NAMES[0] + "/2", 16, 0, MarkerDirection.BOTH, NAMES[0], "2", HALF * 2, DoorSide.LEFT);
-		for (int z : new int[] {0, 16}) {
-			signal(z, -200, east);
+		platform(NAMES[0] + "/2", UP_SENGAKUJI, 0, MarkerDirection.BOTH, NAMES[0], "2", HALF * 2, DoorSide.LEFT);
+		signal(0, -310, east);
+		signal(UP, -310, east);
+		for (int z : new int[] {0, UP_SENGAKUJI}) {
 			signal(z, HALF + 6, east);
 			signal(z, -HALF - 8, west);
 		}
 		signal(0, 290, west);
-		signal(16, 290, west);
+		signal(UP, 290, west);
 	}
 
 	/** One station with the track that leads to it from the one before. */
@@ -176,54 +193,54 @@ public final class HonsenLayout {
 		String name = NAMES[i];
 		int w = c - THROAT;
 		int e = c + THROAT;
-		int before = i == 1 ? 300 : centre(i - 1) + THROAT;
+		int before = i == 1 ? 380 : centre(i - 1) + THROAT;
 		if (i - 1 == KAMATA) {
 			// the airport line leaves and joins here
-			for (int z : new int[] {0, 16}) {
+			for (int z : new int[] {0, UP}) {
 				lay(before, z, BRANCH, z);
 				lay(BRANCH, z, w, z);
 			}
 		} else {
 			lay(before, 0, w, 0);
-			lay(before, 16, w, 16);
+			lay(before, UP, w, UP);
 		}
 		lay(w, 0, e, 0);
-		lay(w, 16, e, 16);
+		lay(w, UP, e, UP);
 		if (four(i)) {
 			lay(w, 0, w + TURNOUT, -8);
 			lay(w + TURNOUT, -8, e - TURNOUT, -8);
 			lay(e - TURNOUT, -8, e, 0);
 		}
 		if (four(i) || i == SHINAGAWA) {
-			lay(w, 16, w + TURNOUT, 24);
-			lay(w + TURNOUT, 24, e - TURNOUT, 24);
-			lay(e - TURNOUT, 24, e, 16);
+			lay(w, UP, w + TURNOUT, UP_LOOP);
+			lay(w + TURNOUT, UP_LOOP, e - TURNOUT, UP_LOOP);
+			lay(e - TURNOUT, UP_LOOP, e, UP);
 		}
 
 		if (four(i)) {
 			stops(i, "1", -8, east, DoorSide.RIGHT);
 			stops(i, "2", 0, east, DoorSide.LEFT);
-			stops(i, "3", 16, west, DoorSide.RIGHT);
-			stops(i, "4", 24, west, DoorSide.LEFT);
+			stops(i, "3", UP, west, DoorSide.RIGHT);
+			stops(i, "4", UP_LOOP, west, DoorSide.LEFT);
 			signal(-8, c + HALF + 6, east);
-			signal(24, c - HALF - 6, west);
+			signal(UP_LOOP, c - HALF - 6, west);
 		} else if (i == SHINAGAWA) {
 			stops(i, "1", 0, east, DoorSide.LEFT);
-			stops(i, "2", 16, west, DoorSide.RIGHT);
-			stops(i, "3", 24, west, DoorSide.LEFT);
-			signal(24, c - HALF - 6, west);
+			stops(i, "2", UP, west, DoorSide.RIGHT);
+			stops(i, "3", UP_LOOP, west, DoorSide.LEFT);
+			signal(UP_LOOP, c - HALF - 6, west);
 		} else {
 			stops(i, "1", 0, east, DoorSide.LEFT);
-			stops(i, "2", 16, west, DoorSide.RIGHT);
+			stops(i, "2", UP, west, DoorSide.RIGHT);
 		}
 		signal(0, c + HALF + 6, east);
-		signal(16, c - HALF - 6, west);
+		signal(UP, c - HALF - 6, west);
 		if (four(i) || i == SHINAGAWA) {
 			signal(0, c - HALF - 40, east);
-			signal(16, c + HALF + 40, west);
+			signal(UP, c + HALF + 40, west);
 		}
 		through(name + "/down", 0, c, east);
-		through(name + "/up", 16, c, west);
+		through(name + "/up", UP, c, west);
 	}
 
 	/**
@@ -250,43 +267,48 @@ public final class HonsenLayout {
 	private void airport() throws TrackException {
 		int b = BRANCH;
 		lay(b, 0, b + 130, -24);
-		lay(b + 130, -24, b + 290, HANEDA_DOWN);
+		lay(b + 130, -24, b + 290, NEAR_DOWN);
 		// the way back, from the up line outwards: aside, up, across above everything, and down again
-		climb(b, 0, 16, b + 100, 0, 26);
-		climb(b + 100, 0, 26, b + 360, FLYOVER, 26);
-		climb(b + 360, FLYOVER, 26, b + 520, FLYOVER, -14);
-		climb(b + 520, FLYOVER, -14, b + 760, 0, HANEDA_UP);
+		climb(b, 0, UP, b + 100, 0, 14);
+		climb(b + 100, 0, 14, b + 450, FLYOVER, 14);
+		climb(b + 450, FLYOVER, 14, b + 610, FLYOVER, -14);
+		climb(b + 610, FLYOVER, -14, b + 960, 0, NEAR_UP);
 		int x0 = HANEDA_X - 390;
-		int x1 = HANEDA_X - 270;
+		int x1 = x0 + 80;
+		int wide = x0 + 220;
 		int end = HANEDA_X + HANEDA_HALF + 60;
-		lay(b + 290, HANEDA_DOWN, x0, HANEDA_DOWN);
-		lay(b + 760, HANEDA_UP, x0, HANEDA_UP);
-		for (int z : new int[] {HANEDA_DOWN, HANEDA_UP}) {
-			lay(x0, z, x1, z);
-			lay(x1, z, end, z);
-		}
-		lay(x0, HANEDA_DOWN, x1, HANEDA_UP);
-		lay(x0, HANEDA_UP, x1, HANEDA_DOWN);
+		lay(b + 290, NEAR_DOWN, x0, NEAR_DOWN);
+		lay(b + 960, NEAR_UP, x0, NEAR_UP);
+		// a crossover while they are still close, then apart for the island
+		lay(x0, NEAR_DOWN, x1, NEAR_DOWN);
+		lay(x0, NEAR_UP, x1, NEAR_UP);
+		lay(x0, NEAR_DOWN, x1, NEAR_UP);
+		lay(x0, NEAR_UP, x1, NEAR_DOWN);
+		lay(x1, NEAR_DOWN, wide, HANEDA_DOWN);
+		lay(x1, NEAR_UP, wide, HANEDA_UP);
+		lay(wide, HANEDA_DOWN, end, HANEDA_DOWN);
+		lay(wide, HANEDA_UP, end, HANEDA_UP);
 		platform(AIRPORT + "/1", HANEDA_DOWN, HANEDA_X, MarkerDirection.BOTH, AIRPORT, "1", HANEDA_HALF * 2, DoorSide.RIGHT);
 		platform(AIRPORT + "/2", HANEDA_UP, HANEDA_X, MarkerDirection.BOTH, AIRPORT, "2", HANEDA_HALF * 2, DoorSide.LEFT);
 		for (int z : new int[] {HANEDA_DOWN, HANEDA_UP}) {
 			signal(z, HANEDA_X - HANEDA_HALF - 8, MarkerDirection.BACKWARD);
-			signal(z, x0 - 10, MarkerDirection.FORWARD);
 		}
-		signal(HANEDA_DOWN, b + 320, MarkerDirection.FORWARD);
-		signal(HANEDA_UP, b + 790, MarkerDirection.BACKWARD);
+		signal(NEAR_DOWN, x0 - 10, MarkerDirection.FORWARD);
+		signal(NEAR_UP, x0 - 10, MarkerDirection.FORWARD);
+		signal(NEAR_DOWN, b + 320, MarkerDirection.FORWARD);
+		signal(NEAR_UP, b + 990, MarkerDirection.BACKWARD);
 	}
 
 	/** Beyond Kawasaki: in from the down line to a siding between the two, and out onto the up line. */
 	private void siding() throws TrackException {
 		int e = centre(KAWASAKI) + THROAT;
 		lay(e, 0, e + 2, 0);
-		lay(e, 16, e + 2, 16);
-		lay(e + 2, 0, e + 46, 8);
-		lay(e + 2, 16, e + 46, 8);
-		lay(e + 46, 8, e + 440, 8);
-		marks.put("yard", depot(8, e + 420, SIDING));
-		Straight s = at(8, e + 250);
+		lay(e, UP, e + 2, UP);
+		lay(e + 2, 0, e + 46, 2);
+		lay(e + 2, UP, e + 46, 2);
+		lay(e + 46, 2, e + 440, 2);
+		marks.put("yard", depot(2, e + 420, SIDING));
+		Straight s = at(2, e + 250);
 		UUID id = UUID.randomUUID();
 		network.putMarker(new StationMarker(id, s.segment().id(), e + 250 - s.x0(), MarkerDirection.BOTH, SIDING, "1", HALF,
 				DoorSide.RIGHT, creator, 0, true));
