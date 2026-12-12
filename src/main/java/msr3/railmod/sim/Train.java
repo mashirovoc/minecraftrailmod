@@ -531,6 +531,10 @@ public final class Train {
 		}
 		// never slows harder than the emergency brake, e.g. when taking over from a driver
 		speed = Math.max(target, speed - 1.3 * dt);
+		// a signal that goes red as the train draws up to it still holds it: braking as usual would carry it past
+		if (signalSpeed <= 0 && authority.distance() >= 0.5 && speed * dt > authority.distance() - 0.5) {
+			speed = 0;
+		}
 		moveForward(speed * dt);
 		if (goal() - u <= Motion.ARRIVED && !holding) {
 			arrive(network);
@@ -637,8 +641,9 @@ public final class Train {
 	/** Called every tick with what the signals ahead allow; speeds in m/s by aspect. */
 	public void signal(SignalSystem.Authority next, double[] aspectSpeeds) {
 		if (authority.signal() != null && !authority.signal().equals(next.signal()) && authority.distance() < 1) {
-			// the signal has been passed: its speed applies up to the next one
-			sectionLimit = signalSpeed;
+			// the signal has been passed: its speed applies up to the next one. (One that went red as the train reached
+			// it lets it run on at caution to the next: a limit of nothing would hold it where it is for ever.)
+			sectionLimit = signalSpeed <= 0 && !manual && aspectSpeeds.length > 1 ? aspectSpeeds[1] : signalSpeed;
 		}
 		if (next.signal() == null) {
 			sectionLimit = Double.POSITIVE_INFINITY;

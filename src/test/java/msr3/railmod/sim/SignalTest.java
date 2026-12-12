@@ -122,6 +122,25 @@ class SignalTest {
 		assertEquals(25 / 3.6, speed, 0.6);
 	}
 
+	/** A signal that turns red just as a train reaches it stops it short; it is never carried past and left there. */
+	@Test
+	void aSignalTurningRedAtTheLastMomentStillHoldsTheTrain() {
+		Train train = train();
+		boolean red = false;
+		for (int i = 0; i < 20 * 200; i++) {
+			var result = signals.update(network, List.of(train.occupant())).get(train.formation().id());
+			// the first signal, at 400: red from the moment the train is a few metres from it and still moving
+			red |= result.signal() != null && result.distance() < 6 && result.distance() > 0 && head(train) < 400 && train.speed() > 2;
+			if (red && head(train) < 420) {
+				result = new SignalSystem.Authority(result.signal(), result.distance(), 0);
+			}
+			train.signal(result, SPEEDS);
+			train.tick(network, 0.05, 0);
+		}
+		assertTrue(red, "the train never came up to the signal at speed");
+		assertTrue(head(train) <= 400.1, "passed the red signal: " + head(train));
+	}
+
 	/** A train about to stop short of a signal does not hold the block beyond it against one that will pass. */
 	@Test
 	void aTrainStoppingBeforeASignalLeavesTheBlockBeyondItFree() {
