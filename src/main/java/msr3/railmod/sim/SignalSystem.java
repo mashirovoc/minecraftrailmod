@@ -78,6 +78,7 @@ public final class SignalSystem {
 	}
 
 	public Map<UUID, Authority> update(TrackNetwork network, List<Occupant> trains) {
+		Map<UUID, List<SignalMarker>> bySegment = bySegment(network);
 		Map<UUID, Footprint> occupied = new HashMap<>();
 		for (Occupant train : trains) {
 			occupied.put(train.id(), footprint(network, train.lookahead(),
@@ -91,7 +92,7 @@ public final class SignalSystem {
 			if (train.brakingDistance() < 0) {
 				continue;
 			}
-			var ahead = signals(network, train.lookahead(), train.u() + train.halfLength());
+			var ahead = signals(bySegment, train.lookahead(), train.u() + train.halfLength());
 			if (!ahead.isEmpty()) {
 				held.put(train.id(), footprint(network, train.lookahead(), train.u() - train.halfLength(),
 						Math.max(ahead.get(0).u(), train.u() + train.halfLength())));
@@ -101,7 +102,7 @@ public final class SignalSystem {
 		Map<UUID, Authority> result = new HashMap<>();
 		for (Occupant train : trains) {
 			double head = train.u() + train.halfLength();
-			List<Ahead> signals = signals(network, train.lookahead(), head);
+			List<Ahead> signals = signals(bySegment, train.lookahead(), head);
 			if (signals.isEmpty()) {
 				reservations.remove(train.id());
 				result.put(train.id(), Authority.NONE);
@@ -161,7 +162,7 @@ public final class SignalSystem {
 			occupied.put(train.id(), footprint(network, train.lookahead(),
 					train.u() - train.halfLength(), train.u() + train.halfLength()));
 		}
-		List<Ahead> signals = signals(network, fromSignal, 0);
+		List<Ahead> signals = signals(bySegment(network), fromSignal, 0);
 		int clear = 0;
 		while (clear < HIGH && clear < signals.size()) {
 			double to = clear + 1 < signals.size() ? signals.get(clear + 1).u()
@@ -182,13 +183,22 @@ public final class SignalSystem {
 				o.u() - o.halfLength(), o.u() + o.halfLength())));
 	}
 
-	private static List<Ahead> signals(TrackNetwork network, Route route, double from) {
+	private static Map<UUID, List<SignalMarker>> bySegment(TrackNetwork network) {
+		Map<UUID, List<SignalMarker>> map = new HashMap<>();
+		for (var marker : network.markers()) {
+			if (marker instanceof SignalMarker signal) {
+				map.computeIfAbsent(signal.segment(), k -> new ArrayList<>()).add(signal);
+			}
+		}
+		return map;
+	}
+
+	private static List<Ahead> signals(Map<UUID, List<SignalMarker>> bySegment, Route route, double from) {
 		List<Ahead> result = new ArrayList<>();
 		for (int i = 0; i < route.spans().size(); i++) {
 			Route.Span span = route.spans().get(i);
-			for (var marker : network.markers()) {
-				if (marker instanceof SignalMarker && marker.segment().equals(span.segment())
-						&& RoutePoint.allows(marker, span.forward())) {
+			for (SignalMarker marker : bySegment.getOrDefault(span.segment(), List.of())) {
+				if (RoutePoint.allows(marker, span.forward())) {
 					double d = span.forward() ? marker.s() - span.from() : span.from() - marker.s();
 					double u = route.startOf(i) + d;
 					if (d >= 0 && d <= span.length() && u >= from - 0.5) {
