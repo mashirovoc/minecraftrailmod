@@ -77,7 +77,6 @@ public final class RailClientTest implements FabricClientGameTest {
 			});
 			context.waitTicks(10);
 			command("gamemode creative @s");
-			command("time set noon");
 			command("gamerule sendCommandFeedback false");
 			command("gamerule doDaylightCycle false");
 			buildTrack();
