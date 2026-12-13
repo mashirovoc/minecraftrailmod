@@ -31,7 +31,7 @@ final class HonsenStations {
 	/** Station melodies of the pack, down then up. */
 	private static final Map<String, String[]> TUNES = Map.of("品川", new String[] {"01", "30"}, "青物横丁",
 			new String[] {"02", "29"}, "立会川", new String[] {"03", "28"}, "平和島", new String[] {"04", "27"}, "京急蒲田", new String[] {"05", "26"}, "京急川崎",
-			new String[] {"06", "25"}, "羽田空港", new String[] {"17", "17"});
+			new String[] {"06", "25"}, "羽田空港", new String[] {"dragon", "dragon"});
 	/** The tune elsewhere (and at Sengakuji, which the pack has none for). */
 	private static final String COMMON_TUNE = "32";
 	private static final List<String> ANNOUNCED = List.of("品川", "京急蒲田", "京急川崎", "羽田空港");
