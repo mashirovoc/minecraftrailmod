@@ -48,7 +48,7 @@ class HonsenTuneTest {
 			while (System.currentTimeMillis() < until) {
 				// the first half of the time each searches on its own; then all work from the best found
 				boolean together = seed != null || System.currentTimeMillis() > (began + until) / 2;
-				if (together && best.get() != null && (mine == null || best.get().result().score() < mine.result().score())) {
+				if (together && best.get() != null && (mine == null || score(best.get()) < score(mine))) {
 					mine = best.get();
 				}
 				HonsenTimetable.Plan plan = mine == null || !together && since > 60 ? scattered(random, every, kinds)
@@ -60,14 +60,14 @@ class HonsenTuneTest {
 				var result = sim.run(plan, 7200, 0.1);
 				tried++;
 				since++;
-				if (mine == null || result.score() <= mine.result().score()) {
-					if (mine == null || result.score() < mine.result().score()) {
+				if (mine == null || score(new Found(plan, result)) <= score(mine)) {
+					if (mine == null || score(new Found(plan, result)) < score(mine)) {
 						since = 0;
 					}
 					mine = new Found(plan, result);
 					Found found = mine;
 					Found was = best.get();
-					if (was == null || found.result().score() < was.result().score()) {
+					if (was == null || score(found) < score(was)) {
 						best.set(found);
 						System.out.println("TUNE " + found.result() + " after " + tried + " by " + worker);
 					}
@@ -94,6 +94,12 @@ class HonsenTuneTest {
 		}
 	}
 
+	/** How good a plan is (less is better): its lateness, and something for each local that needs the third platform. */
+	private static double score(Found found) {
+		long bay = found.plan().slots().stream().filter(slot -> slot.kind() == 0 && slot.homeSiding() == 3).count();
+		return found.result().score() + 40 * bay;
+	}
+
 	private static int time(Random random, int every) {
 		return random.nextInt(every / 10) * 10;
 	}
@@ -112,7 +118,7 @@ class HonsenTuneTest {
 	/** The stations each kind stops at between its ends. */
 	private static final int[][] STOPS = {
 			{2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13},
-			{1, 4, 8, 11},
+			{1, 4, 6, 8, 11},
 			{11},
 			{1, 4, 8, 11},
 	};

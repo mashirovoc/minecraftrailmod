@@ -69,6 +69,9 @@ public final class HonsenLayout {
 	/** Half a platform for twelve cars, and for the six of a local. */
 	private static final int HALF = 120;
 	private static final int SHORT_HALF = 60;
+	/** Tachiaigawa: the airport expresses stop there too, eight cars. */
+	private static final int TACHIAIGAWA = 6;
+	private static final int EIGHT_HALF = 80;
 	/** Where expresses stop (sengakuji, shinagawa, aomono-yokocho, heiwajima, kamata, kawasaki): twelve cars long. */
 	private static final int[] LONG = {SENGAKUJI, SHINAGAWA, 4, 8, KAMATA, KAWASAKI};
 
@@ -101,7 +104,7 @@ public final class HonsenLayout {
 				return HALF;
 			}
 		}
-		return SHORT_HALF;
+		return station == TACHIAIGAWA ? EIGHT_HALF : SHORT_HALF;
 	}
 
 	private static boolean four(int station) {
@@ -390,8 +393,8 @@ public final class HonsenLayout {
 		String station = NAMES[i];
 		String key = station + "/" + number;
 		platform(key + "/mid", z, centre(i) + way * MIDDLE, direction, station, number, half(i) * 2, doors);
-		if (half(i) == HALF) {
-			platform(key, z, centre(i) + way * HALF, direction, station, number, HALF * 2, doors);
+		if (half(i) > SHORT_HALF) {
+			platform(key, z, centre(i) + way * half(i), direction, station, number, half(i) * 2, doors);
 		} else {
 			marks.put(key, marks.get(key + "/mid"));
 		}

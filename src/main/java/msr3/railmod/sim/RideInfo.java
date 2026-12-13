@@ -1,0 +1,78 @@
+package msr3.railmod.sim;
+
+import msr3.railmod.net.RideInfoPayload;
+import msr3.railmod.schedule.Departure;
+import msr3.railmod.schedule.Service;
+import msr3.railmod.schedule.Stop;
+import msr3.railmod.station.StationInfo;
+import msr3.railmod.track.NetworkData;
+import msr3.railmod.track.StationMarker;
+
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
+
+/** What to tell those riding a train about it, worked out from the timetable. */
+final class RideInfo {
+	private RideInfo() {
+	}
+
+	/** Null if the train is on no trip of the timetable. 'carries' are the other formations coupled into it. */
+	static RideInfoPayload of(NetworkData data, Train train, UUID formation, Set<UUID> carries) {
+		var network = data.network();
+		if (!(network.marker(train.currentStop()) instanceof StationMarker next)) {
+			return null;
+		}
+		double now = TrainManager.clock().at(Instant.now()).seconds();
+		// the trip it is on: the latest of its own to have set out that still has this stop on its way
+		Service service = null;
+		Departure trip = null;
+		int at = -1;
+		for (Service candidate : data.services().values()) {
+			List<Stop> stops = candidate.stops().stream().filter(s -> !s.pass()).toList();
+			for (Departure departure : candidate.departures()) {
+				if (!departure.formation().equals(formation) || departure.time() > now + 120
+						|| trip != null && departure.time() <= trip.time()) {
+					continue;
+				}
+				for (int i = 0; i < stops.size(); i++) {
+					if (network.marker(stops.get(i).platform()) instanceof StationMarker s && s.station().equals(next.station())
+							&& s.platform().equals(next.platform())) {
+						service = candidate;
+						trip = departure;
+						at = i;
+						break;
+					}
+				}
+			}
+		}
+		if (service == null) {
+			return null;
+		}
+		List<String> names = new ArrayList<>();
+		if (!service.deadhead()) {
+			List<Stop> stops = service.stops().stream().filter(s -> !s.pass()).toList();
+			for (int i = at; i < stops.size(); i++) {
+				if (network.marker(stops.get(i).platform()) instanceof StationMarker s && !s.stabling()) {
+					names.add(s.station());
+				}
+			}
+		}
+		String destination = StationInfo.destination(data, service.stops());
+		for (Service other : data.services().values()) {
+			for (Departure half : other.departures()) {
+				if (half.with().equals(trip.id()) && carries.contains(half.formation())) {
+					String end = StationInfo.destination(data, other.stops());
+					if (!end.isEmpty() && !destination.contains(end)) {
+						destination += "・" + end;
+					}
+				}
+			}
+		}
+		boolean standing = train.phase() == Train.Phase.DOORS_OPEN || train.phase() == Train.Phase.DOORS_CLOSING;
+		return new RideInfoPayload(service.deadhead() ? "回送" : service.type(), service.typeColor(),
+				service.deadhead() ? "" : destination, standing, names);
+	}
+}

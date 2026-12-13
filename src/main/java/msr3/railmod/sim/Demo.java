@@ -530,7 +530,7 @@ public final class Demo {
 				.filter(d -> clock.normalize(d.time()) == d.time()).toList()));
 		data.setDirty();
 		RailNetworking.sync(player);
-		player.sendSystemMessage(Component.literal("普通・急行・快特・特急を" + every / 60 + "分間隔で運転中(起動のたびに作り直します)。特急の増結は未対応です"));
+		player.sendSystemMessage(Component.literal("普通・急行・快特・特急を" + every / 60 + "分間隔で運転中(起動のたびに作り直します)。特急は品川～京急蒲田が12両です"));
 	}
 
 	/**

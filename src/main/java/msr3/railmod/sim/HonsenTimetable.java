@@ -70,9 +70,9 @@ public final class HonsenTimetable {
 		String haneda = HonsenLayout.AIRPORT + "/1";
 
 		String[] expressDown = concat(new String[] {NAMES[0] + "/1"}, route(true, shinagawa, NAMES[shinagawa] + "/1", kamata,
-				NAMES[kamata] + "/2", Map.of(4, "/1", 8, "/2")), new String[] {haneda});
+				NAMES[kamata] + "/2", Map.of(4, "/1", 6, "/1", 8, "/2")), new String[] {haneda});
 		String[] expressUp = concat(new String[] {haneda}, route(false, kamata, NAMES[kamata] + "/3", shinagawa,
-				NAMES[shinagawa] + "/2", Map.of(4, "/2", 8, "/3")), new String[] {NAMES[0] + "/1"});
+				NAMES[shinagawa] + "/2", Map.of(4, "/2", 6, "/2", 8, "/3")), new String[] {NAMES[0] + "/1"});
 
 		String[] rapidDown = route(true, shinagawa, NAMES[shinagawa] + "/1", kawasaki, NAMES[kawasaki] + "/2",
 				Map.of(kamata, "/2"));
@@ -195,11 +195,11 @@ public final class HonsenTimetable {
 	 */
 	static final int[][] TIMES = {
 			{720},
-			{0, 215, 655, 135, 105, 170, 45, 105, 105, 3, 2, 1, 9, 35, 1, 5, 20, 1, 4, 20, 0, 6, 75, 1, 3, 35, 1, 11, 10, 1, 6, 20},
-			{0, 0, 400, 0, 75, 75, 170, 135, 75, 3, 2, 0, 10, 20, 0, 13, 10, 1, 7, 35, 0, 12, 75, 0, 5, 75, 0, 4, 10},
-			{1, 695, 405, 0, 0, 0, 0, 0, 0, 1, 2, 0, 8, 75, 0, 11, 20, 0, 4, 75, 1, 11, 75, 1, 8, 75, 1, 1, 50},
+			{0, 215, 655, 135, 105, 170, 45, 105, 105, 1, 2, 1, 9, 35, 1, 5, 20, 1, 4, 20, 0, 6, 75, 1, 3, 35, 1, 11, 10, 1, 6, 20},
+			{0, 0, 400, 0, 75, 75, 170, 135, 75, 2, 2, 0, 10, 20, 0, 13, 10, 1, 7, 35, 0, 12, 75, 0, 5, 75, 0, 4, 10},
+			{1, 655, 365, 0, 0, 0, 0, 0, 0, 1, 1, 0, 8, 75, 0, 11, 20, 0, 4, 75, 1, 11, 75, 1, 8, 75, 1, 1, 20},
 			{2, 510, 85, 0, 0, 0, 0, 0, 0, 1, 2, 0, 11, 75, 1, 11, 75},
-			{3, 490, 375, 0, 0, 0, 0, 0, 0, 1, 1, 0, 11, 75, 1, 1, 75, 0, 1, 20, 0, 4, 50},
+			{3, 450, 335, 0, 0, 0, 0, 0, 0, 1, 1, 0, 11, 75, 1, 1, 75, 0, 1, 20, 0, 4, 50, 1, 4, 50},
 	};
 
 	/** Seconds to empty a train before it draws out to a siding, to fill it again after, and the least wait there. */

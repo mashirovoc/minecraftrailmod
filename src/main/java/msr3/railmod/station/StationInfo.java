@@ -339,7 +339,7 @@ public final class StationInfo {
 	}
 
 	/** Where a route is said to go: the last station it stops at, sidings and depots left out; "" if there is none. */
-	private static String destination(NetworkData data, List<Stop> stops) {
+	public static String destination(NetworkData data, List<Stop> stops) {
 		for (int i = stops.size() - 1; i >= 0; i--) {
 			if (!stops.get(i).pass() && data.network().marker(stops.get(i).platform()) instanceof StationMarker s && !s.stabling()) {
 				return s.station();

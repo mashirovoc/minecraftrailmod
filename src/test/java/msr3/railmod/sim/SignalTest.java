@@ -122,6 +122,23 @@ class SignalTest {
 		assertEquals(25 / 3.6, speed, 0.6);
 	}
 
+	/** Two tracks crossing on the level with no switch between them: each knows of the other. */
+	@Test
+	void aCrossingIsFound() throws TrackException {
+		TrackNetwork crossed = new TrackNetwork();
+		var one = crossed.connect(new Anchor(Anchor.Kind.FREE, new Vec(0, 0, 0), EAST, null),
+				new Anchor(Anchor.Kind.FREE, new Vec(80, 0, 4), EAST, null), new TrackLimits(20, 60));
+		var two = crossed.connect(new Anchor(Anchor.Kind.FREE, new Vec(0, 0, 4), EAST, null),
+				new Anchor(Anchor.Kind.FREE, new Vec(80, 0, 0), EAST, null), new TrackLimits(20, 60));
+		// and a track alongside, which crosses nothing
+		var beside = crossed.connect(new Anchor(Anchor.Kind.FREE, new Vec(0, 0, 8), EAST, null),
+				new Anchor(Anchor.Kind.FREE, new Vec(80, 0, 8), EAST, null), new TrackLimits(20, 60));
+		var found = SignalSystem.crossings(crossed);
+		assertEquals(40, found.get(one.id()).get(0).here(), 1.5);
+		assertEquals(two.id(), found.get(one.id()).get(0).other());
+		assertEquals(null, found.get(beside.id()));
+	}
+
 	/** With its starting signal at stop close ahead, a train waits at the platform with its doors open. */
 	@Test
 	void aTrainWaitsWithDoorsOpenForItsStartingSignal() {

@@ -35,6 +35,7 @@ public final class RailNetworking {
 		PayloadTypeRegistry.playC2S().register(DriveInputPayload.TYPE, DriveInputPayload.CODEC);
 		PayloadTypeRegistry.playS2C().register(DriveStatePayload.TYPE, DriveStatePayload.CODEC);
 		PayloadTypeRegistry.playS2C().register(SignalPayload.TYPE, SignalPayload.CODEC);
+		PayloadTypeRegistry.playS2C().register(RideInfoPayload.TYPE, RideInfoPayload.CODEC);
 		PayloadTypeRegistry.playS2C().register(ReloadPayload.TYPE, ReloadPayload.CODEC);
 		PayloadTypeRegistry.playS2C().register(HornPayload.TYPE, HornPayload.CODEC);
 		PayloadTypeRegistry.playC2S().register(RailStylePayload.TYPE, RailStylePayload.CODEC);

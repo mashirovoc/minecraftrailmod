@@ -45,8 +45,113 @@ public final class SignalSystem {
 	private record Piece(UUID segment, double low, double high) {
 	}
 
-	private record Footprint(List<Piece> pieces, Set<UUID> junctions) {
+	/** Where one piece of track crosses another on the level without joining it: how far along each. */
+	record Crossing(double here, UUID other, double there) {
+	}
+
+	/** Half a train's width and a little, along the track: how near a crossing counts as on it. */
+	private static final double FOULS = 2.5;
+
+	private record Laid(int shape, Map<UUID, List<Crossing>> crossings) {
+	}
+
+	private static final Map<TrackNetwork, Laid> LAID = new java.util.WeakHashMap<>();
+
+	/** The level crossings of the network, worked out again only when its track has changed. */
+	static synchronized Map<UUID, List<Crossing>> crossings(TrackNetwork network) {
+		int shape = network.segments().size();
+		for (TrackSegment segment : network.segments()) {
+			shape = 31 * shape + segment.id().hashCode();
+		}
+		Laid known = LAID.get(network);
+		if (known != null && known.shape() == shape) {
+			return known.crossings();
+		}
+		record Run(TrackSegment segment, double[] x, double[] y, double[] z, double step, double[] box) {
+		}
+		List<Run> runs = new ArrayList<>();
+		for (TrackSegment segment : network.segments()) {
+			var curve = network.curve(segment.id());
+			int n = Math.max(2, (int) Math.ceil(curve.length()) + 1);
+			double step = curve.length() / (n - 1);
+			double[] x = new double[n];
+			double[] y = new double[n];
+			double[] z = new double[n];
+			double[] box = {1e18, 1e18, -1e18, -1e18};
+			for (int i = 0; i < n; i++) {
+				var p = curve.position(Math.min(curve.length(), i * step));
+				x[i] = p.x();
+				y[i] = p.y();
+				z[i] = p.z();
+				box[0] = Math.min(box[0], p.x());
+				box[1] = Math.min(box[1], p.z());
+				box[2] = Math.max(box[2], p.x());
+				box[3] = Math.max(box[3], p.z());
+			}
+			runs.add(new Run(segment, x, y, z, step, box));
+		}
+		Map<UUID, List<Crossing>> found = new HashMap<>();
+		for (int i = 0; i < runs.size(); i++) {
+			Run a = runs.get(i);
+			for (int j = i + 1; j < runs.size(); j++) {
+				Run b = runs.get(j);
+				var s = a.segment();
+				var t = b.segment();
+				// pieces that join are dealt with by the switch between them
+				if (s.a().equals(t.a()) || s.a().equals(t.b()) || s.b().equals(t.a()) || s.b().equals(t.b())
+						|| a.box()[0] > b.box()[2] || b.box()[0] > a.box()[2] || a.box()[1] > b.box()[3] || b.box()[1] > a.box()[3]) {
+					continue;
+				}
+				int bestA = -1;
+				int bestB = -1;
+				double best = 0.9;
+				for (int p = 0; p < a.x().length; p++) {
+					for (int q = 0; q < b.x().length; q++) {
+						double d = Math.abs(a.x()[p] - b.x()[q]) < best && Math.abs(a.z()[p] - b.z()[q]) < best
+								? Math.hypot(a.x()[p] - b.x()[q], a.z()[p] - b.z()[q]) : best;
+						if (d < best && Math.abs(a.y()[p] - b.y()[q]) < 3) {
+							best = d;
+							bestA = p;
+							bestB = q;
+						}
+					}
+				}
+				// a crossing goes from one side to the other; tracks that only draw together and apart do not
+				if (bestA < 0 || bestA == 0 || bestA == a.x().length - 1) {
+					continue;
+				}
+				double tx = a.x()[bestA + 1] - a.x()[bestA - 1];
+				double tz = a.z()[bestA + 1] - a.z()[bestA - 1];
+				int before = Math.max(0, bestB - 6);
+				int after = Math.min(b.x().length - 1, bestB + 6);
+				double one = tx * (b.z()[before] - a.z()[bestA]) - tz * (b.x()[before] - a.x()[bestA]);
+				double two = tx * (b.z()[after] - a.z()[bestA]) - tz * (b.x()[after] - a.x()[bestA]);
+				if (one * two < 0) {
+					double here = bestA * a.step();
+					double there = bestB * b.step();
+					found.computeIfAbsent(s.id(), k -> new ArrayList<>()).add(new Crossing(here, t.id(), there));
+					found.computeIfAbsent(t.id(), k -> new ArrayList<>()).add(new Crossing(there, s.id(), here));
+				}
+			}
+		}
+		LAID.put(network, new Laid(shape, found));
+		return found;
+	}
+
+	private record Footprint(List<Piece> pieces, Set<UUID> junctions, Map<UUID, List<Crossing>> crossings) {
 		boolean conflicts(Footprint other) {
+			for (Piece a : pieces) {
+				for (Crossing crossing : crossings.getOrDefault(a.segment(), List.of())) {
+					if (crossing.here() >= a.low() - FOULS && crossing.here() <= a.high() + FOULS) {
+						for (Piece b : other.pieces) {
+							if (b.segment().equals(crossing.other()) && crossing.there() >= b.low() - FOULS
+									&& crossing.there() <= b.high() + FOULS) {
+								return true;
+							}
+						}
+					}
+				}
+			}
 			for (Piece a : pieces) {
 				for (Piece b : other.pieces) {
 					if (a.segment().equals(b.segment()) && Math.min(a.high(), b.high())
@@ -237,6 +342,6 @@ public final class SignalSystem {
 				}
 			}
 		}
-		return new Footprint(pieces, junctions);
+		return new Footprint(pieces, junctions, crossings(network));
 	}
 }

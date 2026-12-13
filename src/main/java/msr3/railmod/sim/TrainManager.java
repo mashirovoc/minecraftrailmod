@@ -361,7 +361,7 @@ public final class TrainManager {
 				}
 				if (!there && (siding || !coming)) {
 					// (just beyond the lead a departure is begun with, so that it goes almost as soon as the train stands)
-					train.holdDepartureUntil(now() + 9);
+					train.holdForTrain(now() + 9);
 				} else if (there) {
 					// the train it joins is standing here: it waits for this set, which is now on its way
 					onto.train.await(true);
@@ -537,6 +537,9 @@ public final class TrainManager {
 		}
 		couple(level, network);
 		changeSets(level, network);
+		if (level.getServer().getTickCount() % 20 == 0) {
+			tellRiders(level);
+		}
 		// back in the depot: the cars stay and wait there
 		for (UUID id : finished) {
 			// a coupled set goes in as its own cars only
@@ -553,6 +556,25 @@ public final class TrainManager {
 				of(level).get(id).placedAt = network.marker(formation.depot());
 			} else {
 				recall(level, id);
+			}
+		}
+	}
+
+	/** Tells each player who rides a train what train it is. */
+	private static void tellRiders(ServerLevel level) {
+		for (ServerPlayer player : level.players()) {
+			if (!(player.getVehicle() instanceof CarEntity car)) {
+				continue;
+			}
+			for (var entry : of(level).entrySet()) {
+				Running running = entry.getValue();
+				if (java.util.Arrays.asList(running.cars).contains(car)) {
+					var info = RideInfo.of(NetworkData.get(level), running.train, entry.getKey(), running.carries);
+					if (info != null) {
+						ServerPlayNetworking.send(player, info);
+					}
+					break;
+				}
 			}
 		}
 	}

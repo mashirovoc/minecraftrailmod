@@ -785,6 +785,16 @@ public final class Train {
 		return Double.NaN;
 	}
 
+	/** The departure put off while another train is waited for: when it will be is not known. */
+	public void holdForTrain(double epoch) {
+		holdDepartureUntil(epoch);
+		waitsFor = calls.isEmpty() || index < 1 ? Double.NaN : calls.get(index - 1).departure();
+	}
+
+	private int heldAt = -1;
+	private double plannedBeforeHold;
+	private double waitsFor = Double.NaN;
+
 	/** Metres still to run to the stop being approached. */
 	public double distanceToStop() {
 		return goal() - u;
@@ -836,7 +846,8 @@ public final class Train {
 	 * there: the planned departure, where there is one.
 	 */
 	public String visit() {
-		double planned = plannedDeparture();
+		// (the time first planned: holding a train back does not make its stay a new one)
+		double planned = heldAt == index ? plannedBeforeHold : plannedDeparture();
 		return Double.isNaN(planned) ? "n" + index + "@" + System.identityHashCode(this) : Long.toString(Math.round(planned));
 	}
 
@@ -854,6 +865,10 @@ public final class Train {
 	public void holdDepartureUntil(double epoch) {
 		if (phase != Phase.DOORS_OPEN || index < 1) {
 			return;
+		}
+		if (heldAt != index) {
+			heldAt = index;
+			plannedBeforeHold = plannedDeparture();
 		}
 		Call call = calls.get(index - 1);
 		if (Double.isNaN(call.departure()) || call.departure() < epoch) {
@@ -913,6 +928,9 @@ public final class Train {
 			return Double.NaN;
 		}
 		double planned = index == 0 ? Double.NaN : calls.get(index - 1).departure();
+		if (planned == waitsFor) {
+			return Double.NaN;
+		}
 		double scheduled = Double.isNaN(planned) ? 0 : planned - now - CLOSING_SECONDS - RELEASE_SECONDS;
 		return Math.max(0, Math.max(scheduled, Math.max(timer - CLOSING_SECONDS, DOOR_DELAY + MIN_OPEN_SECONDS - waited)));
 	}

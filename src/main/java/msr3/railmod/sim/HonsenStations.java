@@ -30,7 +30,7 @@ import java.util.Map;
 final class HonsenStations {
 	/** Station melodies of the pack, down then up. */
 	private static final Map<String, String[]> TUNES = Map.of("品川", new String[] {"01", "30"}, "青物横丁",
-			new String[] {"02", "29"}, "平和島", new String[] {"04", "27"}, "京急蒲田", new String[] {"05", "26"}, "京急川崎",
+			new String[] {"02", "29"}, "立会川", new String[] {"03", "28"}, "平和島", new String[] {"04", "27"}, "京急蒲田", new String[] {"05", "26"}, "京急川崎",
 			new String[] {"06", "25"}, "羽田空港", new String[] {"17", "17"});
 	/** The tune elsewhere (and at Sengakuji, which the pack has none for). */
 	private static final String COMMON_TUNE = "32";
@@ -153,7 +153,8 @@ final class HonsenStations {
 		CompoundTag config = new CompoundTag();
 		put(config, "approach", down ? "53" : "52");
 		put(config, "approachMelody", tunes == null ? COMMON_TUNE : tunes[down ? 0 : 1]);
-		put(config, "departMelody", "bell1");
+		// each platform of a station has its own bell: 1, 2, 3 in turn, and 4 the first again
+		put(config, "departMelody", "bell" + (Math.floorMod(Integer.parseInt(side.platform()) - 1, 3) + 1));
 		if (ANNOUNCED.contains(side.station())) {
 			put(config, "depart", "50");
 		} else {
