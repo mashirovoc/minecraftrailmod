@@ -152,7 +152,9 @@ final class HonsenStations {
 		String[] tunes = TUNES.get(side.station());
 		CompoundTag config = new CompoundTag();
 		put(config, "approach", down ? "53" : "52");
-		put(config, "approachMelody", tunes == null ? COMMON_TUNE : tunes[down ? 0 : 1]);
+		// the bay of Shinagawa has a tune of its own: "LIFE" (the pack has it as that of Shin-Zushi)
+		boolean bay = side.station().equals("品川") && side.platform().equals("3");
+		put(config, "approachMelody", bay ? "16" : tunes == null ? COMMON_TUNE : tunes[down ? 0 : 1]);
 		// each platform of a station has its own bell: 1, 2, 3 in turn, and 4 the first again
 		put(config, "departMelody", "bell" + (Math.floorMod(Integer.parseInt(side.platform()) - 1, 3) + 1));
 		if (ANNOUNCED.contains(side.station())) {
