@@ -14,7 +14,7 @@ import java.util.UUID;
 /** Per-player tool settings. Not saved: they reset when the player leaves. */
 public final class ToolSessions {
 	public enum EditMode {
-		DELETE, SPLIT, MOVE
+		DELETE, SPLIT, MOVE, CANT
 	}
 
 	static final class Session {

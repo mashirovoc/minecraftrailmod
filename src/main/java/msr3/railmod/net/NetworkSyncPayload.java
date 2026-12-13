@@ -29,7 +29,7 @@ public record NetworkSyncPayload(boolean reset, double minRadius, double maxGrad
 				buf.readList(b -> new TrackNode(b.readUUID(), readVec(b), readVec(b))),
 				buf.readList(b -> new TrackSegment(b.readUUID(),
 						b.readUUID(), b.readByte(), b.readDouble(),
-						b.readUUID(), b.readByte(), b.readDouble(), b.readUtf(64))),
+						b.readUUID(), b.readByte(), b.readDouble(), b.readUtf(64), b.readVarInt() - 1)),
 				buf.readList(MarkerCodec::read));
 	}
 
@@ -52,6 +52,7 @@ public record NetworkSyncPayload(boolean reset, double minRadius, double maxGrad
 			b.writeByte(s.sideB());
 			b.writeDouble(s.handleB());
 			b.writeUtf(s.rail(), 64);
+			b.writeVarInt(s.cant() + 1);
 		});
 		buf.writeCollection(markers, MarkerCodec::write);
 	}

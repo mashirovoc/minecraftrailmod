@@ -125,4 +125,19 @@ class TrackNetworkTest {
 				() -> network.connect(end, free(150, 0, 0, EAST), LIMITS, RailStyle.NARROW)).error());
 		network.connect(end, free(150, 0, 0, EAST), LIMITS, RailStyle.STANDARD);
 	}
+
+	@Test
+	void cantIsAutomaticUntilSetAndKeptWhenSet() {
+		var network = new TrackNetwork();
+		var a = new TrackNode(java.util.UUID.randomUUID(), new Vec(0, 0, 0), new Vec(1, 0, 0));
+		var b = new TrackNode(java.util.UUID.randomUUID(), new Vec(100, 0, 0), new Vec(1, 0, 0));
+		network.putNode(a);
+		network.putNode(b);
+		var segment = new TrackSegment(java.util.UUID.randomUUID(), a.id(), 1, 33, b.id(), -1, 33, RailStyle.STANDARD);
+		network.putSegment(segment);
+		assertEquals(151, network.cantMm(segment));
+		assertTrue(network.cantAccel(segment.id()) > 0.9);
+		network.putSegment(segment.withCant(0));
+		assertEquals(0, network.cantAccel(segment.id()), 1e-9);
+	}
 }

@@ -483,7 +483,16 @@ public final class Train {
 
 	/** How the cars are set up for the trip being run. */
 	public CarState state() {
-		return calls.isEmpty() ? CarState.UNSET : calls.get(Math.max(0, Math.min(index, calls.size() - 1))).state();
+		if (calls.isEmpty()) {
+			return CarState.UNSET;
+		}
+		int at = Math.max(0, Math.min(index, calls.size() - 1));
+		// a call where it turns back is that of the next trip (it has a least wait): on the way there the train is
+		// still the one it has been, and changes its signs and lights once it stands
+		if (at > 0 && phase == Phase.RUNNING && !Double.isNaN(calls.get(at).minWait())) {
+			at--;
+		}
+		return calls.get(at).state();
 	}
 
 	/**

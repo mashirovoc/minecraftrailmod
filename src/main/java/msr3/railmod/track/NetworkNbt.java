@@ -22,7 +22,8 @@ public final class NetworkNbt {
 			CompoundTag t = (CompoundTag) entry;
 			network.putSegment(new TrackSegment(t.getUUID("id"),
 					t.getUUID("a"), t.getInt("sideA"), t.getDouble("handleA"),
-					t.getUUID("b"), t.getInt("sideB"), t.getDouble("handleB"), t.getString("rail")));
+					t.getUUID("b"), t.getInt("sideB"), t.getDouble("handleB"), t.getString("rail"),
+					t.contains("cant") ? t.getInt("cant") : TrackSegment.AUTO));
 		}
 		for (Tag entry : tag.getList("speedMarkers", Tag.TAG_COMPOUND)) {
 			CompoundTag t = (CompoundTag) entry;
@@ -98,6 +99,7 @@ public final class NetworkNbt {
 			t.putInt("sideB", segment.sideB());
 			t.putDouble("handleB", segment.handleB());
 			t.putString("rail", segment.rail());
+			t.putInt("cant", segment.cant());
 			segments.add(t);
 		}
 		tag.put("segments", segments);

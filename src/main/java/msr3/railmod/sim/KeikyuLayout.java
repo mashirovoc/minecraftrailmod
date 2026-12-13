@@ -162,10 +162,16 @@ public final class KeikyuLayout {
 		int stay = -1;
 		int expressUp = 0;
 		int slack = 0;
+		// the express need not pass the waiting local exactly in the middle of its wait: a little before or after
+		// will do, where the running times leave no other way
+		for (int shift : new int[] {0, -15, 15, -30, 30}) {
+		if (stay >= 0) {
+			break;
+		}
 		for (int local3 = 120; local3 <= ROUND - downRun - upRun - 120; local3 += 10) {
 			for (int k = 0; k < 2; k++) {
 				int local1 = ROUND - downRun - upRun - local3;
-				int leave = downRun + local3 + u.get(1).arrive() + LOCAL_WAIT / 2 - passAfterUp + k * LOCAL_EVERY;
+				int leave = downRun + local3 + u.get(1).arrive() + LOCAL_WAIT / 2 + shift - passAfterUp + k * LOCAL_EVERY;
 				int fast3 = Math.floorMod(leave - expressDown - fastDownRun, EXPRESS_EVERY);
 				int fast1 = EXPRESS_EVERY - fastDownRun - fastUpRun - fast3;
 				// a local must have left before the next one arrives at the same platform
@@ -177,6 +183,7 @@ public final class KeikyuLayout {
 					expressUp = expressDown + fastDownRun + fast3;
 				}
 			}
+		}
 		}
 		if (stay < 0) {
 			throw new IllegalStateException("No timetable fits: runs " + downRun + "/" + upRun + ", express "

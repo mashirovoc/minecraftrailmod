@@ -30,25 +30,30 @@ final class RideInfo {
 		Service service = null;
 		Departure trip = null;
 		int at = -1;
+		boolean standing = train.phase() == Train.Phase.DOORS_OPEN || train.phase() == Train.Phase.DOORS_CLOSING;
+		// a trip that only begins at the next stop is not the one being run on the way there
+		boolean begun = false;
 		for (Service candidate : data.services().values()) {
 			List<Stop> stops = candidate.stops().stream().filter(s -> !s.pass()).toList();
 			for (Departure departure : candidate.departures()) {
-				if (!departure.formation().equals(formation) || departure.time() > now + 120
-						|| trip != null && departure.time() <= trip.time()) {
+				if (!departure.formation().equals(formation) || departure.time() > now + 120) {
 					continue;
 				}
 				for (int i = 0; i < stops.size(); i++) {
 					if (network.marker(stops.get(i).platform()) instanceof StationMarker s && s.station().equals(next.station())
 							&& s.platform().equals(next.platform())) {
-						service = candidate;
-						trip = departure;
-						at = i;
+						boolean under = i > 0 || standing;
+						if (trip == null || under && !begun || under == begun && departure.time() > trip.time()) {
+							service = candidate;
+							trip = departure;
+							at = i;
+							begun = under;
+						}
 						break;
 					}
 				}
 			}
 		}
-		boolean standing = train.phase() == Train.Phase.DOORS_OPEN || train.phase() == Train.Phase.DOORS_CLOSING;
 		int late = (int) Math.max(0, Math.round(train.delay()));
 		if (service == null) {
 			return new RideInfoPayload("", 0, "", standing, List.of(next.station()), next.platform(), late);

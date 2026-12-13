@@ -77,6 +77,50 @@ public final class TrackNetwork {
 		return segments.values().stream().filter(s -> s.a().equals(nodeId) || s.b().equals(nodeId)).toList();
 	}
 
+	/**
+	 * The cant of a segment in mm. Laid as it suits: on plain line a little over a tenth of the gauge (150 mm on
+	 * standard gauge), and on the pieces of a switch much less, as points are hardly canted.
+	 */
+	public int cantMm(TrackSegment segment) {
+		if (segment.cant() >= 0) {
+			return segment.cant();
+		}
+		boolean points = branches(segment, segment.a(), segment.sideA()) || branches(segment, segment.b(), segment.sideB());
+		return (int) Math.round(RailStyle.gaugeMm(segment.rail()) * (points ? 0.04 : 0.105));
+	}
+
+	private boolean branches(TrackSegment segment, UUID node, int side) {
+		for (TrackSegment other : segments.values()) {
+			if (!other.id().equals(segment.id()) && (other.a().equals(node) && other.sideA() == side
+					|| other.b().equals(node) && other.sideB() == side)) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/** The sideways acceleration the cant takes up on each segment (m/s²), worked out once per shape of the track. */
+	public double cantAccel(UUID segmentId) {
+		Map<UUID, Double> all = derivedCant();
+		return all.getOrDefault(segmentId, 0.0);
+	}
+
+	private Map<UUID, Double> cants;
+	private int cantsAt = -1;
+
+	private synchronized Map<UUID, Double> derivedCant() {
+		if (cantsAt != shape) {
+			Map<UUID, Double> all = new java.util.HashMap<>();
+			for (TrackSegment segment : segments.values()) {
+				// the rails bear some 70 mm further apart than the gauge between them
+				all.put(segment.id(), 9.81 * cantMm(segment) / (RailStyle.gaugeMm(segment.rail()) + 70.0));
+			}
+			cants = all;
+			cantsAt = shape;
+		}
+		return cants;
+	}
+
 	// loading only: no validation
 	public void putNode(TrackNode node) {
 		nodes.put(node.id(), node);
@@ -240,9 +284,9 @@ public final class TrackNetwork {
 		TrackNode node = new TrackNode(UUID.randomUUID(), middle, p123.sub(p012).normalize());
 		putNode(node);
 		TrackSegment first = new TrackSegment(UUID.randomUUID(), old.a(), old.sideA(), old.handleA() * t,
-				node.id(), -1, middle.distance(p012), old.rail());
+				node.id(), -1, middle.distance(p012), old.rail(), old.cant());
 		TrackSegment second = new TrackSegment(UUID.randomUUID(), node.id(), 1, middle.distance(p123),
-				old.b(), old.sideB(), old.handleB() * (1 - t), old.rail());
+				old.b(), old.sideB(), old.handleB() * (1 - t), old.rail(), old.cant());
 		putSegment(first);
 		putSegment(second);
 
@@ -280,7 +324,7 @@ public final class TrackNetwork {
 			TrackNode newB = segment.b().equals(nodeId) ? moved : oldB;
 			double scale = newA.position().distance(newB.position()) / oldA.position().distance(oldB.position());
 			TrackSegment next = new TrackSegment(segment.id(), segment.a(), segment.sideA(), segment.handleA() * scale,
-					segment.b(), segment.sideB(), segment.handleB() * scale, segment.rail());
+					segment.b(), segment.sideB(), segment.handleB() * scale, segment.rail(), segment.cant());
 			TrackCurve curve = next.curve(newA, newB);
 			if (newA.position().distance(newB.position()) < TrackPlanner.MIN_LENGTH) {
 				throw new TrackException(TrackError.TOO_SHORT);

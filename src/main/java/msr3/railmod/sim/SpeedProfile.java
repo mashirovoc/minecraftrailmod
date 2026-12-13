@@ -34,7 +34,7 @@ public final class SpeedProfile {
 		double[] track = new double[count + 1 + 2 * reach];
 		for (int i = 0; i < track.length; i++) {
 			double x = (i - reach) * step;
-			track[i] = Math.min(vehicle.maxSpeed(), Math.sqrt(lateralAccel * route.radius(x)));
+			track[i] = Math.min(vehicle.maxSpeed(), Math.sqrt((lateralAccel + network.cantAccel(route.point(x).segment())) * route.radius(x)));
 		}
 		applyMarkers(network, route, track, reach, step);
 

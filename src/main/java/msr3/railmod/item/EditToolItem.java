@@ -15,8 +15,11 @@ import net.minecraft.server.level.ServerPlayer;
 
 import java.util.Locale;
 
-/** Sneak-click switches between delete, split and move. */
+/** Sneak-click switches between delete, split, move and cant. */
 public final class EditToolItem extends RailToolItem {
+	/** What a click on track gives it in turn, in mm; then back to what suits it. */
+	private static final int[] CANTS = {0, 50, 100, 150};
+
 	public EditToolItem(Properties properties) {
 		super(properties);
 	}
@@ -55,6 +58,21 @@ public final class EditToolItem extends RailToolItem {
 				if (hit != null) {
 					network.split(hit.segment(), hit.s());
 					message(player, "msr3railmod.tool.track_split");
+					return true;
+				}
+			}
+			case CANT -> {
+				TrackNetwork.Hit hit = network.nearestSegment(aim, 1.5);
+				if (hit != null) {
+					var segment = network.segment(hit.segment());
+					int next = 0;
+					while (next < CANTS.length && CANTS[next] <= segment.cant()) {
+						next++;
+					}
+					var changed = segment.withCant(next < CANTS.length ? CANTS[next] : msr3.railmod.track.TrackSegment.AUTO);
+					network.putSegment(changed);
+					message(player, changed.cant() < 0 ? "msr3railmod.tool.cant_auto" : "msr3railmod.tool.cant",
+							network.cantMm(changed));
 					return true;
 				}
 			}
