@@ -160,13 +160,24 @@ final class Displays {
 	}
 
 	/** One train on the LED board. */
+	/** A destination on a board: two of them (a train that divides) one above the other, so that neither is cut short. */
+	private static void destination(PanelDraw p, String text, double x, double y, double size, double width) {
+		int at = text.indexOf('・');
+		if (at < 0) {
+			p.fitted(text, x, y, size, width, 0xFFFFFFFF, PanelDraw.CENTER);
+			return;
+		}
+		p.fitted(text.substring(0, at), x, y - 2, 1.45, width, 0xFFFFFFFF, PanelDraw.CENTER);
+		p.fitted(text.substring(at + 1), x, y + 11, 1.45, width, 0xFFFFFFFF, PanelDraw.CENTER);
+	}
+
 	private static void ledRow(PanelDraw p, CompoundTag info, CompoundTag row, int place, double y) {
 		boolean several = info.getBoolean("several");
 		p.fitted(several ? row.getString("platform") + "番" : place == 0 ? "先発" : "次発", 22, y + 8, 1.7, 36,
 				0xFFFFFFFF, PanelDraw.CENTER);
 		p.rect(44, y + 4, 96, y + 27, 0xFF000000 | row.getInt("color"));
 		p.fitted(row.getString("type"), 70, y + 9, 1.6, 48, 0xFFFFFFFF, PanelDraw.CENTER);
-		p.fitted(row.getString("dest"), 152, y + 5, 2.5, 106, 0xFFFFFFFF, PanelDraw.CENTER);
+		destination(p, row.getString("dest"), 152, y + 5, 2.5, 106);
 		p.text(row.getString("time"), 237, y + 5, 2.5, 0xFFFFFFFF, PanelDraw.CENTER);
 		p.text(cars(row), BOARD_WIDE - 4, y + 12, 1.2, 0xFFFF3A2A, PanelDraw.RIGHT);
 		if (row.getInt("delay") > 0) {
@@ -212,7 +223,7 @@ final class Displays {
 			p.rect(38, y + 1, 98, y + 17, 0xFF000000 | row.getInt("color"));
 			p.fitted(row.getString("type"), 68, y + 5, 1.3, 56, 0xFFFFFFFF, PanelDraw.CENTER);
 			p.text(cars(row), 68, y + 19, 1.1, 0xFFFFFFFF, PanelDraw.CENTER);
-			p.fitted(row.getString("dest"), 172, y + 6, 2.4, 132, 0xFFFFFFFF, PanelDraw.CENTER);
+			destination(p, row.getString("dest"), 172, y + 6, 2.4, 132);
 			p.text(row.getString("time"), 262, y + 6, 2.4, 0xFFFFFFFF, PanelDraw.CENTER);
 		}
 		if (rows.isEmpty()) {
