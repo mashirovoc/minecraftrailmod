@@ -280,13 +280,18 @@ public final class HonsenLayout {
 			if (i != SHINAGAWA) {
 				signal(0, c - HALF - 40, east);
 			}
-			if (i != SHINAGAWA && i != KAWASAKI) {
+			if (i != SHINAGAWA && i != KAWASAKI && i != KAMATA) {
 				signal(UP, c + HALF + 40, west);
 			}
 		} else {
 			// a block signal half-way from one station to the next
 			signal(0, c - BLOCK, east);
 			signal(UP, c + BLOCK, west);
+		}
+		if (i == KAMATA + 1) {
+			// the home signal of Kamata from the south, beyond the junction of the airport line: a train waiting there
+			// leaves the junction free for one coming off the branch
+			signal(UP, centre(KAMATA) + THROAT + 90, west);
 		}
 		if (i == SHINAGAWA + 1) {
 			// the home signal of Shinagawa from the south, beyond its crossover

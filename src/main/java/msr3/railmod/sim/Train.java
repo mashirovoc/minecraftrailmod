@@ -756,6 +756,21 @@ public final class Train {
 		speed = 0;
 	}
 
+	/**
+	 * For a train closing up from a branch: how far short of its stop it has to wait to be clear of the line the other
+	 * train comes along (NaN if it comes along that line itself).
+	 */
+	public double shortOfBranch(Route other) {
+		java.util.Set<UUID> theirs = new java.util.HashSet<>(other.segments());
+		for (int i = route.spans().size() - 1; i >= 0; i--) {
+			if (!theirs.contains(route.spans().get(i).segment())) {
+				double joins = i + 1 < route.spans().size() ? route.startOf(i + 1) : route.length();
+				return route.length() - joins + formation.length() / 2 + 20;
+			}
+		}
+		return Double.NaN;
+	}
+
 	/** Metres still to run to the stop being approached. */
 	public double distanceToStop() {
 		return goal() - u;
