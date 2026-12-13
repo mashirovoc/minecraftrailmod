@@ -408,6 +408,8 @@ public final class HonsenLayout {
 	private void airport() throws TrackException {
 		int b = BRANCH;
 		lay(b, 0, b + 130, -24);
+		// the same towards the airport: straight out of platform 1 of Kamata, clear of one leaving for Kawasaki from 2
+		lay(centre(KAMATA) + THROAT - TURNOUT, -8, b + 130, -24);
 		lay(b + 130, -24, b + 290, NEAR_DOWN);
 		// the way back, from the up line outwards: aside, up, across above everything, and down again
 		climb(b, 0, UP, b + 100, 0, 14);
