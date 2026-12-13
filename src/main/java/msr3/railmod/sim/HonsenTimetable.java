@@ -71,7 +71,7 @@ public final class HonsenTimetable {
 
 		String[] expressDown = concat(new String[] {NAMES[0] + "/1"}, route(true, shinagawa, NAMES[shinagawa] + "/1", kamata,
 				NAMES[kamata] + "/2", Map.of(4, "/1", 6, "/1", 8, "/2")), new String[] {haneda});
-		String[] expressUp = concat(new String[] {haneda}, route(false, kamata, NAMES[kamata] + "/3", shinagawa,
+		String[] expressUp = concat(new String[] {haneda}, route(false, kamata, NAMES[kamata] + "/4", shinagawa,
 				NAMES[shinagawa] + "/2", Map.of(4, "/2", 6, "/2", 8, "/3")), new String[] {NAMES[0] + "/1"});
 
 		String[] rapidDown = route(true, shinagawa, NAMES[shinagawa] + "/1", kawasaki, NAMES[kawasaki] + "/2",

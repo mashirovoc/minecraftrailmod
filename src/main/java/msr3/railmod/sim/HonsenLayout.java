@@ -411,6 +411,9 @@ public final class HonsenLayout {
 		lay(b + 130, -24, b + 290, NEAR_DOWN);
 		// the way back, from the up line outwards: aside, up, across above everything, and down again
 		climb(b, 0, UP, b + 100, 0, 14);
+		// and a way of its own into platform 4 of Kamata, so that a train from the airport need not wait for one on the up
+		// line: the four cars that are coupled in platform 3 still come in by way of the up line
+		lay(centre(KAMATA) + THROAT - TURNOUT, UP_LOOP, b + 100, 14);
 		climb(b + 100, 0, 14, b + 450, FLYOVER, 14);
 		climb(b + 450, FLYOVER, 14, b + 610, FLYOVER, -14);
 		climb(b + 610, FLYOVER, -14, b + 960, 0, NEAR_UP);
