@@ -52,21 +52,12 @@ public final class SignalSystem {
 	/** Half a train's width and a little, along the track: how near a crossing counts as on it. */
 	private static final double FOULS = 2.5;
 
-	private record Laid(int shape, Map<UUID, List<Crossing>> crossings) {
+	/** The level crossings of the network, worked out again only when its track has changed. */
+	static Map<UUID, List<Crossing>> crossings(TrackNetwork network) {
+		return network.derived(() -> find(network));
 	}
 
-	private static final Map<TrackNetwork, Laid> LAID = new java.util.WeakHashMap<>();
-
-	/** The level crossings of the network, worked out again only when its track has changed. */
-	static synchronized Map<UUID, List<Crossing>> crossings(TrackNetwork network) {
-		int shape = network.segments().size();
-		for (TrackSegment segment : network.segments()) {
-			shape = 31 * shape + segment.id().hashCode();
-		}
-		Laid known = LAID.get(network);
-		if (known != null && known.shape() == shape) {
-			return known.crossings();
-		}
+	private static Map<UUID, List<Crossing>> find(TrackNetwork network) {
 		record Run(TrackSegment segment, double[] x, double[] y, double[] z, double step, double[] box) {
 		}
 		List<Run> runs = new ArrayList<>();
@@ -134,7 +125,6 @@ public final class SignalSystem {
 				}
 			}
 		}
-		LAID.put(network, new Laid(shape, found));
 		return found;
 	}
 

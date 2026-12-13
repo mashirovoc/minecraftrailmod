@@ -50,6 +50,11 @@ final class HonsenSim {
 
 	/** Runs the plan for 'seconds' of the trains' time, in steps of 'step' seconds. */
 	Result run(HonsenTimetable.Plan plan, int seconds, double step) {
+		return run(plan, seconds, step, Double.POSITIVE_INFINITY);
+	}
+
+	/** The same, given up as soon as a train is later than 'give': a search has no use for the rest of a bad plan. */
+	Result run(HonsenTimetable.Plan plan, int seconds, double step, double give) {
 		Map<UUID, Formation> formations = new LinkedHashMap<>();
 		Map<UUID, Line> lines = new LinkedHashMap<>();
 		Map<UUID, Service> services = new LinkedHashMap<>();
@@ -121,6 +126,9 @@ final class HonsenSim {
 					double late = Math.max(0, train.delay() - 15);
 					worst = Math.max(worst, late);
 					total += late;
+					if (late > give) {
+						return new Result(late, total, departures + 1, 0, 0, "given up", crawl);
+					}
 					departures++;
 					if (where != null && network.marker(train.currentStop()) instanceof msr3.railmod.track.StationMarker next) {
 						double before = lastLate.getOrDefault(entry.getKey(), 0.0);

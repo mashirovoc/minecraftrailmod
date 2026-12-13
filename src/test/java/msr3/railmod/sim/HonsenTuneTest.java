@@ -37,7 +37,7 @@ class HonsenTuneTest {
 		String seed = System.getenv("MSR3_SEED");
 		if (seed != null) {
 			var plan = read(seed);
-			best.set(new Found(plan, new HonsenSim().run(plan, 7200, 0.1)));
+			best.set(new Found(plan, new HonsenSim().run(plan, 4400, 0.2)));
 			System.out.println("TUNE seed " + best.get().result());
 		}
 		IntStream.range(0, workers).parallel().forEach(worker -> {
@@ -58,7 +58,7 @@ class HonsenTuneTest {
 					mine = null;
 					since = 0;
 				}
-				var result = sim.run(plan, 7200, 0.1);
+				var result = sim.run(plan, 4400, 0.2, mine == null ? 900 : mine.result().worst() + 40);
 				tried++;
 				since++;
 				if (mine == null || score(new Found(plan, result)) <= score(mine)) {
@@ -108,7 +108,7 @@ class HonsenTuneTest {
 				}
 			}
 		}
-		return found.result().score() + 40 * bay + 100 * Math.max(0, found.result().worst() - 95) + 0.6 * allowed
+		return found.result().score() + (System.getenv("MSR3_FIXHOME") == null ? 40 * bay : 0) + 100 * Math.max(0, found.result().worst() - 95) + 0.6 * allowed
 				+ 0.4 * found.result().crawl();
 	}
 
@@ -193,7 +193,7 @@ class HonsenTuneTest {
 					down = Math.floorMod(down + nudge, every);
 					up = Math.floorMod(up + nudge, every);
 				}
-				case 3 -> home = 1 + random.nextInt(3);
+				case 3 -> home = System.getenv("MSR3_FIXHOME") == null ? 1 + random.nextInt(3) : home == 3 ? 3 : 3 - home;
 				case 4 -> far = 3 - far;
 				case 5, 6 -> waits[random.nextInt(6)] = WAITS[random.nextInt(WAITS.length)];
 				default -> holds = held(random, s);

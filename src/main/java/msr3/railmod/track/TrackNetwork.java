@@ -16,6 +16,20 @@ public final class TrackNetwork {
 
 	private final Map<UUID, TrackNode> nodes = new LinkedHashMap<>();
 	private final Map<UUID, TrackSegment> segments = new LinkedHashMap<>();
+	/** Raised at every change of the track: what is worked out from it (see derived) is then worked out again. */
+	private int shape;
+	private int derivedAt = -1;
+	private Object derived;
+
+	/** Something worked out from the track alone, kept until the track changes. */
+	@SuppressWarnings("unchecked")
+	public synchronized <T> T derived(java.util.function.Supplier<T> work) {
+		if (derivedAt != shape) {
+			derived = work.get();
+			derivedAt = shape;
+		}
+		return (T) derived;
+	}
 	private final Map<UUID, Marker> markers = new LinkedHashMap<>();
 	public static final int MAX_PLATFORMS = 500;
 	private final Map<UUID, PlatformStrip> platforms = new LinkedHashMap<>();
@@ -73,6 +87,7 @@ public final class TrackNetwork {
 		if (!nodes.containsKey(segment.a()) || !nodes.containsKey(segment.b())) {
 			throw new IllegalStateException("Segment " + segment.id() + " refers to a missing node");
 		}
+		shape++;
 		segments.put(segment.id(), segment);
 		curves.remove(segment.id());
 	}
@@ -87,6 +102,7 @@ public final class TrackNetwork {
 	public void clear() {
 		structures.clear();
 		nodes.clear();
+		shape++;
 		segments.clear();
 		markers.clear();
 		curves.clear();
@@ -242,6 +258,7 @@ public final class TrackNetwork {
 				markers.put(marker.id(), marker.moved(second.id(), rest));
 			}
 		}
+		shape++;
 		segments.remove(segmentId);
 		curves.remove(segmentId);
 		return node;
@@ -289,6 +306,7 @@ public final class TrackNetwork {
 
 	/** Removes the segment, its markers and any node left without track. */
 	public void removeSegment(UUID segmentId) {
+		shape++;
 		TrackSegment segment = segments.remove(segmentId);
 		if (segment == null) {
 			return;
