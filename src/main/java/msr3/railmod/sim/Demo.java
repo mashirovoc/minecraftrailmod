@@ -465,7 +465,9 @@ public final class Demo {
 				return;
 			}
 			for (KeikyuLayout.Platform p : HonsenLayout.PLATFORMS) {
-				platform(level, p, x, y, z);
+				for (BlockPos pos : BlockPos.betweenClosed(x + p.x0(), y, z + p.z0(), x + p.x1(), y, z + p.z1())) {
+					level.setBlock(pos, Blocks.SMOOTH_STONE.defaultBlockState(), Block.UPDATE_ALL);
+				}
 			}
 			placeEveryHead(level, data, y);
 			data.setDirty();
@@ -501,6 +503,7 @@ public final class Demo {
 					.withClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND, command))));
 		}
 		player.sendSystemMessage(links);
+		HonsenStations.boards(level);
 		HonsenStations.speakers(level);
 		timetable(level, data, player);
 	}
