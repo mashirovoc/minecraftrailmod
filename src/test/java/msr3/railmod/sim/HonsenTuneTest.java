@@ -99,7 +99,17 @@ class HonsenTuneTest {
 	private static double score(Found found) {
 		long bay = found.plan().slots().stream().filter(slot -> slot.kind() == 0 && slot.homeSiding() == 3).count();
 		// and a great deal for any train more than two minutes late
-		return found.result().score() + 40 * bay + 100 * Math.max(0, found.result().worst() - 95);
+		// a slow timetable is a poor one: something for every second allowed besides, and for every one spent creeping
+		int allowed = 0;
+		for (var slot : found.plan().slots()) {
+			for (int k = 0; k < slot.holds().length; k += 3) {
+				if (slot.holds()[k] >= 2) {
+					allowed += slot.holds()[k + 2];
+				}
+			}
+		}
+		return found.result().score() + 40 * bay + 100 * Math.max(0, found.result().worst() - 95) + 0.6 * allowed
+				+ 0.4 * found.result().crawl();
 	}
 
 	private static int time(Random random, int every) {
@@ -124,9 +134,10 @@ class HonsenTuneTest {
 			{11},
 			{1, 4, 8, 11},
 	};
-	private static final int[] HELD = {0, 0, 10, 20, 35, 50, 75};
+	// long ones too: an express may be kept at a station till the local ahead is well on its way
+	private static final int[] HELD = {0, 0, 10, 20, 35, 50, 75, 110, 150, 200, 240};
 	/** Time allowed besides for a run held up by a train in front: it may be much. */
-	private static final int[] ALLOWED = {0, 0, 20, 50, 75, 110, 140, 170, 210};
+	private static final int[] ALLOWED = {0, 0, 0, 15, 25, 35, 50};
 	/** Where each kind ends, either way: a run there may be allowed more too. */
 	private static final int[][] ENDS = {{1, 14}, {0, 15}, {1, 14}, {0, 14}};
 

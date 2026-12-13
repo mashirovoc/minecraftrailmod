@@ -23,7 +23,7 @@ final class HonsenSim {
 	private final Map<String, UUID> marks;
 
 	/** How it went: how late trains were leaving (the worst, and all the lateness added up), and what went wrong. */
-	record Result(double worst, double total, int departures, int overlaps, int longest, String trouble) {
+	record Result(double worst, double total, int departures, int overlaps, int longest, String trouble, int crawl) {
 		/** Less is better. */
 		double score() {
 			return trouble != null ? 1e9 : overlaps * 1e6 + total / Math.max(1, departures) * 20 + worst;
@@ -31,7 +31,7 @@ final class HonsenSim {
 
 		@Override
 		public String toString() {
-			return "worst " + Math.round(worst) + " s, mean " + Math.round(total / Math.max(1, departures)) + " s, departures "
+			return "crawling " + crawl + " s, worst " + Math.round(worst) + " s, mean " + Math.round(total / Math.max(1, departures)) + " s, departures "
 					+ departures + ", overlaps " + overlaps + ", longest stand " + longest + " s"
 					+ (trouble == null ? "" : ", " + trouble);
 		}
@@ -85,6 +85,8 @@ final class HonsenSim {
 		int departures = 0;
 		int overlaps = 0;
 		int longest = 0;
+		// seconds spent creeping along between stations, held by the signals of a train in front
+		int crawl = 0;
 		Map<UUID, Double> stood = new HashMap<>();
 		Map<UUID, Double> lastLate = new HashMap<>();
 		int second = (int) Math.round(1 / step);
@@ -96,7 +98,7 @@ final class HonsenSim {
 						Train made = Train.dispatch(network, formations.get(entry.getKey()), entry.getValue(),
 								new Train.Settings(20, 10, 1.0));
 						if (made == null) {
-							return new Result(0, 0, 0, 0, 0, "no way from the depot");
+							return new Result(0, 0, 0, 0, 0, "no way from the depot", 0);
 						}
 						// a depot shared by several lets one out at a time, as in the game
 						var others = running.values().stream().map(Train::occupant).toList();
@@ -113,7 +115,7 @@ final class HonsenSim {
 				var was = train.phase();
 				train.tick(network, step, now);
 				if (train.phase() == Train.Phase.HALTED) {
-					return new Result(0, 0, 0, 0, 0, "a train came to a halt at t=" + Math.round(now));
+					return new Result(0, 0, 0, 0, 0, "a train came to a halt at t=" + Math.round(now), 0);
 				}
 				if (was == Train.Phase.DOORS_CLOSING && train.phase() == Train.Phase.RUNNING) {
 					double late = Math.max(0, train.delay() - 15);
@@ -134,6 +136,10 @@ final class HonsenSim {
 				continue;
 			}
 			for (var t : running.entrySet()) {
+				Train going = t.getValue();
+				if (going.phase() == Train.Phase.RUNNING && going.speed() < 30 / 3.6 && going.distanceToStop() > 400) {
+					crawl++;
+				}
 				// standing out on the line, not at a platform: waiting for the way to be clear
 				double still = t.getValue().speed() < 0.5 && t.getValue().phase() == Train.Phase.RUNNING
 						? stood.merge(t.getKey(), 1.0, Double::sum) : 0;
@@ -143,7 +149,7 @@ final class HonsenSim {
 				longest = Math.max(longest, (int) still);
 			}
 			if (longest > 600) {
-				return new Result(0, 0, 0, 0, longest, "a train stood " + longest + " s on the line");
+				return new Result(0, 0, 0, 0, longest, "a train stood " + longest + " s on the line", 0);
 			}
 			if (i % (second * 2) == 0) {
 				var occupants = running.values().stream().map(Train::occupant).toList();
@@ -154,6 +160,6 @@ final class HonsenSim {
 				}
 			}
 		}
-		return new Result(worst, total, departures, overlaps, longest, null);
+		return new Result(worst, total, departures, overlaps, longest, null, crawl);
 	}
 }
