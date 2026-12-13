@@ -164,10 +164,10 @@ public final class StationInfo {
 			List<Stop> stops = service.stops().stream().filter(s -> !s.pass()).toList();
 			for (int i = 0; i + 1 < stops.size() && !service.deadhead(); i++) {
 				// a siding or depot is not a place to go to
-				if (samePlatform(data, stops.get(i).platform(), platform)
-						&& data.network().marker(stops.get(stops.size() - 1).platform()) instanceof StationMarker last
-						&& !last.stabling() && !last.station().equals(platform.station())) {
-					towards.add(last.station());
+				String last = destination(data, stops);
+				if (samePlatform(data, stops.get(i).platform(), platform) && !last.isEmpty()
+						&& !last.equals(platform.station())) {
+					towards.add(last);
 				}
 			}
 		}
@@ -239,8 +239,11 @@ public final class StationInfo {
 				if (entries == null || entries.size() != stops.size()) {
 					continue;
 				}
-				String destination = data.network().marker(stops.get(stops.size() - 1).platform()) instanceof StationMarker last
-						? last.station() : "";
+				String destination = destination(data, stops);
+				// (a trip that only runs into a siding from here is not one to board)
+				if (destination.equals(platform.station())) {
+					continue;
+				}
 				int offset = entries.get(at).depart();
 				for (var departure : service.departures()) {
 					int time = departure.time() + offset;
@@ -263,10 +266,9 @@ public final class StationInfo {
 								}
 								var second = data.formations().get(half.formation());
 								extra += second == null ? 0 : second.cars();
-								var last = other.stops().get(other.stops().size() - 1).platform();
-								if (data.network().marker(last) instanceof StationMarker end && !end.stabling()
-										&& !end.station().equals(destination)) {
-									to += "・" + end.station();
+								String end = destination(data, other.stops());
+								if (!end.isEmpty() && !end.equals(destination) && !to.contains(end)) {
+									to += "・" + end;
 								}
 							}
 						}
@@ -316,10 +318,34 @@ public final class StationInfo {
 	private static boolean rides(NetworkData data, Service primary, Service set, int at) {
 		var shared = msr3.railmod.sim.Coupling.shared(data.network(), primary.stops(), set.stops());
 		if (shared == null) {
-			return false;
+			var middle = msr3.railmod.sim.Coupling.middle(data.network(), primary.stops(), set.stops());
+			return middle != null && at >= indexOf(data, primary.stops(), middle.joinStation(), middle.joinPlatform())
+					&& at < indexOf(data, primary.stops(), middle.splitStation(), middle.splitPlatform());
 		}
 		long stops = primary.stops().stream().filter(s -> !s.pass()).count();
 		return shared.split() ? at < shared.count() - 1 : at >= stops - shared.count();
+	}
+
+	/** The place of a platform among the stops made, or -1. */
+	private static int indexOf(NetworkData data, List<Stop> all, String station, String platform) {
+		List<Stop> stops = all.stream().filter(s -> !s.pass()).toList();
+		for (int i = 0; i < stops.size(); i++) {
+			if (data.network().marker(stops.get(i).platform()) instanceof StationMarker s && s.station().equals(station)
+					&& s.platform().equals(platform)) {
+				return i;
+			}
+		}
+		return -1;
+	}
+
+	/** Where a route is said to go: the last station it stops at, sidings and depots left out; "" if there is none. */
+	private static String destination(NetworkData data, List<Stop> stops) {
+		for (int i = stops.size() - 1; i >= 0; i--) {
+			if (!stops.get(i).pass() && data.network().marker(stops.get(i).platform()) instanceof StationMarker s && !s.stabling()) {
+				return s.station();
+			}
+		}
+		return "";
 	}
 
 	/** The place of the platform among the service's stops, or -1. */
@@ -341,6 +367,11 @@ public final class StationInfo {
 		for (Service other : data.services().values()) {
 			if (other.departures().stream().anyMatch(d -> d.id().equals(departure.with()))) {
 				var shared = msr3.railmod.sim.Coupling.shared(data.network(), other.stops(), service.stops());
+				var middle = shared != null ? null : msr3.railmod.sim.Coupling.middle(data.network(), other.stops(), service.stops());
+				if (middle != null) {
+					return at >= indexOf(data, service.stops(), middle.joinStation(), middle.joinPlatform())
+							&& at < indexOf(data, service.stops(), middle.splitStation(), middle.splitPlatform());
+				}
 				long stops = service.stops().stream().filter(s -> !s.pass()).count();
 				return shared != null && (shared.split() ? at < shared.count() : at >= stops - shared.count());
 			}

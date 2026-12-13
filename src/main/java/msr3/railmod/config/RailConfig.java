@@ -57,6 +57,8 @@ public final class RailConfig {
 	public static final class Signal {
 		public int[] speedsKmh = {0, 25, 45, 75};
 		public int atsWarnSec = 5;
+		/** A train at a platform whose starting signal is at stop within this far (m) waits with its doors open. */
+		public int holdDoorsMeters = 300;
 		public boolean allowNoProtection = false;
 	}
 

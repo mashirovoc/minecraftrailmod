@@ -80,9 +80,9 @@ public final class HonsenTimetable {
 				Map.of(kamata, "/3"));
 
 		String[] limitedDown = concat(new String[] {NAMES[0] + "/2"}, route(true, shinagawa, NAMES[shinagawa] + "/1", kawasaki,
-				NAMES[kawasaki] + "/2", Map.of(kamata, "/2")));
+				NAMES[kawasaki] + "/2", Map.of(4, "/1", 8, "/2", kamata, "/2")));
 		String[] limitedUp = concat(route(false, kawasaki, NAMES[kawasaki] + "/3", shinagawa, NAMES[shinagawa] + "/2",
-				Map.of(kamata, "/3")), new String[] {NAMES[0] + "/2"});
+				Map.of(4, "/2", 8, "/3", kamata, "/3")), new String[] {NAMES[0] + "/2"});
 
 		return List.of(
 				new Kind("普通", "普通", 0x3A3F45, "depot/siding",
@@ -118,7 +118,8 @@ public final class HonsenTimetable {
 
 	/** Whether every car of the demo's trains is in the packs. */
 	static boolean models() {
-		return kinds().stream().flatMap(k -> k.fleets().stream()).flatMap(List::stream)
+		return java.util.stream.Stream.concat(kinds().stream().flatMap(k -> k.fleets().stream()), SET_CARS.stream())
+				.flatMap(List::stream)
 				.allMatch(m -> RtmPacks.vehicles().containsKey(m));
 	}
 
@@ -194,11 +195,11 @@ public final class HonsenTimetable {
 	 */
 	static final int[][] TIMES = {
 			{720},
-			{0, 165, 625, 135, 105, 170, 45, 105, 105, 3, 2, 1, 9, 35, 1, 5, 20, 1, 4, 20, 0, 6, 75, 1, 3, 35, 1, 11, 10, 1, 6, 20},
-			{0, 700, 385, 0, 75, 75, 170, 135, 75, 3, 2, 0, 10, 20, 0, 13, 10, 1, 7, 35, 0, 12, 75, 0, 5, 75, 0, 4, 10},
-			{1, 695, 405, 0, 0, 0, 0, 0, 0, 2, 1, 0, 8, 75, 1, 1, 35, 0, 11, 20, 0, 4, 75, 1, 8, 50, 1, 11, 75},
-			{2, 525, 80, 0, 0, 0, 0, 0, 0, 2, 1, 0, 11, 75, 1, 11, 75},
-			{3, 470, 355, 0, 0, 0, 0, 0, 0, 2, 1, 0, 11, 75, 1, 1, 75, 0, 1, 20, 1, 11, 75},
+			{0, 215, 655, 135, 105, 170, 45, 105, 105, 3, 2, 1, 9, 35, 1, 5, 20, 1, 4, 20, 0, 6, 75, 1, 3, 35, 1, 11, 10, 1, 6, 20},
+			{0, 0, 400, 0, 75, 75, 170, 135, 75, 3, 2, 0, 10, 20, 0, 13, 10, 1, 7, 35, 0, 12, 75, 0, 5, 75, 0, 4, 10},
+			{1, 695, 405, 0, 0, 0, 0, 0, 0, 1, 2, 0, 8, 75, 0, 11, 20, 0, 4, 75, 1, 11, 75, 1, 8, 75, 1, 1, 50},
+			{2, 510, 85, 0, 0, 0, 0, 0, 0, 1, 2, 0, 11, 75, 1, 11, 75},
+			{3, 490, 375, 0, 0, 0, 0, 0, 0, 1, 1, 0, 11, 75, 1, 1, 75, 0, 1, 20, 0, 4, 50},
 	};
 
 	/** Seconds to empty a train before it draws out to a siding, to fill it again after, and the least wait there. */
@@ -333,9 +334,20 @@ public final class HonsenTimetable {
 		String kamata = NAMES[HonsenLayout.KAMATA];
 		String siding = HonsenLayout.SHINAGAWA_SIDING + "/2";
 		set(network, marks, formations, services, models, settings, "下り", "depot/set",
-				new String[] {HonsenLayout.SHINAGAWA_SIDING + "/3", shinagawa + "/1", kamata + "/2", HonsenLayout.AIRPORT + "/1"}, 1, "特急 下り", "増結下り");
+				new String[] {HonsenLayout.SHINAGAWA_SIDING + "/3", shinagawa + "/1", NAMES[4] + "/1", NAMES[8] + "/2", kamata + "/2",
+						HonsenLayout.AIRPORT + "/1"}, 1, "特急 下り", "増結下り");
 		set(network, marks, formations, services, models, settings, "上り", "depot/airport",
-				new String[] {HonsenLayout.AIRPORT + "/2", kamata + "/3", shinagawa + "/2", siding}, 1, "特急 上り", "増結上り");
+				new String[] {HonsenLayout.AIRPORT + "/2", kamata + "/3", NAMES[8] + "/3", NAMES[4] + "/2", shinagawa + "/2", siding}, 1, "特急 上り", "増結上り");
+	}
+
+	/** The four-car sets, two for each way: Keikyu 600, 1500 and 1000 aluminium. */
+	private static final List<List<String>> SET_CARS = List.of(four("0600_mcp0", "0600_p1", "0600_p0"),
+			four("1500_mcp0", "1500_p2", "1500_p0"), four("1000a_mc", "1000a_p2", "1000a_p0"),
+			four("0600_mcp0", "0600_p1", "0600_p0"));
+
+	/** Cab car, the car with the pantograph, a car without, cab car. */
+	private static List<String> four(String cab, String pantograph, String plain) {
+		return List.of("baru_keikyu_" + cab, "baru_keikyu_" + pantograph, "baru_keikyu_" + plain, "baru_keikyu_" + cab);
 	}
 
 	private static void set(TrackNetwork network, Map<String, UUID> marks, Map<UUID, Formation> formations,
@@ -364,7 +376,9 @@ public final class HonsenTimetable {
 		for (int n = 1; n <= 2; n++) {
 			String called = group + n;
 			Formation old = formations.values().stream().filter(x -> x.name().equals(called)).findFirst().orElse(null);
-			List<Formation.Car> cars = models ? cars(ShinmachiLayout.keikyu1000(4)) : Formation.arrange(4, "", "");
+			// never of the series of the eight in front of them (2100 and 1000 stainless)
+			List<String> series = SET_CARS.get((way.equals("下り") ? 0 : 2) + n - 1);
+			List<Formation.Car> cars = models ? cars(series) : Formation.arrange(4, "", "");
 			Formation formation = new Formation(old == null ? UUID.randomUUID() : old.id(), called, cars, marks.get(depot), 0)
 					.withLimit(ShinmachiLayout.TOP_SPEED);
 			formations.put(formation.id(), formation);

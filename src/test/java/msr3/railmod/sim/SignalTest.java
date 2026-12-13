@@ -122,6 +122,29 @@ class SignalTest {
 		assertEquals(25 / 3.6, speed, 0.6);
 	}
 
+	/** With its starting signal at stop close ahead, a train waits at the platform with its doors open. */
+	@Test
+	void aTrainWaitsWithDoorsOpenForItsStartingSignal() {
+		UUID near = put(new StationMarker(UUID.randomUUID(), line.id(), 370, MarkerDirection.BOTH, "A", "1", 100,
+				DoorSide.BOTH, UUID.randomUUID(), 0));
+		UUID ahead = put(new StationMarker(UUID.randomUUID(), line.id(), 600, MarkerDirection.BOTH, "M", "1", 100,
+				DoorSide.BOTH, UUID.randomUUID(), 0));
+		Train first = Train.dispatch(network, new Formation(UUID.randomUUID(), "F", 2, depot),
+				List.of(new Train.Call(ahead, List.of(), 400), new Train.Call(far, List.of(), 1e9), Train.Call.at(depot)),
+				new Train.Settings(20, 10, 1.0));
+		for (int i = 0; i < 20 * 200; i++) {
+			step(List.of(first));
+		}
+		Train second = Train.dispatch(network, new Formation(UUID.randomUUID(), "S", 2, depot),
+				List.of(new Train.Call(near, List.of(), 0), new Train.Call(far, List.of(), 1e9), Train.Call.at(depot)),
+				new Train.Settings(20, 10, 1.0));
+		for (int i = 0; i < 20 * 150; i++) {
+			step(List.of(first, second));
+		}
+		assertEquals(Train.Phase.DOORS_OPEN, second.phase(), "held at its platform with the doors open");
+		assertTrue(Double.isNaN(second.closesIn(0)), "no departure bell while held");
+	}
+
 	/** A signal that turns red just as a train reaches it stops it short; it is never carried past and left there. */
 	@Test
 	void aSignalTurningRedAtTheLastMomentStillHoldsTheTrain() {

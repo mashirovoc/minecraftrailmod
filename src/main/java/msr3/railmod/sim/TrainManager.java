@@ -186,11 +186,11 @@ public final class TrainManager {
 		var formations = NetworkData.get(level).formations();
 		for (Running running : List.copyOf(of(level).values())) {
 			Train train = running.train;
-			// cars left at the back wait till the train they were part of has left the platform
+			// cars left at the back wait, doors open, till the whole of the train they were part of is past the next signal
+			// (from then on the signals keep them apart)
 			if (running.follows != null) {
 				Train front = train(level, running.follows);
-				if (front == null || !(network.marker(train.currentStop()) instanceof StationMarker here)
-						|| !standsAt(network, front, here.station(), here.platform())) {
+				if (front == null || Coupling.clear(network, front, train)) {
 					running.follows = null;
 					train.await(false);
 				}
@@ -645,7 +645,7 @@ public final class TrainManager {
 	static Train.Settings settings() {
 		var config = RailMod.config();
 		return new Train.Settings(config.schedule.defaultDwellSec, config.schedule.minDwellSec,
-				config.sim.lateralAccel);
+				config.sim.lateralAccel, config.signal.holdDoorsMeters);
 	}
 
 	/** Tells riders the next stop and the delay, on the action bar. */

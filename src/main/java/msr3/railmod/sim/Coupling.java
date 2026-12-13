@@ -3,6 +3,7 @@ package msr3.railmod.sim;
 import msr3.railmod.schedule.Stop;
 import msr3.railmod.track.StationMarker;
 import msr3.railmod.track.TrackNetwork;
+import msr3.railmod.track.Vec;
 import msr3.railmod.vehicle.Formation;
 
 import java.util.ArrayList;
@@ -79,6 +80,27 @@ public final class Coupling {
 			}
 		}
 		return null;
+	}
+
+	/**
+	 * Whether the train that was in front has drawn its whole length past the signal the cars it left behind will meet
+	 * next. Till then they stand: they are a train of their own, in the same section as the one still ahead of them.
+	 */
+	public static boolean clear(TrackNetwork network, Train front, Train behind) {
+		int cars = front.formation().cars();
+		Vec tail = front.carPose(front.frontIsFirstCar() ? cars - 1 : 0)[0];
+		var signal = behind.authority().signal();
+		var marker = signal == null ? null : network.marker(signal);
+		if (marker == null) {
+			// no signal ahead: well clear of them
+			return tail.distance(behind.carPose(0)[0]) > behind.formation().length() + 100;
+		}
+		var curve = network.curve(marker.segment());
+		Vec at = curve.position(marker.s());
+		Vec way = curve.tangent(marker.s()).scale(marker.direction() == msr3.railmod.track.MarkerDirection.BACKWARD ? -1 : 1);
+		Vec past = tail.sub(at);
+		double beyond = past.x() * way.x() + past.z() * way.z();
+		return beyond > front.formation().length() / cars / 2 + 3;
 	}
 
 	/** The first call at the platform, not earlier than 'after' (epoch seconds); -1 if there is none. */

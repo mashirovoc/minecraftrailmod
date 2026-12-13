@@ -64,7 +64,11 @@ public final class Train {
 		}
 	}
 
-	public record Settings(double dwellSeconds, double minDwellSeconds, double lateralAccel) {
+	/** holdMeters: a starting signal at stop within this far of a train standing at a platform keeps its doors open. */
+	public record Settings(double dwellSeconds, double minDwellSeconds, double lateralAccel, double holdMeters) {
+		public Settings(double dwellSeconds, double minDwellSeconds, double lateralAccel) {
+			this(dwellSeconds, minDwellSeconds, lateralAccel, 300);
+		}
 	}
 
 	private static final double CLOSING_SECONDS = 4.5;
@@ -410,7 +414,7 @@ public final class Train {
 				}
 				// however late, the doors stay open long enough to get on and off
 				if (timer <= CLOSING_SECONDS && waited >= DOOR_DELAY + MIN_OPEN_SECONDS
-						&& due(now, CLOSING_SECONDS + RELEASE_SECONDS)) {
+						&& due(now, CLOSING_SECONDS + RELEASE_SECONDS) && !startingSignalAtStop()) {
 					// changing ends at the same platform: the doors stay as they are
 					if (!(turnsHere(network) && planNext(network))) {
 						phase = Phase.DOORS_CLOSING;
@@ -480,6 +484,16 @@ public final class Train {
 	/** How the cars are set up for the trip being run. */
 	public CarState state() {
 		return calls.isEmpty() ? CarState.UNSET : calls.get(Math.max(0, Math.min(index, calls.size() - 1))).state();
+	}
+
+	/**
+	 * Whether it stands at a platform with its starting signal, not far ahead, at stop: it then keeps its doors open
+	 * rather than shut them and wait. A signal further on is no reason to stay. (Not when it is to leave the other way:
+	 * the signal ahead is not the one it will meet. And not for ever.)
+	 */
+	private boolean startingSignalAtStop() {
+		return authority.signal() != null && authority.aspect() <= 0 && authority.distance() <= settings.holdMeters()
+				&& !reverses && waited < MOST_AWAITED;
 	}
 
 	/** Whether the timetable allows departing 'lead' seconds from now. */
@@ -895,7 +909,7 @@ public final class Train {
 		if (phase == Phase.DOORS_CLOSING) {
 			return 0;
 		}
-		if (phase != Phase.DOORS_OPEN || manual || awaiting) {
+		if (phase != Phase.DOORS_OPEN || manual || awaiting || startingSignalAtStop()) {
 			return Double.NaN;
 		}
 		double planned = index == 0 ? Double.NaN : calls.get(index - 1).departure();
