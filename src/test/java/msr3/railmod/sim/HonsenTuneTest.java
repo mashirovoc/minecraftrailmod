@@ -37,7 +37,7 @@ class HonsenTuneTest {
 		String seed = System.getenv("MSR3_SEED");
 		if (seed != null) {
 			var plan = read(seed);
-			best.set(new Found(plan, new HonsenSim().run(plan, 4400, 0.2)));
+			best.set(new Found(plan, new HonsenSim().run(plan, 7200, 0.2)));
 			System.out.println("TUNE seed " + best.get().result());
 		}
 		IntStream.range(0, workers).parallel().forEach(worker -> {
@@ -58,7 +58,7 @@ class HonsenTuneTest {
 					mine = null;
 					since = 0;
 				}
-				var result = sim.run(plan, 4400, 0.2, mine == null ? 900 : mine.result().worst() + 40);
+				var result = sim.run(plan, 7200, 0.2, mine == null ? 900 : mine.result().worst() + 40);
 				tried++;
 				since++;
 				if (mine == null || score(new Found(plan, result)) <= score(mine)) {

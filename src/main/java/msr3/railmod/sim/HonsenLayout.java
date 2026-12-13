@@ -63,6 +63,8 @@ public final class HonsenLayout {
 
 	/** How far before a station's middle its block signal stands. */
 	private static final int BLOCK = 194;
+	/** How far before the end of a platform its own signal stands. */
+	private static final int FRONT = 14;
 	private static final int THROAT = 230;
 	private static final int TURNOUT = 86;
 	private static final int MIDDLE = 54;
@@ -307,9 +309,27 @@ public final class HonsenLayout {
 			// into Sengakuji: a train waits beyond its crossover, not inside it, in the way of one going out
 			signal(UP, 390, west);
 		}
+		// a signal just before every platform; not on the up side of the junctions, where a train waiting at it would
+		// stand across the points and stop the whole line
+		boolean junction = i == SHINAGAWA || i == KAMATA || i == KAWASAKI;
+		if (four(i)) {
+			front(i, -8, east);
+			if (!junction) {
+				front(i, UP_LOOP, west);
+			}
+		}
+		front(i, 0, east);
+		if (!junction) {
+			front(i, UP, west);
+		}
 		// where a train turns back: one mark in the middle of the platform, run from either way
 		through(name + "/down", 0, c, east);
 		through(name + "/up", UP, c, west);
+	}
+
+	/** A signal for the way given, a few metres before the platform on the track at z. */
+	private void front(int i, double z, MarkerDirection way) {
+		signal(z, centre(i) - (way == MarkerDirection.FORWARD ? 1 : -1) * (half(i) + FRONT), way);
 	}
 
 	/**
@@ -380,6 +400,8 @@ public final class HonsenLayout {
 		signal(0, w - 10, east);
 		signal(UP, c + BLOCK + 6, west);
 		signal(UP, c - HALF - 6, west);
+		front(SAMEZU, -10, east);
+		front(SAMEZU, 0, west);
 		through(name + "/down", -16, c, east);
 		through(name + "/up", UP, c, west);
 	}
