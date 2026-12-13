@@ -19,7 +19,7 @@ final class RideInfo {
 	private RideInfo() {
 	}
 
-	/** Null if the train is on no trip of the timetable. 'carries' are the other formations coupled into it. */
+	/** Null if the train is bound for no station. On no trip of the timetable, only the next stop is told. 'carries' are the other formations coupled into it. */
 	static RideInfoPayload of(NetworkData data, Train train, UUID formation, Set<UUID> carries) {
 		var network = data.network();
 		if (!(network.marker(train.currentStop()) instanceof StationMarker next)) {
@@ -48,8 +48,10 @@ final class RideInfo {
 				}
 			}
 		}
+		boolean standing = train.phase() == Train.Phase.DOORS_OPEN || train.phase() == Train.Phase.DOORS_CLOSING;
+		int late = (int) Math.max(0, Math.round(train.delay()));
 		if (service == null) {
-			return null;
+			return new RideInfoPayload("", 0, "", standing, List.of(next.station()), next.platform(), late);
 		}
 		List<String> names = new ArrayList<>();
 		if (!service.deadhead()) {
@@ -71,8 +73,7 @@ final class RideInfo {
 				}
 			}
 		}
-		boolean standing = train.phase() == Train.Phase.DOORS_OPEN || train.phase() == Train.Phase.DOORS_CLOSING;
 		return new RideInfoPayload(service.deadhead() ? "回送" : service.type(), service.typeColor(),
-				service.deadhead() ? "" : destination, standing, names);
+				service.deadhead() ? "" : destination, standing, names, next.platform(), late);
 	}
 }

@@ -14,6 +14,7 @@ class HonsenTimetableTest {
 		System.out.println("HON " + result);
 		assertNull(result.trouble());
 		assertEquals(0, result.overlaps());
-		assertTrue(result.worst() < 240, "late: " + result);
+		// (the run counts lateness beyond the first 15 s: none is to be more than two minutes late in all)
+		assertTrue(result.worst() <= 105, "late: " + result);
 	}
 }

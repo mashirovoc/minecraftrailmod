@@ -154,7 +154,9 @@ public final class HonsenTimetable {
 	 * One train of the cycle: its kind, when in the cycle it sets out each way, how long it stands at Samezu, Heiwajima
 	 * and Kamata on the way down and on the way up (the local only; 0 runs on without waiting), and which siding it
 	 * turns in at Shinagawa and at Kawasaki. Besides, this one train may be held longer at any stop it makes: 'holds' is
-	 * {way (0 down, 1 up), station (its place in HonsenLayout.NAMES, or one past them for the airport), seconds} in turn.
+	 * {way (0 down, 1 up; 2 and 3 for more time allowed for the run to the station, down and up), station (its place in
+	 * HonsenLayout.NAMES, or one past them for the airport), seconds} in turn. The express may be passed like the local,
+	 * on the loops at Heiwajima and Kamata, where its wait is set.
 	 */
 	record Slot(int kind, int down, int up, int[] waits, int homeSiding, int farSiding, int[] holds) {
 	}
@@ -195,11 +197,11 @@ public final class HonsenTimetable {
 	 */
 	static final int[][] TIMES = {
 			{720},
-			{0, 215, 655, 135, 105, 170, 45, 105, 105, 1, 2, 1, 9, 35, 1, 5, 20, 1, 4, 20, 0, 6, 75, 1, 3, 35, 1, 11, 10, 1, 6, 20},
-			{0, 0, 400, 0, 75, 75, 170, 135, 75, 2, 2, 0, 10, 20, 0, 13, 10, 1, 7, 35, 0, 12, 75, 0, 5, 75, 0, 4, 10},
-			{1, 655, 365, 0, 0, 0, 0, 0, 0, 1, 1, 0, 8, 75, 0, 11, 20, 0, 4, 75, 1, 11, 75, 1, 8, 75, 1, 1, 20},
-			{2, 510, 85, 0, 0, 0, 0, 0, 0, 1, 2, 0, 11, 75, 1, 11, 75},
-			{3, 450, 335, 0, 0, 0, 0, 0, 0, 1, 1, 0, 11, 75, 1, 1, 75, 0, 1, 20, 0, 4, 50, 1, 4, 50},
+			{0, 210, 655, 135, 105, 170, 45, 105, 75, 3, 2, 1, 9, 35, 1, 5, 20, 1, 4, 20, 0, 6, 75, 1, 3, 35, 1, 11, 10, 1, 6, 20, 1, 7, 75, 3, 14, 110},
+			{0, 0, 400, 45, 75, 75, 170, 135, 75, 2, 2, 0, 10, 20, 0, 13, 10, 1, 7, 35, 0, 12, 75, 0, 5, 75, 0, 4, 10},
+			{1, 700, 405, 0, 0, 0, 0, 0, 0, 1, 1, 0, 8, 75, 0, 4, 75, 1, 11, 75, 1, 8, 75, 1, 1, 20, 0, 11, 75, 1, 6, 20},
+			{2, 460, 75, 0, 0, 0, 0, 0, 0, 1, 2, 0, 11, 75, 2, 11, 75, 3, 1, 200, 1, 11, 50},
+			{3, 450, 330, 0, 0, 0, 0, 0, 0, 1, 1, 0, 11, 75, 1, 1, 75, 0, 1, 20, 0, 4, 50, 1, 4, 50, 2, 4, 50, 2, 14, 125},
 	};
 
 	/** Seconds to empty a train before it draws out to a siding, to fill it again after, and the least wait there. */
@@ -285,7 +287,20 @@ public final class HonsenTimetable {
 			route[down ? 0 : route.length - 1] = NAMES[HonsenLayout.SHINAGAWA] + "/3";
 		}
 		List<Stop> stops = stops(route, marks);
-		if (slot.kind() == 0) {
+		if (slot.kind() == 1) {
+			// the express waits to be passed on the loop, where it has a wait there
+			route = route.clone();
+			for (int i = 1; i + 1 < route.length; i++) {
+				for (int k = 1; k <= 2; k++) {
+					String main = NAMES[k == 1 ? 8 : HonsenLayout.KAMATA] + (down ? "/2" : "/3");
+					if (waits[from + k] > 0 && route[i].equals(main)) {
+						route[i] = NAMES[k == 1 ? 8 : HonsenLayout.KAMATA] + (down ? "/1" : "/4");
+					}
+				}
+			}
+			stops = stops(route, marks);
+		}
+		if (slot.kind() <= 1) {
 			int[] at = {HonsenLayout.SAMEZU, 8, HonsenLayout.KAMATA};
 			for (int i = 1; i + 1 < route.length; i++) {
 				for (int k = 0; k < at.length; k++) {
@@ -307,6 +322,16 @@ public final class HonsenTimetable {
 			}
 		}
 		allow(stops, entries(network, stops, kind.cars(), settings));
+		// and what this train alone is allowed besides for a run where it is held up by another in front
+		for (int i = 1; i < route.length; i++) {
+			for (int k = 0; k < holds.length; k += 3) {
+				String station = holds[k + 1] < NAMES.length ? NAMES[holds[k + 1]] : HonsenLayout.AIRPORT;
+				Stop stop = stops.get(i);
+				if (holds[k] == (down ? 2 : 3) && !stop.pass() && route[i].startsWith(station + "/")) {
+					stops.set(i, new Stop(stop.platform(), false, stop.dwellSec(), stop.runSec() + holds[k + 2]));
+				}
+			}
+		}
 		var entries = entries(network, stops, kind.cars(), settings);
 		return new Way(stops, entries.get(entries.size() - 1).arrive());
 	}

@@ -18,7 +18,8 @@ import java.util.stream.IntStream;
  */
 @EnabledIfEnvironmentVariable(named = "MSR3_TUNE", matches = ".+")
 class HonsenTuneTest {
-	private static final int[] WAITS = {0, 45, 75, 105, 135, 170, 210};
+	// long ones too: a local may let two trains by at one stop
+	private static final int[] WAITS = {0, 45, 75, 105, 135, 170, 210, 270, 330, 400};
 
 	private record Found(HonsenTimetable.Plan plan, HonsenSim.Result result) {
 	}
@@ -97,7 +98,8 @@ class HonsenTuneTest {
 	/** How good a plan is (less is better): its lateness, and something for each local that needs the third platform. */
 	private static double score(Found found) {
 		long bay = found.plan().slots().stream().filter(slot -> slot.kind() == 0 && slot.homeSiding() == 3).count();
-		return found.result().score() + 40 * bay;
+		// and a great deal for any train more than two minutes late
+		return found.result().score() + 40 * bay + 100 * Math.max(0, found.result().worst() - 95);
 	}
 
 	private static int time(Random random, int every) {
@@ -106,9 +108,9 @@ class HonsenTuneTest {
 
 	private static HonsenTimetable.Slot slot(Random random, int every, int kind) {
 		int[] waits = new int[6];
-		if (kind == 0) {
+		if (kind <= 1) {
 			for (int i = 0; i < 6; i++) {
-				waits[i] = WAITS[random.nextInt(WAITS.length)];
+				waits[i] = random.nextBoolean() || kind == 1 ? 0 : WAITS[random.nextInt(WAITS.length)];
 			}
 		}
 		return new HonsenTimetable.Slot(kind, time(random, every), time(random, every), waits, 1 + random.nextInt(3),
@@ -123,11 +125,18 @@ class HonsenTuneTest {
 			{1, 4, 8, 11},
 	};
 	private static final int[] HELD = {0, 0, 10, 20, 35, 50, 75};
+	/** Time allowed besides for a run held up by a train in front: it may be much. */
+	private static final int[] ALLOWED = {0, 0, 20, 50, 75, 110, 140, 170, 210};
+	/** Where each kind ends, either way: a run there may be allowed more too. */
+	private static final int[][] ENDS = {{1, 14}, {0, 15}, {1, 14}, {0, 14}};
 
 	private static int[] held(Random random, HonsenTimetable.Slot slot) {
-		int way = random.nextInt(2);
+		int way = random.nextInt(4);
 		int station = STOPS[slot.kind()][random.nextInt(STOPS[slot.kind()].length)];
-		int seconds = HELD[random.nextInt(HELD.length)];
+		if (way >= 2 && random.nextInt(3) == 0) {
+			station = ENDS[slot.kind()][random.nextInt(2)];
+		}
+		int seconds = way >= 2 ? ALLOWED[random.nextInt(ALLOWED.length)] : HELD[random.nextInt(HELD.length)];
 		List<int[]> holds = new ArrayList<>();
 		for (int k = 0; k < slot.holds().length; k += 3) {
 			if (slot.holds()[k] != way || slot.holds()[k + 1] != station) {
@@ -163,7 +172,7 @@ class HonsenTuneTest {
 			int[] holds = s.holds();
 			int what = random.nextInt(10);
 			// waits are the local's own; the others try a hold instead
-			if (s.kind() != 0 && (what == 5 || what == 6)) {
+			if (s.kind() > 1 && (what == 5 || what == 6)) {
 				what = 7;
 			}
 			switch (what) {

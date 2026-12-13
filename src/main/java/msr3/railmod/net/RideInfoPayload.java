@@ -11,9 +11,11 @@ import java.util.List;
 
 /**
  * Server to a player riding a train: what the train is. Type and its colour, where it is bound, whether it stands at a
- * stop, and the stops it has still to make, the one it stands at or runs to first.
+ * stop, the stops it has still to make (the one it stands at or runs to first), the platform of that one, and how many
+ * seconds late it is.
  */
-public record RideInfoPayload(String kind, int color, String destination, boolean standing, List<String> stops)
+public record RideInfoPayload(String kind, int color, String destination, boolean standing, List<String> stops,
+		String platform, int late)
 		implements CustomPacketPayload {
 	public static final Type<RideInfoPayload> TYPE =
 			new Type<>(ResourceLocation.fromNamespaceAndPath(RailMod.MOD_ID, "ride_info"));
@@ -24,9 +26,11 @@ public record RideInfoPayload(String kind, int color, String destination, boolea
 				buf.writeUtf(payload.destination);
 				buf.writeBoolean(payload.standing);
 				buf.writeCollection(payload.stops, (b, name) -> b.writeUtf(name));
+				buf.writeUtf(payload.platform);
+				buf.writeVarInt(payload.late);
 			},
 			buf -> new RideInfoPayload(buf.readUtf(), buf.readInt(), buf.readUtf(), buf.readBoolean(),
-					buf.readCollection(ArrayList::new, b -> b.readUtf())));
+					buf.readCollection(ArrayList::new, b -> b.readUtf()), buf.readUtf(), buf.readVarInt()));
 
 	@Override
 	public Type<RideInfoPayload> type() {

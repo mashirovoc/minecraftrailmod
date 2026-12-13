@@ -8,7 +8,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
 
-/** While riding: the train's type and destination and the stops it has still to make, under the clock. */
+/** While riding: the train's type and destination, how it is running, and the stops it has still to make, under the clock. */
 public final class RideHud {
 	/** How many stops are listed; the last station is always among them. */
 	private static final int LISTED = 6;
@@ -38,22 +38,28 @@ public final class RideHud {
 	static void render(GuiGraphics graphics) {
 		Minecraft client = Minecraft.getInstance();
 		if (!shown || info == null || System.currentTimeMillis() - heard > 3000 || client.player == null
-				|| !(client.player.getVehicle() instanceof CarEntity) || client.options.hideGui
+				|| !(client.player.getVehicle() instanceof CarEntity car) || client.options.hideGui
 				|| client.getDebugOverlay().showDebugScreen()) {
 			return;
 		}
 		var font = client.font;
 		java.util.List<String> lines = new java.util.ArrayList<>();
 		var stops = info.stops();
+		// speed and time keeping first, then the way ahead
+		String time = info.late() < 5 ? "定刻" : info.late() < 60 ? "遅れ " + info.late() + "秒"
+				: "遅れ " + info.late() / 60 + "分" + info.late() % 60 + "秒";
+		lines.add(Math.round(Math.abs(car.speed())) + " km/h　" + time);
+		int first = lines.size();
 		for (int i = 0; i < stops.size(); i++) {
 			if (i < LISTED - 1 || i == stops.size() - 1) {
-				lines.add((i == 0 ? info.standing() ? "ただいま " : "次は " : "　") + stops.get(i));
+				lines.add((i == 0 ? info.standing() ? "ただいま " : "次は " : "　") + stops.get(i)
+						+ (i == 0 && !info.platform().isEmpty() ? " " + info.platform() + "番線" : ""));
 			} else if (i == LISTED - 1) {
 				lines.add("　…");
 			}
 		}
 		String head = info.destination().isEmpty() ? "" : info.destination() + "行き";
-		int badge = font.width(info.kind()) + 6;
+		int badge = info.kind().isEmpty() ? 0 : font.width(info.kind()) + 6;
 		int width = badge + (head.isEmpty() ? 0 : 4 + font.width(head));
 		for (String line : lines) {
 			width = Math.max(width, font.width(line));
@@ -67,7 +73,7 @@ public final class RideHud {
 		graphics.drawString(font, info.kind(), left + 7, top + 4, 0xFFFFFFFF);
 		graphics.drawString(font, head, left + 8 + badge, top + 4, 0xFFFFFFFF);
 		for (int i = 0; i < lines.size(); i++) {
-			graphics.drawString(font, lines.get(i), left + 4, top + 16 + i * 10, i == 0 ? 0xFFFFE070 : 0xFFD8D8D8);
+			graphics.drawString(font, lines.get(i), left + 4, top + 16 + i * 10, i == first ? 0xFFFFE070 : i < first ? info.late() < 60 ? 0xFFFFFFFF : 0xFFFF8070 : 0xFFD8D8D8);
 		}
 	}
 }

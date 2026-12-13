@@ -531,7 +531,6 @@ public final class TrainManager {
 					sendHud(level, network, running);
 				}
 				if (level.getServer().getTickCount() % 20 == 0) {
-					showInfo(level, network, running);
 				}
 			}
 		}
@@ -668,30 +667,6 @@ public final class TrainManager {
 		var config = RailMod.config();
 		return new Train.Settings(config.schedule.defaultDwellSec, config.schedule.minDwellSec,
 				config.sim.lateralAccel, config.signal.holdDoorsMeters);
-	}
-
-	/** Tells riders the next stop and the delay, on the action bar. */
-	private static void showInfo(ServerLevel level, TrackNetwork network, Running running) {
-		Train train = running.train;
-		if (!(network.marker(train.currentStop()) instanceof StationMarker station)) {
-			return;
-		}
-		boolean stopped = train.phase() == Train.Phase.DOORS_OPEN || train.phase() == Train.Phase.DOORS_CLOSING;
-		Component name = Component.literal(station.station() + " " + station.platform());
-		Component delay = train.delay() < 5 ? Component.translatable("msr3railmod.train.on_time")
-				: Component.translatable("msr3railmod.train.late", Math.round(train.delay()));
-		Component message = Component.translatable(
-				stopped ? "msr3railmod.train.at" : "msr3railmod.train.next", name, delay);
-		for (CarEntity car : running.cars) {
-			if (car == null) {
-				continue;
-			}
-			for (var passenger : car.getPassengers()) {
-				if (passenger instanceof ServerPlayer player && !player.getUUID().equals(running.driver)) {
-					player.displayClientMessage(message, true);
-				}
-			}
-		}
 	}
 
 	private static Running ridden(ServerPlayer player) {
