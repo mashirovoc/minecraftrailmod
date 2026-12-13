@@ -162,7 +162,7 @@ public final class HonsenLayout {
 		}
 		l.airport();
 		l.siding();
-		l.marks.put("depot/bay", l.depot(UP_LOOP, centre(SHINAGAWA), "品川車庫"));
+		l.marks.put("depot/bay", l.depot(UP_LOOP, centre(SHINAGAWA) + 50, "品川車庫"));
 		// where the four cars that come up from the airport start
 		l.marks.put("depot/airport", l.depot(HANEDA_UP, HANEDA_X, "羽田車庫"));
 		l.marks.put("depot/set", l.depot(-8, centre(SHINAGAWA) - 500, "品川増結車庫"));
