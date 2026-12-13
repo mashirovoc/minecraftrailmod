@@ -269,6 +269,8 @@ public final class TrainManager {
 
 	/** Seconds a set stands at the platform, its doors opening, before it counts as coupled. */
 	private static final double DOORS_FIRST = 6;
+	/** How near its stop (metres) a train must be for a set from a branch to be let onto the line behind it. */
+	private static final double NEARLY_IN = 150;
 
 	private static boolean standsAt(TrackNetwork network, Train train, String station, String platform) {
 		return (train.phase() == Train.Phase.DOORS_OPEN || train.phase() == Train.Phase.DOORS_CLOSING)
@@ -342,16 +344,21 @@ public final class TrainManager {
 			boolean arrived = train.reached() == join.call() + 1 && standsAt(network, train, join.station(), join.platform());
 			// a set stays in its siding until the train it joins is standing at the station: when that train is late, the
 			// set leaves late by as much (and when it is early, the set is not left behind)
+			// (a set waiting elsewhere than in a siding, such as one coming up a branch, also waits: were it to get onto the
+			// line ahead of its train, each would stand waiting for the other. It may go once the train is all but in.)
+			boolean siding = network.marker(train.currentStop()) instanceof StationMarker at && at.stabling();
+			boolean near = !siding && out && onto.train.phase() == Train.Phase.RUNNING && onto.train.distanceToStop() < NEARLY_IN
+					&& network.marker(onto.train.currentStop()) instanceof StationMarker next && next.station().equals(join.station())
+					&& next.platform().equals(join.platform());
 			if (train.reached() == join.call() && train.phase() == Train.Phase.DOORS_OPEN
-					&& !standsAt(network, train, join.station(), join.platform())
-					&& network.marker(train.currentStop()) instanceof StationMarker siding && siding.stabling()) {
+					&& !standsAt(network, train, join.station(), join.platform()) && !near) {
 				// the train it joins is late by so much: the set leaves its siding as much later than it planned
 				if (running.plannedLeave != running.plannedLeave) {
 					running.plannedLeave = train.plannedHere();
 				}
 				// (how late it was on leaving its last stop: its delay as it stands grows while it waits for this set,
 				// which must not push the set back in turn)
-				if (out && onto.train.leftLate() > 0 && !Double.isNaN(running.plannedLeave)) {
+				if (siding && out && onto.train.leftLate() > 0 && !Double.isNaN(running.plannedLeave)) {
 					train.holdDepartureUntil(running.plannedLeave + onto.train.leftLate());
 				}
 				if (!there) {
