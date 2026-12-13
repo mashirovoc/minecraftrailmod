@@ -63,6 +63,9 @@ public final class HonsenLayout {
 
 	/** How far before a station's middle its block signal stands. */
 	private static final int BLOCK = 194;
+	/** From the middle of Samezu: where the down line begins to swing out, and where it has done so. */
+	private static final int SWING_END = 390;
+	private static final int SWUNG = 170;
 	/** How far before the end of a platform its own signal stands. */
 	private static final int FRONT = 14;
 	private static final int THROAT = 230;
@@ -233,7 +236,8 @@ public final class HonsenLayout {
 			lay(before, 0, before + 80, UP);
 			lay(before, UP, before + 80, 0);
 		} else {
-			lay(before, 0, w, 0);
+			// about Samezu the down line begins to swing out well before the station, and is back well after it
+			lay(i - 1 == SAMEZU ? centre(SAMEZU) + SWING_END : before, 0, i == SAMEZU ? c - SWING_END : w, 0);
 			lay(before, UP, w, UP);
 		}
 		if (i == SAMEZU) {
@@ -380,12 +384,15 @@ public final class HonsenLayout {
 		String name = NAMES[SAMEZU];
 		int w = c - THROAT;
 		int e = c + THROAT;
-		lay(w, 0, w + 80, -16);
-		lay(w + 80, -16, e - 80, -16);
-		lay(e - 80, -16, e, 0);
-		lay(w + 80, -16, w + 150, -10);
+		// long gentle curves for the line that passes outside: 16 m aside over 220 m, a radius of some 750 m
+		int out = c - SWING_END;
+		int in = c + SWING_END;
+		lay(out, 0, c - SWUNG, -16);
+		lay(c - SWUNG, -16, c + SWUNG, -16);
+		lay(c + SWUNG, -16, in, 0);
+		lay(c - SWUNG, -16, w + 150, -10);
 		lay(w + 150, -10, e - 150, -10);
-		lay(e - 150, -10, e - 80, -16);
+		lay(e - 150, -10, c + SWUNG, -16);
 		lay(w, UP, w + 40, UP);
 		lay(w + 40, UP, e - 40, UP);
 		lay(e - 40, UP, e, UP);
@@ -397,7 +404,7 @@ public final class HonsenLayout {
 		signal(-10, c + SHORT_HALF + 6, east);
 		signal(0, c - SHORT_HALF - 6, west);
 		signal(-16, c + HALF + 6, east);
-		signal(0, w - 10, east);
+		signal(0, out - 10, east);
 		signal(UP, c + BLOCK + 6, west);
 		signal(UP, c - HALF - 6, west);
 		front(SAMEZU, -10, east);
