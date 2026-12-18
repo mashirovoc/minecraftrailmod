@@ -15,3 +15,16 @@ msr3packs/
 
 # tool dependencies
 node_modules/
+
+# Local dependencies and generated files
+target/
+.astro/
+.wrangler/
+.hallmark/
+.claude/
+.env
+.env.*
+!.env.example
+*.tsbuildinfo
+desktop.ini
+Thumbs.db
